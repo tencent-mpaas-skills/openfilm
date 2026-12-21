@@ -44,6 +44,8 @@ export interface OwnProvider {
   source: 'file' | 'env' | null;
   /** the environment has a key for it, connected or not: connecting can use that one */
   envKey: boolean;
+  /** its voices for voice changing are its own list, asked for with `GET /api/providers/:id/voices?for=sts` */
+  stsVoices?: boolean;
   last4: string | null;
   /** connected by signing in on its website instead of pasting a key (OpenFilm) */
   signIn: boolean;

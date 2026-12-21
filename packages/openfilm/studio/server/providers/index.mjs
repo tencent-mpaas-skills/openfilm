@@ -27,6 +27,7 @@ import local from './local.mjs';
 import comfyui, { comfyuiRoute } from './comfyui.mjs';
 import { addedProblems, addedProviders } from './added.mjs';
 import { catalogOf, defaultOf, wayOf } from './catalog.mjs';
+import { doorFor } from './door.mjs';
 import { hostedProvider, programServices } from '../service-programs.mjs';
 
 /**
@@ -291,6 +292,8 @@ async function state() {
         ...(invalid ? { connectionError: INVALID_ACCOUNT } : {}),
         /* connected by signing in (sign-in.mjs), and as whom */
         signIn: Boolean(p.signIn), account: key?.source === 'file' ? settings.accounts[p.id] ?? null : null,
+        /* its voices for voice changing are its own list `voice --for sts` returns (contract.mjs `stsVoices`) */
+        ...(p.stsVoices ? { stsVoices: true } : {}),
         ...(p.id === 'openfilm' && !invalid && profile ? { profile } : {}),
         /* the other accounts signed in to it here, switched to at once (accounts.mjs) */
         ...(p.id === 'openfilm' && others.length ? { others } : {}),
@@ -349,6 +352,9 @@ async function signOutOf(provider, account) {
  *                                       use: { verb: provider id | null }  (who runs it now),
  *                                       model: { verb: model id | null }  (its id there),
  *                                       librarySearch: 'openfilm' | null }
+ *   GET    /api/providers/:id/voices?for=sts → { voices: [{ provider, id, name, description, gender, age, language,
+ *                                       accent, tags, sample, previewUrl? }] }  the voices a service whose `stsVoices`
+ *                                       says so lists with `voice --for sts`, as the change-voice dialog shows them
  *   PUT    /api/providers/:id/key   { key }               the key kept for that provider
  *   PUT    /api/providers/:id/key   { env: true }         the environment's key used for it again
  *   PUT    /api/providers/:id/key   { key: '' }           a keyless provider connected without a key
@@ -386,6 +392,47 @@ export async function providersRoute(req, res, parts, { openBrowser }) {
   await servicesReady();
   if (!parts.length && req.method === 'GET') return json(res, 200, await state());
   if (parts.length === 2 && parts[0] === 'openfilm' && parts[1] === 'account' && req.method === 'GET') return json(res, 200, await localAccount());
+  /* the voices a service lists for voice changing, for the change-voice dialog (contract.mjs `stsVoices`): asked
+     when the dialog opens, so the free query only runs when it is needed */
+  if (parts.length === 2 && parts[1] === 'voices' && req.method === 'GET') {
+    await freshProviders();
+    const provider = OWN.find((p) => p.id === parts[0]);
+    if (!provider?.stsVoices) throw new HttpError(404, 'no such voice list');
+    const asked = new URL(req.url ?? '/', 'http://x').searchParams.get('for') ?? 'sts';
+    if (asked !== 'sts') throw new HttpError(400, 'for: sts');
+    const settings = await readSettings();
+    const key = providerKey(provider, settings)?.key;
+    if (!key) throw new HttpError(409, `${provider.name} is not connected.`);
+    let result;
+    try {
+      result = await provider.run('voice', { for: 'sts', limit: 1000 }, {
+        door: doorFor(provider, key), root: '', signal: AbortSignal.timeout(60_000), say: () => {},
+        read: async () => { throw new Error('No project file is read to list voices.'); },
+      });
+    } catch (e) {
+      if (/** @type {{ code?: string }} */ (e)?.code === 'balance') throw new HttpError(402, /** @type {Error} */ (e).message);
+      throw new HttpError(502, e instanceof Error && e.message ? e.message : `${provider.name} could not list voices.`);
+    }
+    const listed = /** @type {any} */ (result.receipt?.voices);
+    /** @type {Record<string, unknown>[]} */
+    const voices = (Array.isArray(listed) ? listed : []).flatMap((/** @type {any} */ v) => {
+      const id = typeof v?.voiceId === 'string' ? v.voiceId : '';
+      if (!id) return [];
+      const name = typeof v?.name === 'string' && v.name ? v.name : id;
+      const audio = typeof v?.audioUrl === 'string' && /^https?:\/\//i.test(v.audioUrl) ? v.audioUrl : null;
+      const tags = Array.isArray(v?.tags) ? v.tags.filter((/** @type {unknown} */ tag) => typeof tag === 'string') : [];
+      return [{
+        provider: provider.id, id, name,
+        description: typeof v?.description === 'string' ? v.description : null,
+        gender: v?.gender === 'm' || v?.gender === 'f' ? v.gender : 'n',
+        age: v?.age === 'young' || v?.age === 'middle' || v?.age === 'old' ? v.age : null,
+        language: typeof v?.language === 'string' ? v.language : null,
+        accent: null, tags, sample: null,
+        ...(audio ? { previewUrl: audio } : {}),
+      }];
+    });
+    return json(res, 200, { voices });
+  }
   /* the person's ComfyUI: where it is, and the workflows it runs (comfyui.mjs); one added connects it again */
   if (parts[0] === 'comfyui' && (parts.length === 1 || parts[1] === 'workflows')) {
     return comfyuiRoute(req, res, parts.slice(1), async () => {

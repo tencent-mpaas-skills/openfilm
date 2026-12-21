@@ -158,6 +158,7 @@
  *   clones?: import('./common.mjs').VoiceClones | true,
  *   renewResult?: (receipt: any, ctx: RunContext) => Promise<{ path: string, url: string, type?: string } | null>,
  *   libraryVoices?: Record<string, unknown>[],
+ *   stsVoices?: true,
  *   modelSpec?: (verb: Verb, model: string) => ModelSpec | undefined,
  *   samples?: string[],
  *   added?: boolean,
@@ -194,6 +195,8 @@
  * `libraryVoices`: voices of its own the resource library lists beside the stock ones library/voices.json has (Doubao's
  * podcast pairs, two voices that speak a dialogue together), each as that file writes a voice (`provider` its id): data,
  * so Studio lists them without running its code.
+ * `stsVoices`: its voices for voice changing are its own list (`voice --for sts`), not its voice-over voices: Studio
+ * asks it for them when the change-voice dialog needs the voices to offer.
  * `samples`: the https folders its official recordings are in (Doubao's stock voices'): the library plays a voice's
  * recording, the `sampleSource` it keeps of it, only from a file right in one of them (library.mjs).
  * `pricingUrl`: the provider's own pricing page, linked as "Pricing" in Settings → Providers. Only the link: what is free

@@ -119,6 +119,7 @@ contextBridge.exposeInMainWorld('openfilmNative', {
     /* the whole diagnostic report on the clipboard (main.mjs): the chat's, by a turn that failed */
     copyReport: (options) => ipcRenderer.invoke('desktop:diagnostics:copy', options),
     saveOwnModel: (config) => ipcRenderer.invoke('desktop:agents:own-model', { config }),
+    listOwnModels: (config) => ipcRenderer.invoke('desktop:agents:own-model-list', { config }),
     removeOwnModel: (id) => ipcRenderer.invoke('desktop:agents:own-model-remove', { id }),
     localServices: () => ipcRenderer.invoke('desktop:agents:own-services'),
     modelsAt: (format, baseUrl) => ipcRenderer.invoke('desktop:agents:own-models-at', { format, baseUrl }),

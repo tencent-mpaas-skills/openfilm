@@ -1999,6 +1999,7 @@ async function start() {
     return { ok: true };
   });
   agentHandle('desktop:agents:own-model', ({ config }) => roster.saveOwnModel(config));
+  agentHandle('desktop:agents:own-model-list', ({ config }) => roster.listOwnModels(config));
   agentHandle('desktop:agents:own-model-remove', ({ id }) => { roster.removeOwnModel(String(id)); return { ok: true }; });
   agentHandle('desktop:agents:own-services', () => roster.localServices());
   agentHandle('desktop:agents:own-models-at', ({ format, baseUrl }) => roster.modelsAt({ format, baseUrl }));

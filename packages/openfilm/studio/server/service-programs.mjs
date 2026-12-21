@@ -105,6 +105,7 @@ export function hostedProvider({ id, plugin, decl, shown }) {
     ...(decl.speechFormat ? { speechFormat: decl.speechFormat } : {}),
     ...(decl.clones ? { clones: /** @type {const} */ (true) } : {}),
     ...(decl.libraryVoices ? { libraryVoices: decl.libraryVoices } : {}),
+    ...(decl.stsVoices ? { stsVoices: /** @type {const} */ (true) } : {}),
     ...(decl.samples ? { samples: decl.samples } : {}),
     host: plugin,
     ...(shown ? { plugin: shown.uid, title: shown.title, summary: shown.summary, ...(shown.appIcon ? { appIcon: shown.appIcon } : {}) } : {}),

@@ -24,6 +24,8 @@ export interface LibraryVoice {
   tags: string[];
   /** its sample in the library, when there is one */
   sample: string | null;
+  /** a sample the service itself keeps at a web address (a voice listed by its own query) */
+  previewUrl?: string | null;
   /** its service picked it (ElevenLabs' own voices, and those its library features) */
   featured?: boolean;
   /** how much it is used, where its service says (characters spoken in a year) */
@@ -74,7 +76,7 @@ export function useLibraryVoices(): LibraryVoices | null {
 /** A voice's id among the library's starred things (the server's voiceKey). */
 export const voiceKey = (v: Pick<LibraryVoice, 'provider' | 'id'>): string => `voice:${v.provider}/${v.id}`;
 
-export const sampleUrl = (v: LibraryVoice): string | null => ('previewUrl' in v && typeof v.previewUrl === 'string' ? v.previewUrl : v.sample ? libraryUrl(v.sample) : null);
+export const sampleUrl = (v: LibraryVoice): string | null => (typeof v.previewUrl === 'string' ? v.previewUrl : v.sample ? libraryUrl(v.sample) : null);
 
 /** A generated file can be auditioned before an explicit timeline insertion. */
 export interface VoiceSpeech { src: string; url: string; add: () => Promise<string | null> }

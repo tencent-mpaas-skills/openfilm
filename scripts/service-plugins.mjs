@@ -22,7 +22,7 @@ const WORDS = join(ROOT, 'packages', 'openfilm', 'studio', 'ui', 'src', 'i18n');
 
 /** OpenFilm's own services, in the order Settings lists them (after them, the kernel's two: OpenFilm, Local services). */
 export const OFFICIAL_SERVICES = Object.freeze(['elevenlabs', 'inworld', 'cartesia', 'openai', 'google', 'fal', 'openrouter', 'volcengine', 'pexels',
-  'pixabay', 'brave', 'tavily', 'groq', 'azure', 'doubao', 'dashscope', 'mimo', 'keenable']);
+  'pixabay', 'brave', 'tavily', 'groq', 'azure', 'doubao', 'dashscope', 'mimo', 'keenable', 'tokenhub']);
 const LANGUAGES = /** @type {const} */ (['en', 'zh-CN', 'ja', 'ko', 'es']);
 const TABLES = /** @type {const} */ ({ en: ['en.ts', 'en'], 'zh-CN': ['zh-CN.ts', 'zhCN'], ja: ['ja.ts', 'ja'], ko: ['ko.ts', 'ko'], es: ['es.ts', 'es'] });
 
@@ -31,6 +31,7 @@ const SITES = /** @type {Record<string, string>} */ ({
   openai: 'openai.com', google: 'ai.google.dev', azure: 'azure.microsoft.com', elevenlabs: 'elevenlabs.io', inworld: 'inworld.ai', cartesia: 'cartesia.ai',
   openrouter: 'openrouter.ai', fal: 'fal.ai', groq: 'groq.com', mimo: 'platform.xiaomimimo.com', dashscope: 'alibabacloud.com', doubao: 'volcengine.com',
   volcengine: 'volcengine.com', pexels: 'pexels.com', pixabay: 'pixabay.com', brave: 'brave.com/search/api', tavily: 'tavily.com', keenable: 'keenable.ai',
+  tokenhub: 'console.cloud.tencent.com/tokenhub',
 });
 const GROUPS = /** @type {Record<string, string>} */ ({ doubao: 'volcengine' });
 const COMES_WITH = new Set(['openai', 'google', 'elevenlabs']);
@@ -73,6 +74,7 @@ export function declaredOf(p) {
     ...(p.clones ? { clones: true } : {}),
     ...(typeof p.checkAccount === 'function' ? { checksAccount: true } : {}),
     ...(Array.isArray(p.libraryVoices) && p.libraryVoices.length ? { libraryVoices: structuredClone(p.libraryVoices) } : {}),
+    ...(p.stsVoices ? { stsVoices: true } : {}),
     ...(Array.isArray(p.samples) && p.samples.length ? { samples: [...p.samples] } : {}),
   };
 }

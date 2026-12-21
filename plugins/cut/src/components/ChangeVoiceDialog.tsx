@@ -41,8 +41,10 @@ export function ChangeVoiceDialog({ block, folder, folderUrl, onUse, onClose }: 
   const own = usePrivateVoices();
   const { state } = useProviders();
   const way = voiceChangeWay(state);
-  const service = way ? state?.providers.find((p) => p.id === way.maker)?.name ?? way.maker : 'ElevenLabs';
+  const provider = state?.providers.find((p) => p.id === way?.maker);
+  const service = provider?.name ?? way?.maker ?? 'ElevenLabs';
   const [query, setQuery] = React.useState('');
+  const [remote, setRemote] = React.useState<LibraryVoice[] | null>(null);
   const [picked, setPicked] = React.useState<string | null>(null);
   const [making, setMaking] = React.useState(false);
   const [problem, setProblem] = React.useState<string | null>(null);
@@ -53,20 +55,36 @@ export function ChangeVoiceDialog({ block, folder, folderUrl, onUse, onClose }: 
   const run = React.useRef<AbortController | null>(null);
   const seconds = voiceChangeSeconds(block);
   const long = tooLongToChange(block);
+  const ownVoices = Boolean(way && provider?.stsVoices);
+
+  /* a service whose voice-change voices are its own list (TokenHub's WAND-Dubbing-STS-V1): ask it when the dialog
+     opens, as the library's voices are another's; the list is free and the endpoint takes no filters */
+  React.useEffect(() => {
+    if (!ownVoices || !way) { setRemote(null); return; }
+    let stopped = false;
+    setRemote(null);
+    fetch(`/api/providers/${encodeURIComponent(way.maker)}/voices?for=sts`, { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: { voices?: LibraryVoice[] } | null) => { if (!stopped) setRemote(body && Array.isArray(body.voices) ? body.voices : []); })
+      .catch(() => { if (!stopped) setRemote([]); });
+    return () => { stopped = true; };
+  }, [ownVoices, way?.maker]);
 
   const choices = React.useMemo<{ mine: Choice[]; theirs: Choice[] }>(() => {
     const words = query.trim().toLowerCase();
     const fits = (v: LibraryVoice) => !words || [v.name, v.description ?? '', v.accent ?? '', ...v.tags].some((w) => w.toLowerCase().includes(words));
     const mine = own.voices.filter((v: PrivateVoice) => v.status === 'ready' && fits(v))
       .map((v) => ({ key: `my:${v.uid}`, voice: v as LibraryVoice, id: `my:${v.uid}`, mine: true }));
-    const theirs = (way ? (library?.voices ?? []).filter((v) => v.provider === way.maker && !v.pair && fits(v)) : [])
+    const listed = ownVoices ? remote ?? [] : library?.voices ?? [];
+    const theirs = (way ? listed.filter((v) => v.provider === way.maker && !v.pair && fits(v)) : [])
       .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || (b.uses ?? 0) - (a.uses ?? 0))
       .slice(0, SHOWN)
       .map((v) => ({ key: `${v.provider}/${v.id}`, voice: v, id: v.id, mine: false }));
     return { mine, theirs };
-  }, [own.voices, library, way, query]);
+  }, [own.voices, library, remote, ownVoices, way, query]);
   const all = [...choices.mine, ...choices.theirs];
   const chosen = all.find((c) => c.key === picked) ?? null;
+  const loading = Boolean(way) && (ownVoices ? remote === null : library === null);
 
   React.useEffect(() => { field.current?.focus(); }, []);
   /* the sample playing stops with the dialog, and a run still going is let go of */
@@ -158,7 +176,7 @@ export function ChangeVoiceDialog({ block, folder, folderUrl, onUse, onClose }: 
               <div role="listbox" aria-label={t('plugin.cut.voiceChange.title')} className="mt-1.5 max-h-[44vh] min-h-[120px] overflow-y-auto">
                 {choices.mine.length ? <>{heading(t('plugin.cut.voiceChange.mine'))}{choices.mine.map(row)}</> : null}
                 {choices.theirs.length ? <>{heading(t('plugin.cut.voiceChange.service').replace('{service}', service))}{choices.theirs.map(row)}</> : null}
-                {!all.length ? <p className="px-2 py-6 text-center text-[11.5px] text-[var(--text-faint)]">{library ? t('plugin.cut.voiceChange.none') : <Loader2 size={14} className="mx-auto animate-spin" />}</p> : null}
+                {!all.length ? <p className="px-2 py-6 text-center text-[11.5px] text-[var(--text-faint)]">{loading ? <Loader2 size={14} className="mx-auto animate-spin" /> : t('plugin.cut.voiceChange.none')}</p> : null}
               </div>
             </>
           )}

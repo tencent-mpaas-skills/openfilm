@@ -23,8 +23,8 @@
 import React from 'react';
 import { Check, CircleHelp, Download, ExternalLink, KeyRound, Loader2, Plus, RefreshCw, X } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
-import { BYOK_EFFORTS, studioHost, type HostAgent, type HostAgentDiagnosis, type HostAgentId, type HostAgentUsage, type HostByokEffort, type HostByokEffortLevel, type HostByokFormat, type HostOwnModel } from '@/lib/host';
-import { parseContextLength } from '@/lib/context-length';
+import { BYOK_EFFORTS, studioHost, type HostAgent, type HostAgentDiagnosis, type HostAgentId, type HostAgentUsage, type HostByokEffort, type HostByokEffortLevel, type HostByokFormat, type HostOwnModel, type HostOwnModelChoice } from '@/lib/host';
+import { parseContextLength, parseMaxOutputTokens } from '@/lib/context-length';
 import { PROVIDER_SITES } from '@/lib/providers';
 import { accountOrg, missingActions, ownModelError, ownNetwork, switchOffer } from '@/lib/agent-row';
 
@@ -599,10 +599,12 @@ function Offer({ chosen, dim, title, onClick, children }: { chosen: boolean; dim
 
 /**
  * One own model, set up or changed: its name (the model, when empty), the API format, the service's address, the
- * model asked for there, the key (left empty: its own, or another model's on the same address; none for a service on
- * the person's own machines), the efforts it takes (each a toggle, at least one on) with the one a conversation starts
- * on, and its context length (empty: 128K). Checked before it is kept. The model services running on this computer
- * are offered under the address, and the models at an address on the person's own machines under the model.
+ * model asked for there (offered from the service's GET /v1/models when it has one, else typed), the key (left empty:
+ * its own, or another model's on the same address; none for a service on the person's own machines), the efforts it
+ * takes (each a toggle, at least one on) with the one a conversation starts on, its context length and its maximum
+ * output tokens (both filled from the model list's `context_length` and `max_output_tokens` when it gives them; empty:
+ * 128K and a quarter of the context, at most 32K). Checked before it is kept. The model services running on this
+ * computer are offered under the address, and the models at an address on the person's own machines under the model.
  */
 function OwnModelForm({ model, models, onDone }: { model?: HostOwnModel; models: HostOwnModel[]; onDone: () => void }) {
   const t = useT();
@@ -615,8 +617,11 @@ function OwnModelForm({ model, models, onDone }: { model?: HostOwnModel; models:
   const [key, setKey] = React.useState('');
   const [effort, setEffort] = React.useState<HostByokEffort>({ levels: model?.levels ?? ['auto'], effort: model?.effort ?? 'auto' });
   const [contextText, setContextText] = React.useState(model?.context ? String(model.context) : '');
+  const [maxOutputText, setMaxOutputText] = React.useState(model?.maxOutput ? String(model.maxOutput) : '');
   /* {} when empty (128K), null when what is typed does not hold */
   const context = parseContextLength(contextText);
+  const maxOutput = parseMaxOutputTokens(maxOutputText);
+  const outputTooBig = Boolean(context?.context && maxOutput?.maxOutput && maxOutput.maxOutput > context.context);
   const [state, setState] = React.useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
   /* another model on this address, whose key an empty field takes */
   const sameService = models.find((m) => m.id !== model?.id && addressKey(m.baseUrl) === addressKey(baseUrl) && m.last4);
@@ -643,26 +648,80 @@ function OwnModelForm({ model, models, onDone }: { model?: HostOwnModel; models:
     setFormat('chat');
     setBaseUrl(address);
   };
+  /* the service's own models (GET /v1/models): ready with a list to choose from, none to type the name instead */
+  const [catalog, setCatalog] = React.useState<{ status: 'idle' | 'loading' | 'ready' | 'none'; models: HostOwnModelChoice[] }>({ status: 'idle', models: [] });
+  const address = addressKey(baseUrl);
+  const typedKey = key.trim();
+  React.useEffect(() => {
+    const list = host?.listOwnModels;
+    if (!list || !address || !(typedKey || model?.id || sameService?.id || here)) {
+      setCatalog((was) => (was.status === 'idle' && !was.models.length ? was : { status: 'idle', models: [] }));
+      return undefined;
+    }
+    let live = true;
+    setCatalog({ status: 'loading', models: [] });
+    const timer = window.setTimeout(() => {
+      void list({ ...(model?.id ? { id: model.id } : {}), format, baseUrl: address, ...(typedKey ? { key: typedKey } : {}) })
+        .then((r) => {
+          if (!live) return;
+          if (r.ok && r.models.length) setCatalog({ status: 'ready', models: r.models });
+          else if (!r.ok && r.code === 'no-key') setCatalog({ status: 'idle', models: [] });
+          else setCatalog({ status: 'none', models: [] });
+        })
+        .catch(() => { if (live) setCatalog({ status: 'none', models: [] }); });
+    }, 450);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [host, format, address, typedKey, model?.id, sameService?.id, here]);
+  /* a chosen model's own limits, from the service's list; a model it gives none for keeps what the person typed */
+  const pick = (m: HostOwnModelChoice) => {
+    setModelId(m.id);
+    setContextText(m.context ? String(m.context) : '');
+    setMaxOutputText(m.maxOutput ? String(m.maxOutput) : '');
+  };
+  React.useEffect(() => {
+    if (catalog.status !== 'ready') return;
+    const current = modelId.trim();
+    if (!current) {
+      const first = catalog.models[0];
+      if (first) pick(first);
+      return;
+    }
+    const found = catalog.models.find((m) => m.id === current);
+    if (!found) return;
+    if (found.context) setContextText(String(found.context));
+    if (found.maxOutput) setMaxOutputText(String(found.maxOutput));
+  }, [catalog, modelId]);
+  const choices = (() => {
+    const current = modelId.trim();
+    if (catalog.status !== 'ready' || !current || catalog.models.some((m) => m.id === current)) return catalog.models;
+    return [{ id: current, name: current }, ...catalog.models];
+  })();
+  const choose = (id: string) => {
+    const found = choices.find((m) => m.id === id);
+    if (found) pick(found); else setModelId(id);
+  };
   /* another format: its official address, unless the person typed one of their own */
   const pickFormat = (next: HostByokFormat) => {
     if (FORMATS.some((f) => f.address === baseUrl.trim()) || !baseUrl.trim()) setBaseUrl(FORMATS.find((f) => f.value === next)!.address);
     setFormat(next);
   };
-  const ready = modelId.trim() && baseUrl.trim() && (key.trim() || model || sameService || here) && context;
+  const ready = modelId.trim() && baseUrl.trim() && (key.trim() || model || sameService || here) && context && maxOutput && !outputTooBig;
   /* a key that would go over the person's network in the clear */
   const inClear = here === 'network' && baseUrl.trim().toLowerCase().startsWith('http:') && Boolean(key.trim() || model?.last4 || sameService);
   const save = () => {
     if (!host || !ready) return;
     setState({ busy: true, error: null });
-    void host.saveOwnModel({ ...(model ? { id: model.id } : {}), name, format, baseUrl, model: modelId, ...(key.trim() ? { key } : {}), levels: effort.levels, effort: effort.effort, ...context })
+    void host.saveOwnModel({ ...(model ? { id: model.id } : {}), name, format, baseUrl, model: modelId, ...(key.trim() ? { key } : {}), levels: effort.levels, effort: effort.effort, ...context, ...maxOutput })
       .then((r) => { if (r.ok) onDone(); else setState({ busy: false, error: ownModelError(r, t) || t('settings.agents.failed') }); })
       .catch((e: unknown) => setState({ busy: false, error: e instanceof Error ? e.message : String(e) }));
   };
   const keyHint = model?.last4 ? t('settings.agents.keyKept').replace('{last4}', model.last4)
     : sameService ? t('settings.agents.keySame').replace('{name}', sameService.name)
       : here ? t('settings.agents.keyNotNeeded') : t('settings.agents.keyPlaceholder');
-  const offers = 'flex flex-wrap items-center gap-1.5 pl-[100px]';
-  const label = (text: string) => <span className="w-[92px] shrink-0 text-[13px] text-[var(--text-muted)]">{text}</span>;
+  const offers = 'flex flex-wrap items-center gap-1.5 pl-[116px]';
+  const label = (text: string) => <span className="w-[108px] shrink-0 text-[13px] text-[var(--text-muted)]">{text}</span>;
+  const fallbackOutput = Math.min(Math.floor((context?.context ?? 128_000) / 4), 32_000);
+  const optionLabel = (m: HostOwnModelChoice) => (m.name && m.name !== m.id ? `${m.id} — ${m.name}` : m.id);
   return (
     <form className="flex flex-col gap-2.5 rounded-[8px] border border-[var(--border-strong)] p-3" onSubmit={(e) => { e.preventDefault(); if (!state.busy) save(); }}>
       <div className="flex items-center gap-2">
@@ -687,27 +746,42 @@ function OwnModelForm({ model, models, onDone }: { model?: HostOwnModel; models:
         </div>
       ) : null}
       <div className="flex items-center gap-2">
-        {label(t('settings.agents.model'))}
-        <SettingsField value={modelId} onChange={(e) => setModelId(e.target.value)} placeholder={t('settings.agents.modelPlaceholder')} aria-label={t('settings.agents.model')}
-          className="font-mono placeholder:font-sans" spellCheck={false} />
-      </div>
-      {served.length ? (
-        <div className={offers} data-own-models="">
-          {served.slice(0, 24).map((m) => (
-            <Offer key={m.id} chosen={modelId.trim() === m.id} dim={m.pictures === false} onClick={() => setModelId(m.id)}
-              title={m.pictures === false ? `${m.id} · ${t('settings.agents.noPictures')}` : m.id}>
-              <span className="font-mono">{m.id}</span>
-              {m.pictures === false ? <span className="ml-1 text-[var(--text-faint)]">· {t('settings.agents.noPictures')}</span> : null}
-            </Offer>
-          ))}
-        </div>
-      ) : null}
-      <div className="flex items-center gap-2">
         {label(t('settings.agents.key'))}
         <SettingsField type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" className="font-mono placeholder:font-sans"
           placeholder={keyHint} aria-label={t('settings.agents.key')} />
       </div>
-      {inClear ? <p className="pl-[100px] text-[12.5px] leading-relaxed text-[var(--warn)]">{t('settings.agents.keyInClear')}</p> : null}
+      {inClear ? <p className="pl-[116px] text-[12.5px] leading-relaxed text-[var(--warn)]">{t('settings.agents.keyInClear')}</p> : null}
+      <div className="flex items-start gap-2">
+        <span className="flex h-10 items-center">{label(t('settings.agents.model'))}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {catalog.status === 'ready' && modelId.trim() ? (
+            <SettingsSelect<HostOwnModelChoice['id']> label={t('settings.agents.model')} value={modelId} width={340}
+              options={choices.map((m) => ({ value: m.id, label: optionLabel(m) }))}
+              onChange={choose} />
+          ) : (
+            <SettingsField value={modelId} onChange={(e) => setModelId(e.target.value)} placeholder={t('settings.agents.modelPlaceholder')} aria-label={t('settings.agents.model')}
+              className="font-mono placeholder:font-sans" spellCheck={false} />
+          )}
+          {served.length ? (
+            <div className="flex flex-wrap items-center gap-1.5" data-own-models="">
+              {served.slice(0, 24).map((m) => (
+                <Offer key={m.id} chosen={modelId.trim() === m.id} dim={m.pictures === false} onClick={() => choose(m.id)}
+                  title={m.pictures === false ? `${m.id} · ${t('settings.agents.noPictures')}` : m.id}>
+                  <span className="font-mono">{m.id}</span>
+                  {m.pictures === false ? <span className="ml-1 text-[var(--text-faint)]">· {t('settings.agents.noPictures')}</span> : null}
+                </Offer>
+              ))}
+            </div>
+          ) : null}
+          {catalog.status === 'loading' ? (
+            <p className="flex items-center gap-1.5 text-[12.5px] leading-relaxed text-[var(--text-faint)]"><Loader2 size={13} className="animate-spin" aria-hidden />{t('settings.agents.modelListLoading')}</p>
+          ) : catalog.status === 'none' ? (
+            <p className="text-[12.5px] leading-relaxed text-[var(--text-faint)]">{t('settings.agents.modelListUnavailable')}</p>
+          ) : catalog.status === 'ready' ? (
+            <p className="text-[12.5px] leading-relaxed text-[var(--text-faint)]">{t('settings.agents.modelListHint')}</p>
+          ) : null}
+        </div>
+      </div>
       <div className="flex items-start gap-2">
         <span className="flex h-8 items-center">{label(t('settings.agents.efforts'))}</span>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -722,6 +796,16 @@ function OwnModelForm({ model, models, onDone }: { model?: HostOwnModel; models:
             aria-label={t('settings.agents.context')} aria-invalid={!context} className="font-mono placeholder:font-sans" spellCheck={false} />
           <p className={context ? 'text-[12.5px] leading-relaxed text-[var(--text-faint)]' : 'text-[12.5px] leading-relaxed text-[var(--err)]'}>
             {t(context ? 'settings.agents.contextHint' : 'settings.agents.contextBad')}
+          </p>
+        </div>
+      </div>
+      <div className="flex items-start gap-2">
+        <span className="flex h-10 items-center">{label(t('settings.agents.maxOutput'))}</span>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <SettingsField value={maxOutputText} onChange={(e) => setMaxOutputText(e.target.value)} inputMode="numeric" placeholder={String(fallbackOutput)}
+            aria-label={t('settings.agents.maxOutput')} aria-invalid={!maxOutput || outputTooBig} className="font-mono placeholder:font-sans" spellCheck={false} />
+          <p className={!maxOutput || outputTooBig ? 'text-[12.5px] leading-relaxed text-[var(--err)]' : 'text-[12.5px] leading-relaxed text-[var(--text-faint)]'}>
+            {t(!maxOutput ? 'settings.agents.maxOutputBad' : outputTooBig ? 'settings.agents.maxOutputTooBig' : 'settings.agents.maxOutputHint')}
           </p>
         </div>
       </div>

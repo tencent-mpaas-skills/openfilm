@@ -119,3 +119,79 @@ test('Change voice: a sound clip\'s and a video\'s own sound spoken in another v
     await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 });
+
+test('Change voice: a service whose voice-change voices are its own list (TokenHub) shows them, heard from their preview links', { timeout: 120_000, skip: !hasFfmpeg && 'no ffmpeg' }, async () => {
+  const scratch = await mkdtemp(join(tmpdir(), 'of-change-voice-tokenhub-'));
+  const names = ['HOME', 'SHARED_HOME', 'LIBRARY', 'SAVED', 'EXPORTS'];
+  const saved = new Map([...names.map((name) => [`OPENFILM_${name}`, process.env[`OPENFILM_${name}`]]),
+    ['OPENFILM_TOKENHUB_URL', process.env.OPENFILM_TOKENHUB_URL], ['TOKENHUB_API_KEY', process.env.TOKENHUB_API_KEY]]);
+  for (const name of names) process.env[`OPENFILM_${name}`] = join(scratch, name.toLowerCase());
+  delete process.env.TOKENHUB_API_KEY;
+  const asked = [];
+  const fake = createServer(async (req, res) => {
+    const chunks = []; for await (const c of req) chunks.push(c);
+    const body = Buffer.concat(chunks).toString('utf8');
+    if (req.method !== 'POST' || !req.url.startsWith('/v1/wand/dubbing/resource/voice_query')) { res.writeHead(404).end('{}'); return; }
+    asked.push({ url: req.url, headers: req.headers, body });
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+      base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-dialog', total_count: 2,
+      voices: [
+        { voice_id: 's1_bella', name: 'Bella - Professional, Bright, Warm', description: 'Warm and bright.',
+          audio_url: 'https://audio.example.com/bella.wav', gender: 'female', age: 'middle_aged', languages: ['en'],
+          labels: ['温柔'], scenes: ['音色转换'], category: 'system' },
+        { voice_id: 's1_leo', name: 'Leo - Deep Narrator', description: 'Deep male narrator.', audio_url: '',
+          gender: 'male', age: 'youth', languages: ['zh'], scenes: ['解说', '音色转换'], category: 'system' },
+      ],
+    }));
+  });
+  await new Promise((done) => fake.listen(0, '127.0.0.1', done));
+  process.env.OPENFILM_TOKENHUB_URL = `http://127.0.0.1:${fake.address().port}`;
+  let studio, browser;
+  try {
+    await mkdir(process.env.OPENFILM_HOME, { recursive: true });
+    await writeFile(join(process.env.OPENFILM_HOME, 'providers.json'), JSON.stringify({ keys: { tokenhub: 'tokenhub-test-0123456789' }, use: { sts: 'tokenhub' } }));
+    const root = join(process.env.OPENFILM_LIBRARY, 'Voices');
+    await mkdir(join(root, 'assets'), { recursive: true });
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=4', join(root, 'assets', 'talk.wav')]);
+    await writeFile(join(root, 'film.html'), filmHtml({
+      stage: { w: 320, h: 180 },
+      tracks: [{ clips: [{ id: 'talk', src: 'assets/talk.wav', time: [0, 4] }] }],
+    }));
+    const project = await openProject(root);
+    studio = await startStudio({ port: 0, openBrowser: () => {} });
+    browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, locale: 'en-US', reducedMotion: 'reduce' });
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.route('**/api/library/voices', (route) => route.fulfill({ json: { version: 1, providers: [], voices: [] } }));
+    await page.addInitScript(() => { localStorage.setItem('openfilm.workspace.current.v3', JSON.stringify({ version: 3, arrangements: { cut: { mode: 'cut', tree: null, assets: false, chat: true, libraryDock: 'chat', chatSide: 'left', assetsWidth: 320, libraryHeight: 280, chatWidth: 420, blocks: { timeline: { open: true, edge: 'bottom', size: 420 } } } } })); });
+    await page.goto(`${studio.origin}/projects/${project.id}?key=${studio.key}`);
+    const sound = page.locator('[data-block-id][data-block-kind="voice"], [data-block-id][data-block-kind="sfx"], [data-block-id][data-block-kind="music"]').first();
+    await sound.waitFor({ timeout: 30_000 });
+    await sound.click({ button: 'right', position: { x: 20, y: 10 } });
+    await page.getByRole('menuitem', { name: /^Change voice/ }).click();
+    const dialog = page.locator('[data-change-voice]');
+    await dialog.waitFor();
+    const bella = dialog.locator('[data-voice-choice="tokenhub/s1_bella"]');
+    const leo = dialog.locator('[data-voice-choice="tokenhub/s1_leo"]');
+    await bella.waitFor({ timeout: 30_000 });
+    await leo.waitFor({ timeout: 30_000 });
+    assert.equal(await dialog.locator('[data-voice-choice]').count(), 2);
+    assert.match(await bella.innerText(), /Bella - Professional, Bright, Warm/);
+    assert.match(await leo.innerText(), /Leo - Deep Narrator/);
+    assert.equal(await bella.locator('button').isEnabled(), true, 'its remote preview link can be played');
+    assert.equal(await leo.locator('button').isEnabled(), false, 'no preview link: nothing to play');
+    assert.equal(asked.length, 1, 'the service\'s own voice query was asked once when the dialog opened');
+    assert.equal(asked[0].headers.authorization, 'Bearer tokenhub-test-0123456789');
+    assert.equal(asked[0].body, '{}');
+    await bella.click();
+    assert.equal(await bella.getAttribute('aria-selected'), 'true');
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await studio?.close();
+    await new Promise((done) => fake.close(done));
+    for (const [key, value] of saved) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});

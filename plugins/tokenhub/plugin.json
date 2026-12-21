@@ -1,0 +1,223 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "tokenhub",
+  "description": "Tencent Cloud TokenHub: WAND-Vega image generation, MiniMax-Video-H3 video generation, MiniMax-Speech-2.8-HD voice-over, WAND-Dubbing-STS-V1 voice changing, MiniMax-Music-v3.0 music generation, custom-model-ll sound effects and WAND-ASR-V1 transcription with one key.",
+  "author": {
+    "name": "OpenFilm",
+    "url": "https://openfilm.dev"
+  },
+  "homepage": "https://openfilm.dev",
+  "repository": "https://github.com/openfilm/openfilm/tree/main/plugins/tokenhub",
+  "license": "MIT",
+  "extensions": {
+    "dev.openfilm": {
+      "order": 119,
+      "title": {
+        "en": "Tencent Cloud TokenHub",
+        "zh-CN": "腾讯云 TokenHub",
+        "ja": "Tencent Cloud TokenHub",
+        "ko": "Tencent Cloud TokenHub",
+        "es": "Tencent Cloud TokenHub"
+      },
+      "summary": {
+        "en": "Tencent Cloud TokenHub: WAND-Vega image generation, MiniMax-Video-H3 video generation, MiniMax-Speech-2.8-HD voice-over, WAND-Dubbing-STS-V1 voice changing, MiniMax-Music-v3.0 music generation, custom-model-ll sound effects and WAND-ASR-V1 transcription with one key.",
+        "zh-CN": "腾讯云 TokenHub：一把密钥使用 WAND-Vega 图片生成、MiniMax-Video-H3 视频生成、MiniMax-Speech-2.8-HD 语音合成、WAND-Dubbing-STS-V1 换声、MiniMax-Music-v3.0 音乐生成、custom-model-ll 音效生成与 WAND-ASR-V1 语音转写模型。",
+        "ja": "Tencent Cloud TokenHub: 1 つのキーで WAND-Vega 画像生成、MiniMax-Video-H3 動画生成、MiniMax-Speech-2.8-HD 音声合成、WAND-Dubbing-STS-V1 声質変換、MiniMax-Music-v3.0 音楽生成、custom-model-ll 効果音生成、WAND-ASR-V1 音声文字起こしモデルを利用できます。",
+        "ko": "Tencent Cloud TokenHub: 하나의 키로 WAND-Vega 이미지 생성, MiniMax-Video-H3 동영상 생성, MiniMax-Speech-2.8-HD 음성 합성, WAND-Dubbing-STS-V1 음성 변환, MiniMax-Music-v3.0 음악 생성, custom-model-ll 효과음 생성, WAND-ASR-V1 음성 전사 모델을 사용합니다.",
+        "es": "Tencent Cloud TokenHub: generación de imágenes WAND-Vega, vídeo MiniMax-Video-H3, voz MiniMax-Speech-2.8-HD, cambio de voz WAND-Dubbing-STS-V1, música MiniMax-Music-v3.0, efectos de sonido custom-model-ll y transcripción WAND-ASR-V1 con una sola clave."
+      },
+      "about": "Tencent Cloud TokenHub, with the person's own key",
+      "on": false,
+      "service": {
+        "name": "TokenHub",
+        "verbs": [
+          "voice",
+          "image",
+          "video",
+          "tts",
+          "sts",
+          "music",
+          "sfx",
+          "asr"
+        ],
+        "models": {
+          "image": [
+            {
+              "id": "wand-vega-image-pro",
+              "name": "WAND-Vega-Image-1.0-Pro",
+              "spec": {
+                "ratios": [
+                  "1:1",
+                  "2:3",
+                  "3:2",
+                  "3:4",
+                  "4:3",
+                  "9:16",
+                  "16:9",
+                  "21:9"
+                ],
+                "sizes": [
+                  "1k",
+                  "2k",
+                  "4k"
+                ],
+                "refs": 10
+              }
+            },
+            {
+              "id": "wand-vega-image-1.5-pro",
+              "name": "WAND-Vega-Image-1.5-Pro",
+              "spec": {
+                "ratios": [
+                  "1:1",
+                  "2:3",
+                  "3:2",
+                  "3:4",
+                  "4:3",
+                  "9:16",
+                  "16:9",
+                  "21:9"
+                ],
+                "sizes": [
+                  "1k",
+                  "2k",
+                  "4k"
+                ],
+                "refs": 10
+              }
+            },
+            {
+              "id": "wand-vega-image-flash",
+              "name": "WAND-Vega-Image-1.0-Flash",
+              "spec": {
+                "ratios": [
+                  "1:1",
+                  "2:3",
+                  "3:2",
+                  "3:4",
+                  "4:3",
+                  "9:16",
+                  "16:9",
+                  "21:9"
+                ],
+                "sizes": [
+                  "1k",
+                  "2k",
+                  "4k"
+                ],
+                "refs": 10
+              }
+            },
+            {
+              "id": "wand-vega-image-lite",
+              "name": "WAND-Vega-Image-1.0-Lite",
+              "spec": {
+                "ratios": [
+                  "1:1",
+                  "2:3",
+                  "3:2",
+                  "3:4",
+                  "4:3",
+                  "9:16",
+                  "16:9",
+                  "21:9"
+                ],
+                "sizes": [
+                  "1k",
+                  "2k",
+                  "4k"
+                ],
+                "refs": 10
+              }
+            }
+          ],
+          "video": [
+            {
+              "id": "minimax-video-h3",
+              "name": "MiniMax-Video-H3",
+              "spec": {
+                "ratios": [
+                  "21:9",
+                  "16:9",
+                  "4:3",
+                  "1:1",
+                  "3:4",
+                  "9:16"
+                ],
+                "seconds": [
+                  4,
+                  15
+                ],
+                "refs": 9,
+                "frames": true,
+                "clip": 3,
+                "voice": 3,
+                "voiceNeedsVisual": true,
+                "sizes": [
+                  "768p",
+                  "2K"
+                ],
+                "defaultResolution": "768p"
+              }
+            }
+          ],
+          "tts": [
+            {
+              "id": "minimax-speech-2.8-hd",
+              "name": "MiniMax-Speech-2.8-HD"
+            }
+          ],
+          "sts": [
+            {
+              "id": "wand-dubbing-sts-v1",
+              "name": "WAND-Dubbing-STS-V1"
+            }
+          ],
+          "music": [
+            {
+              "id": "minimax-music-v3.0",
+              "name": "MiniMax-Music-v3.0"
+            }
+          ],
+          "sfx": [
+            {
+              "id": "custom-model-ll-se-v2",
+              "name": "Custom-Model-LL-SE-v2"
+            },
+            {
+              "id": "custom-model-ll-se-v3",
+              "name": "Custom-Model-LL-SE-v3"
+            }
+          ],
+          "asr": [
+            {
+              "id": "wand-asr-v1",
+              "name": "WAND-ASR-V1"
+            }
+          ]
+        },
+        "key": {
+          "env": "TOKENHUB_API_KEY",
+          "hosts": [
+            "tokenhub.tencentmaas.com",
+            "tokenhub-intl.tencentmaas.com",
+            "tokenhub.tencentmaas.cn",
+            "tokenhub-intl.tencentmaas.cn"
+          ],
+          "urls": [
+            "OPENFILM_TOKENHUB_URL"
+          ]
+        },
+        "links": {
+          "keys": "https://console.cloud.tencent.com/tokenhub/apikey",
+          "billing": "https://console.cloud.tencent.com/tokenhub",
+          "pricing": "https://cloud.tencent.com/document/product/1823/130055"
+        },
+        "speechFormat": "mp3",
+        "clones": true,
+        "stsVoices": true,
+        "site": "console.cloud.tencent.com/tokenhub"
+      }
+    }
+  }
+}

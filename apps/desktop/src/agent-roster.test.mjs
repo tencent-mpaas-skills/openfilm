@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { OWN_AGENT_IDS, createRoster, keyAddress, probeRequest, readChoices } from './agent-roster.mjs';
+import { OWN_AGENT_IDS, createRoster, fetchModelList, keyAddress, modelListRequest, probeRequest, readChoices } from './agent-roster.mjs';
 import { LANGUAGES as STUDIO_LANGUAGES } from '../../../packages/openfilm/studio/ui/src/i18n/index.ts';
 import { ownModelError } from '../../../packages/openfilm/studio/ui/src/lib/agent-row.ts';
 
@@ -397,6 +397,120 @@ test("a model's context length is kept when it holds (32K to 10M tokens), and dr
   assert.equal(kept(10_000_000), 10_000_000);
   assert.equal(kept(200_000), 200_000);
   for (const bad of [31_999, 4_000, 10_000_001, 128_000.5, '200000', -1, 0, null, true, {}]) assert.equal(kept(bad), undefined, `${JSON.stringify(bad)} dropped`);
+});
+
+test("a model's max output tokens are kept when they hold (1 to 10M tokens), and dropped quietly when not", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'of-roster-'));
+  const r = roster(dir, async () => new Response('{}', { status: 200 }));
+  const full = await r.saveOwnModel({ format: 'chat', baseUrl: 'https://tokenhub.tencentmaas.com/v1', model: 'deepseek/deepseek-flash', key: 'sk-a', context: 1_024_000, maxOutput: 384_000 });
+  const odd = await r.saveOwnModel({ format: 'chat', baseUrl: 'https://tokenhub.tencentmaas.com/v1', model: 'odd', maxOutput: 0 });
+  assert.deepEqual(readChoices(dir).byok.models.map((m) => [m.model, m.context, m.maxOutput]), [['deepseek/deepseek-flash', 1_024_000, 384_000], ['odd', undefined, undefined]]);
+  assert.equal(Object.hasOwn(readChoices(dir).byok.models[1], 'maxOutput'), false, 'none kept, not a null');
+  assert.deepEqual(r.harness('byok').models.map((m) => [m.context, m.maxOutput]), [[1_024_000, 384_000], [undefined, undefined]], 'the agent runs with it');
+  assert.equal(r.list().find((a) => a.id === 'byok').byok.models[0].maxOutput, 384_000, 'Settings shows it');
+  await r.saveOwnModel({ id: full.id, format: 'chat', baseUrl: 'https://tokenhub.tencentmaas.com/v1', model: 'deepseek/deepseek-flash' });
+  assert.equal(readChoices(dir).byok.models[0].maxOutput, undefined, 'changed without one: back to none');
+  assert.ok(odd.ok);
+
+  /* as read: a whole number in bounds is kept, anything else dropped */
+  const kept = (maxOutput) => {
+    writeFileSync(join(dir, 'agents.json'), JSON.stringify({ byok: { models: [{ id: 'a', format: 'chat', baseUrl: 'https://x.test/v1', model: 'm', maxOutput }] } }));
+    return readChoices(dir).byok.models[0].maxOutput;
+  };
+  assert.equal(kept(1), 1);
+  assert.equal(kept(64_000), 64_000);
+  assert.equal(kept(384_000), 384_000);
+  assert.equal(kept(10_000_000), 10_000_000);
+  for (const bad of [0, -1, 10_000_001, 1.5, '384000', null, true, {}]) assert.equal(kept(bad), undefined, `${JSON.stringify(bad)} dropped`);
+});
+
+test("a service's /v1/models list gives each model's context and max output; absent fields stay absent", async () => {
+  const req = modelListRequest('chat', 'https://tokenhub.tencentmaas.com/v1/', 'sk-1');
+  assert.deepEqual(req, { url: 'https://tokenhub.tencentmaas.com/v1/models', headers: { authorization: 'Bearer sk-1' } });
+  const anth = modelListRequest('anthropic', 'https://api.anthropic.com', 'sk-a');
+  assert.equal(anth.url, 'https://api.anthropic.com/v1/models?limit=1000');
+  assert.equal(anth.headers['x-api-key'], 'sk-a');
+  assert.equal(anth.headers['anthropic-version'], '2023-06-01');
+
+  const calls = [];
+  const fetch = async (url, init) => {
+    calls.push({ url, method: init.method, headers: init.headers });
+    return new Response(JSON.stringify({ object: 'list', data: [
+      { id: 'hy4-flash', object: 'model', name: 'Hy4 flash', context_length: 1_024_000, max_output_tokens: 64_000, status: 'online' },
+      { id: 'glm-5.4', context_length: 1_024_000, max_output_tokens: 128_000 },
+      { id: 'kimi-k2.6', context_length: 256_000, max_output_tokens: 256_000, status: 'pre-offline' },
+      { id: 'hy3', context_length: 256_000, max_output_tokens: 128_000, status: 'discontinued' },
+      { id: 'hy-mt2-pro', name: 'Hy-MT3-Pro', context_length: 8_000, max_output_tokens: 4_000 },
+      { id: 'old', context_length: 4_000, max_output_tokens: 0 },
+      { id: 'hy-image-v3.5', name: 'Hy Image 3.5' },
+      { id: 'kling-video-v4' },
+      { id: 'kinfra-text-embedding-0.6b' },
+      { id: 'kinfra-vl-embedding-8b', context_length: 32_000 },
+      { id: 'hy-video-v1.5', context_length: 128_000 },
+      { id: 'hy4-flash', name: 'duplicate' },
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  assert.deepEqual(await fetchModelList({ format: 'chat', baseUrl: 'https://tokenhub.tencentmaas.com/v1', key: 'sk-1', fetch }), { ok: true, models: [
+    { id: 'hy4-flash', name: 'Hy4 flash', context: 1_024_000, maxOutput: 64_000 },
+    { id: 'glm-5.4', name: 'glm-5.4', context: 1_024_000, maxOutput: 128_000 },
+    { id: 'kimi-k2.6', name: 'kimi-k2.6', context: 256_000, maxOutput: 256_000 },
+  ] }, 'language models only: each its own limits; image, video, embedding (even with a context length), retired and too-small-window models left out');
+  assert.equal(calls[0].method, 'GET');
+  assert.deepEqual(calls[0].headers, { authorization: 'Bearer sk-1' });
+
+  /* no list, a web page, a refused key, nothing there: Settings falls back to typing the model name */
+  const answer = (status, body, type = 'application/json') => async () => new Response(body, { status, headers: { 'content-type': type } });
+  const list = (fetch) => fetchModelList({ format: 'chat', baseUrl: 'https://x.test/v1', key: 'k', fetch });
+  assert.equal((await list(answer(200, '{"object":"list"}'))).code, 'no-list');
+  assert.equal((await list(answer(200, '<html></html>', 'text/html'))).code, 'web-page');
+  assert.equal((await list(answer(401, '{}'))).code, 'key-refused');
+  assert.equal((await list(answer(404, '{}'))).code, 'nothing-there');
+});
+
+test("lists without limit fields keep Anthropic's Claude models and filter visibly non-language models from another API", async () => {
+  const list = (format, baseUrl, data) => fetchModelList({
+    format, baseUrl, key: 'k',
+    fetch: async () => new Response(JSON.stringify({ data }), { status: 200, headers: { 'content-type': 'application/json' } }),
+  });
+  const openai = await list('chat', 'https://api.openai.com/v1', [
+    { id: 'gpt-4o', object: 'model' }, { id: 'o3-mini', object: 'model' },
+    { id: 'text-embedding-3-small' }, { id: 'dall-e-3' }, { id: 'gpt-image-1' }, { id: 'tts-1' }, { id: 'whisper-1' }, { id: 'gpt-4o-audio-preview' }, { id: 'omni-moderation-latest' },
+  ]);
+  assert.deepEqual(openai.models.map((m) => m.id), ['gpt-4o', 'o3-mini'], 'embedding, image, speech, transcription, audio and moderation models left out');
+  assert.equal(openai.models[0].context, undefined, 'none given: the app fallback applies');
+  const anthropic = await list('anthropic', 'https://api.anthropic.com', [
+    { id: 'claude-sonnet-4-5', display_name: 'Claude Sonnet 4.5', type: 'model' }, { id: 'claude-haiku-4-5', type: 'model' },
+  ]);
+  assert.deepEqual(anthropic.models, [{ id: 'claude-sonnet-4-5', name: 'Claude Sonnet 4.5' }, { id: 'claude-haiku-4-5', name: 'claude-haiku-4-5' }]);
+});
+
+test("the own model form asks /v1/models with the key typed, kept, or another model's on the same address", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'of-roster-'));
+  const calls = [];
+  const models = [{ id: 'deepseek/deepseek-flash', name: 'DeepSeek-V4.1-Flash-1214', context_length: 1_024_000, max_output_tokens: 384_000 }];
+  const fetch = async (url, init) => {
+    if (/\/models(\?|$)/.test(url)) {
+      calls.push({ url, auth: init.headers.authorization });
+      return new Response(JSON.stringify({ object: 'list', data: models }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return new Response('{}', { status: 200 });
+  };
+  const r = roster(dir, fetch);
+  const missing = await r.listOwnModels({ format: 'chat', baseUrl: 'https://tokenhub.tencentmaas.com/v1' });
+  assert.deepEqual([missing.ok, missing.code], [false, 'no-key'], 'no key yet: no request');
+  assert.equal(calls.length, 0);
+
+  const listed = await r.listOwnModels({ format: 'chat', baseUrl: 'https://tokenhub.tencentmaas.com/v1/', key: 'sk-tokenhub' });
+  assert.deepEqual(listed, { ok: true, models: [{ id: 'deepseek/deepseek-flash', name: 'DeepSeek-V4.1-Flash-1214', context: 1_024_000, maxOutput: 384_000 }] });
+  assert.deepEqual(calls[0], { url: 'https://tokenhub.tencentmaas.com/v1/models', auth: 'Bearer sk-tokenhub' });
+
+  const saved = await r.saveOwnModel({ format: 'chat', baseUrl: 'https://tokenhub.tencentmaas.com/v1', model: 'deepseek/deepseek-flash', key: 'sk-tokenhub', context: 1_024_000, maxOutput: 384_000 });
+  assert.equal(saved.ok, true);
+  assert.equal((await r.listOwnModels({ id: saved.id, format: 'chat', baseUrl: 'https://tokenhub.tencentmaas.com/v1' })).ok, true);
+  assert.equal(calls.at(-1).auth, 'Bearer sk-tokenhub', 'the key kept for the model');
+  assert.equal((await r.listOwnModels({ format: 'chat', baseUrl: 'https://tokenhub.tencentmaas.com/v1' })).ok, true, 'another model on the same address uses its key');
+  assert.equal(calls.at(-1).auth, 'Bearer sk-tokenhub');
+  assert.equal((await r.listOwnModels({ format: 'responses', baseUrl: 'https://api.openai.com/v1' })).code, 'no-key', 'another service needs its own key');
 });
 
 test('one service with several models, kept before each model was set up on its own, is those models on it, on its key', async () => {

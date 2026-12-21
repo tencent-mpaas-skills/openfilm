@@ -421,7 +421,8 @@ said there too: a model's `spec` (what a picture or clip model makes, which the 
 makes where its files can be linked, as OpenFilm's service runs it, where that differs) and `clones`; the
 service's `speechFormat` (`mp3`: a recording to write down is sent as a small MP3), `clones` (it makes a voice of a
 recording sent with a run), `checksAccount` (its code holds what is pasted beside the key to its rules),
-`libraryVoices` (voices of its own the resource library lists) and `samples` (the https folders its official
+`libraryVoices` (voices of its own the resource library lists), `stsVoices` (its voices for voice changing are its
+own list, asked for with `voice --for sts` and shown in the change-voice dialog) and `samples` (the https folders its official
 recordings are in, the only places the library plays one from).
 
 Its code never has the key, and every service's code, OpenFilm's own and anyone's, is written the same way and runs in

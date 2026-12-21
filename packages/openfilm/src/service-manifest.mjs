@@ -32,6 +32,9 @@
  *             it is pasted (its Provider's `checkAccount`, asked in the plugin host)
  *   libraryVoices  voices of its own the resource library lists beside the stock ones (Doubao's podcast pairs), each
  *             as library/voices.json writes a voice
+ *   stsVoices its voices for voice changing are asked for with `openfilm media get voice --for sts`, not its
+ *             voice-over voices: Studio asks it for the list a change-voice dialog shows (TokenHub's
+ *             WAND-Dubbing-STS-V1 voices)
  *   samples   the folders (https) its official recordings are in: the library plays a voice's recording from one of
  *             them, a file right in it, and from nowhere else
  *
@@ -71,6 +74,7 @@ export const SIGNATURES = Object.freeze(['aws4', 'volc4', 'tc3', 'basic']);
  *   clones?: true,
  *   checksAccount?: true,
  *   libraryVoices?: Record<string, unknown>[],
+ *   stsVoices?: true,
  *   samples?: string[],
  * }} ServiceDecl
  */
@@ -200,5 +204,6 @@ export function serviceOf(raw) {
     ...(s.speechFormat === 'mp3' ? { speechFormat: /** @type {const} */ ('mp3') } : {}),
     ...(s.clones === true ? { clones: /** @type {const} */ (true) } : {}),
     ...(s.checksAccount === true ? { checksAccount: /** @type {const} */ (true) } : {}),
+    ...(s.stsVoices === true ? { stsVoices: /** @type {const} */ (true) } : {}),
     ...(libraryVoices.length ? { libraryVoices } : {}), ...(samples.length ? { samples: /** @type {string[]} */ (samples) } : {}) } };
 }

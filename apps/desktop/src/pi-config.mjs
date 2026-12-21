@@ -39,7 +39,7 @@ export function modelEffort(/** @type {unknown} */ levels, /** @type {unknown} *
 
 /** A context length for a model the person gave none: 128K. */
 const CONTEXT = 128_000;
-/** The most a model is asked to write in one answer: a quarter of 128K, so a long context does not ask for more. */
+/** The most a model is asked to write in one answer when its service gives no output limit: a quarter of 128K. */
 const MAX_OUTPUT = 32_000;
 
 /**
@@ -132,10 +132,18 @@ export function contextLength(/** @type {unknown} */ value) {
 }
 
 /**
+ * A model's maximum output tokens as kept: a whole number of tokens from 1 to 10M (`max_output_tokens` in a
+ * service's model list). Null for none or anything else: the app's own quarter-of-context fallback.
+ */
+export function outputLength(/** @type {unknown} */ value) {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 10_000_000 ? value : null;
+}
+
+/**
  * One of the person's own models as the agent runs it: `id` (the app's, never shown), `name` (the menu's), Pi's `api`,
  * the service's `baseUrl`, the variable its key is in (`keyEnv`), the `model` asked for there, its efforts and its
- * `context` length in tokens (128K when none).
- * @typedef {{ id: string, name: string, api: string, baseUrl: string, keyEnv: string, model: string, levels: string[], effort: string, context?: number, compat?: Record<string, unknown> }} OwnModel
+ * `context` length in tokens (128K when none) and `maxOutput` tokens (the quarter-of-context fallback when none).
+ * @typedef {{ id: string, name: string, api: string, baseUrl: string, keyEnv: string, model: string, levels: string[], effort: string, context?: number, maxOutput?: number, compat?: Record<string, unknown> }} OwnModel
  */
 
 /** Pi's provider for one of the person's own models: each its own service. */
@@ -156,13 +164,14 @@ const wire = (/** @type {string} */ api, /** @type {string} */ level) => (level 
 export function modelsJson(models) {
   const entry = (/** @type {OwnModel} */ m, /** @type {string[] | null} */ levels) => {
     const context = contextLength(m.context) ?? CONTEXT;
+    const maxOutput = outputLength(m.maxOutput);
     return {
       id: m.model,
       name: m.name,
       input: ['text', 'image'],
       inputLimits: { images: { resize: PICTURE_LIMIT } },
       contextWindow: context,
-      maxTokens: Math.min(Math.floor(context / 4), MAX_OUTPUT),
+      maxTokens: maxOutput ? Math.min(maxOutput, context) : Math.min(Math.floor(context / 4), MAX_OUTPUT),
       reasoning: Boolean(levels),
       ...(m.compat ? { compat: m.compat } : {}),
       ...(levels ? { thinkingLevelMap: Object.fromEntries(EFFORTS.slice(1).map((l) => [l, levels.includes(l) ? wire(m.api, l) : null])) } : {}),

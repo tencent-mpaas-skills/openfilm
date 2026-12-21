@@ -40,6 +40,8 @@ test('how a voice is changed: the person\'s own key for a service that does it f
   assert.deepEqual(voiceChangeWay(state(provider('openfilm', ['elevenlabs/eleven_multilingual_sts_v2']), provider('elevenlabs', ['eleven_multilingual_sts_v2'], null))),
     { via: 'openfilm', model: 'elevenlabs/eleven_multilingual_sts_v2', maker: 'elevenlabs' });
   assert.equal(voiceChangeWay(state(provider('openfilm', []), provider('elevenlabs', ['eleven_multilingual_sts_v2'], null))), null);
+  assert.deepEqual(voiceChangeWay(state(provider('openfilm', ['elevenlabs/eleven_multilingual_sts_v2']), provider('tokenhub', ['wand-dubbing-sts-v1']))),
+    { via: 'tokenhub', model: 'wand-dubbing-sts-v1', maker: 'tokenhub' });
   assert.equal(voiceChangeWay(null), null);
 });
 

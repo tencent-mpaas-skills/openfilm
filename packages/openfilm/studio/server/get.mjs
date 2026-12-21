@@ -88,22 +88,29 @@ const STS_LEAST_S = 0.3;
 /** The verbs, their options and where their files go. A provider takes the options it can honor and says so for the rest. */
 export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
   voice: {
-    help: 'Find voices for tts: voiceId, name, language, gender and description.',
+    help: 'Find voices for tts: voiceId, name, language, gender and description. --prompt searches names and descriptions; --language and --gender narrow them, and so do --voice-id, --voice-type, --voice-name, --description, --age, --labels and --scenes where the service takes them. --for sts lists the voices the service\'s voice changing takes, where its voice-changing voices differ from its voice-over ones.',
     timeoutSec: 60,
-    options: { language: { value: 'code' }, gender: { value: 'gender', choices: ['m', 'f'] }, prompt: { value: 'text' },
-      limit: { value: 'n', min: 1, max: 100, integer: true, default: 5, alias: 'n' } },
+    options: { language: { value: 'code' }, gender: { value: 'gender', choices: ['m', 'f', 'unknown'] }, prompt: { value: 'text' },
+      limit: { value: 'n', min: 1, max: 100, integer: true, default: 5, alias: 'n' },
+      for: { value: 'verb', choices: ['tts', 'sts'] },
+      'voice-id': { value: 'voiceId' }, 'voice-type': { value: 'type', choices: ['system', 'clone', 'design'] },
+      'voice-name': { value: 'name' }, description: { value: 'text' },
+      age: { value: 'age', choices: ['child', 'teenager', 'youth', 'middle_aged', 'senior', 'unknown'] },
+      labels: { value: 'label', repeat: 'many', alias: 'label' }, scenes: { value: 'scene', repeat: 'many', alias: 'scene' } },
   },
   tts: {
     help: 'Voice-over: one line spoken. Returns src, dur and its transcript: a WebVTT of the text in pause-separated cues, in source seconds. Its word timing is kept, so never run asr on it. '
+      + 'A service that clones voices can speak in the voice of a recording in the project, given with --voice-sample (a service with no voices of its own takes one); --voice is a voice ID of the service. '
       + 'Two voices (--voice twice, or "a+b") speak a dialogue, where a service has a model for it: each line of --text is one turn, the voices taking turns from the first, or a line starting "1:" or "2:" says whose; each turn is a cue.',
     dir: 'assets/audio/vo', timeoutSec: 600,
-    options: { out, text: { value: 'text', required: true }, voice: { value: 'voiceId', required: true, repeat: 'many' } },
+    options: { out, text: { value: 'text', required: true }, voice: { value: 'voiceId', repeat: 'many' },
+      'voice-sample': { value: 'path', path: 'speech' } },
   },
   sts: {
     help: 'A recording\'s voice changed for another\'s (speech to speech): its words, pace, pauses and feeling kept, only the voice another, and as long as '
       + 'the part it changes, to the sample, so it takes that part\'s place on the timeline (a sound clip in place of the one it was, or a video\'s own sound '
       + 'taken off it). --src a sound or video file in the project; --from and --to the part of it, in its own seconds (all of it without them, '
-      + `${STS_MOST_S / 60} minutes at most); --track which of its sounds (from 1). --voice a voice of the service (\`openfilm media get voice\` lists them), or one of the `
+      + `${STS_MOST_S / 60} minutes at most); --track which of its sounds (from 1). --voice a voice of the service (\`openfilm media get voice --for sts\` lists its voices for voice changing; \`openfilm media get voice\` its voice-over ones), or one of the `
       + 'person\'s own voices (by its name in Studio). Returns src and dur; its transcript is the recording\'s own words of that part, so never run asr on it.',
     dir: 'assets/audio/vo', timeoutSec: 1200,
     options: { out, src: { value: 'path', required: true, path: 'speech' }, voice: { value: 'voiceId', required: true },
@@ -347,6 +354,9 @@ export async function checkArgs(root, verb, given, via) {
     for (const rel of /** @type {string[]} */ ([args[name]].flat())) await projectFile(root, rel, name, option.path);
   }
   if (typeof args.from === 'number' && typeof args.to === 'number' && !(args.to - args.from >= STS_LEAST_S)) throw usage(`--to comes at least ${STS_LEAST_S} s after --from`);
+  if (verb === 'tts' && args.voice === undefined && args['voice-sample'] === undefined) {
+    throw usage('tts needs --voice <voiceId> or --voice-sample <path>: a voice ID of the service, or a recording in the project to speak in the voice of.');
+  }
   if (args['last-frame'] && !args['first-frame']) throw usage('--last-frame needs --first-frame');
   if (args['first-frame'] && args['input-reference']) throw usage('--first-frame and --input-reference do not go together');
   return args;
@@ -406,8 +416,9 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
   const settings = await providerSettings();
   /* music and sound effects: their runs are recorded, and the free library is there instead */
   const audio = verb === 'music' || verb === 'sfx';
-  /* turned off by the person (listing voices is voice-over's: keys kindOf) */
-  const offKind = kindOf(verb);
+  /* turned off by the person (listing voices is voice-over's: keys kindOf; for `voice --for sts` it is voice changing's) */
+  const scope = /** @type {Verb} */ (verb === 'voice' && args.for === 'sts' ? 'sts' : verb);
+  const offKind = kindOf(scope);
   if (settings.use[offKind] === '' && !recoverOnly) {
     const instead = offKind === 'music' || offKind === 'sfx' ? ' Use the project\'s existing audio or the free library.'
       : offKind === 'tts' || offKind === 'sts' ? ' Use recordings already in the project, or ones the person gives.'
@@ -448,12 +459,15 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
     else if (byKey) throw usage(`${byKey.entry.name} cannot be made now: connect ${byKey.entry.ways.map((w) => listProviders().find((p) => p.id === w.via)?.name ?? w.via).join(' or ')} in Studio's Settings → Services.`);
   }
   /* `--via` names one: when it cannot, it says why (no such provider, not this verb, no key) */
-  let provider = await chooseProvider(/** @type {Verb} */ (verb), { via: via ?? null, settings, recoverOnly }).catch((e) => {
+  let provider = await chooseProvider(scope, { via: via ?? null, settings, recoverOnly }).catch((e) => {
     throw usage(audio ? `${e.message} Stop and tell the person before using another service.` : e.message);
   });
   if (!provider) {
     if (audio) throw new GetError(`${notConnected([verb])} Tell the person, or use the free library.`);
     throw new GetError(`${notConnected([verb])} Tell the person. Until then, make it in code, or use a service the person has a key for (with its API docs), and save it under assets/.`);
+  }
+  if (verb === 'voice' && scope !== verb && !provider.verbs.includes('voice')) {
+    throw usage(`${provider.name} does not list voices for voice changing.`);
   }
 
   /* an opt-in option goes only to a provider that takes it: for any other it is dropped, and its request is as before */

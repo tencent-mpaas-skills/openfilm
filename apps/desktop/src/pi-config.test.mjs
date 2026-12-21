@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IMAGE_BUDGET, THINKING, TOO_LARGE, agentTools, contextLength, contextUsed, effortOption, failureText, fitImages, isBalanceError, modelEffort, modelOption, modelsJson, outOfBalance, providerOf, retryNotice, stopReason, toolCall, toolContent } from './pi-config.mjs';
+import { IMAGE_BUDGET, THINKING, TOO_LARGE, agentTools, contextLength, contextUsed, effortOption, failureText, fitImages, isBalanceError, modelEffort, modelOption, modelsJson, outOfBalance, outputLength, providerOf, retryNotice, stopReason, toolCall, toolContent } from './pi-config.mjs';
 
 /** One of the person's own models, as the roster's harness gives it. */
 const own = (id, over = {}) => ({ id, name: id.toUpperCase(), api: 'openai-completions', baseUrl: `https://${id}.test/v1`, keyEnv: `K_${id}`, model: `${id}-model`, levels: ['auto'], effort: 'auto', ...over });
@@ -32,6 +32,18 @@ test("a model's context length is its window in Pi, and a quarter of it its answ
   assert.deepEqual([thinking.contextWindow, thinking.maxTokens], [200_000, 32_000], 'thinking, the same length');
   assert.deepEqual(contextUsed({ usage: { input: 150_000, output: 10 } }, model({ context: 1_000_000 })), { used: 150_010, size: 1_000_000 }, 'the usage bar reads the same window');
   assert.deepEqual([32_000, 10_000_000, 31_999, 4_000, 10_000_001, 150_000.5, '200000', null].map(contextLength), [32_000, 10_000_000, null, null, null, null, null, null]);
+});
+
+test("a model's own max output is its maxTokens, clamped to its window; without one the quarter-of-context fallback holds", () => {
+  const model = (over) => modelsJson([own('a', over)]).providers[providerOf('a')].models[0];
+  assert.deepEqual([model({ context: 1_024_000, maxOutput: 384_000 }).contextWindow, model({ context: 1_024_000, maxOutput: 384_000 }).maxTokens], [1_024_000, 384_000], 'TokenHub deepseek-flash: 1,024,000 context, 384,000 out');
+  assert.deepEqual([model({ context: 1_024_000, maxOutput: 64_000 }).maxTokens, model({ context: 1_024_000, maxOutput: 128_000 }).maxTokens], [64_000, 128_000], 'each model its own');
+  assert.equal(model({ context: 200_000, maxOutput: 384_000 }).maxTokens, 200_000, 'never more than the window');
+  assert.equal(model({ context: 1_024_000, maxOutput: 0 }).maxTokens, 32_000, 'one that does not hold: the fallback');
+  assert.equal(model({ maxOutput: 10_000_001 }).maxTokens, 32_000, 'out of bounds: the fallback');
+  const thinking = modelsJson([own('a', { context: 1_024_000, maxOutput: 384_000, ...modelEffort(['auto', 'high'], 'high') })]).providers[THINKING(providerOf('a'))].models[0];
+  assert.deepEqual([thinking.contextWindow, thinking.maxTokens], [1_024_000, 384_000], 'thinking: the same limits');
+  assert.deepEqual([1, 64_000, 384_000, 10_000_000, 0, -1, 10_000_001, 1.5, '64000', null].map(outputLength), [1, 64_000, 384_000, 10_000_000, null, null, null, null, null, null]);
 });
 
 test('the app\'s own agent runs its commands in PowerShell on Windows, which has no bash of its own, and in bash elsewhere', () => {

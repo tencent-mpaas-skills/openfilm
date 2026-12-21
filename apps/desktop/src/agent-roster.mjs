@@ -20,8 +20,9 @@
  *     chat's menu shows, its service (an address on a standard API in one of three formats: the OpenAI Responses API
  *     (…/v1/responses), the OpenAI Chat Completions API (…/v1/chat/completions) or the Anthropic Messages API
  *     (…/v1/messages); Pi speaks each), its own key, the model asked for there, the reasoning efforts the person
- *     says it takes and the one it starts on (`auto` alone, sending no reasoning setting, when they said nothing), and
- *     its context length, when they gave one (128K when not). The chat's menu switches between them, the first one to
+ *     says it takes and the one it starts on (`auto` alone, sending no reasoning setting, when they said nothing), its
+ *     context length, when they gave one (128K when not), and its maximum output tokens, when they gave them (a
+ *     quarter of the context, at most 32K, when not). The chat's menu switches between them, the first one to
  *     begin with. Each has to read pictures (the agent looks at its own frames): setting one up sends it one small
  *     request with a picture, and a model that cannot take it is refused. One on the person's own machines (this
  *     computer or their local network: Ollama, LM Studio, vLLM…, local-models.mjs) needs no key, and may be over
@@ -48,7 +49,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { PI_APIS, contextLength, modelEffort } from './pi-config.mjs';
+import { PI_APIS, contextLength, modelEffort, outputLength } from './pi-config.mjs';
 import { agentConnectionIssue } from './agent-connection-issue.mjs';
 import { NO_KEY, localServices, modelsAt, ownNetwork } from './local-models.mjs';
 
@@ -111,11 +112,17 @@ const ownContext = (/** @type {unknown} */ value) => {
   return context ? { context } : {};
 };
 
+/** A model's maximum output tokens, as kept: there only when it holds. */
+const ownOutput = (/** @type {unknown} */ value) => {
+  const maxOutput = outputLength(value);
+  return maxOutput ? { maxOutput } : {};
+};
+
 /**
- * The person's own models as kept: `[{ id, name, format, baseUrl, model, levels, effort, context?, last4 }]`, the first
- * the one a conversation starts on. One without a known format, an address or a model is left out; a context length
- * that does not hold is dropped. Kept before each model was set up on its own (one service, its models by name,
- * `efforts` by name): each of those models on that service (`m1`, `m2`…), on the key kept then.
+ * The person's own models as kept: `[{ id, name, format, baseUrl, model, levels, effort, context?, maxOutput?, last4 }]`,
+ * the first the one a conversation starts on. One without a known format, an address or a model is left out; a context
+ * length or output limit that does not hold is dropped. Kept before each model was set up on its own (one service, its
+ * models by name, `efforts` by name): each of those models on that service (`m1`, `m2`…), on the key kept then.
  */
 export function ownModels(raw) {
   if (!raw || typeof raw !== 'object') return [];
@@ -134,7 +141,7 @@ export function ownModels(raw) {
     const id = String(m?.id ?? '');
     if (!model || !baseUrl || !Object.hasOwn(BYOK_FORMATS, m?.format) || !/^[a-z0-9]+$/.test(id) || ids.has(id)) return [];
     ids.add(id);
-    return [{ id, name: String(m.name ?? '').trim() || model, format: m.format, baseUrl, model, ...modelEffort(m.levels, m.effort), ...ownContext(m.context), last4: String(m.last4 ?? '') }];
+    return [{ id, name: String(m.name ?? '').trim() || model, format: m.format, baseUrl, model, ...modelEffort(m.levels, m.effort), ...ownContext(m.context), ...ownOutput(m.maxOutput), last4: String(m.last4 ?? '') }];
   });
 }
 
@@ -216,6 +223,101 @@ export async function probeModel({ format, baseUrl, key, model, fetch: fetchImpl
   if (res.status === 404 && !/model/i.test(message)) return { ok: false, error: `Nothing answers at ${req.url}: check the address and the API format.`, code: 'nothing-there', url: req.url };
   if (message) return { ok: false, error: message };
   return { ok: false, error: `The service answered ${res.status}.`, code: 'answered', status: res.status };
+}
+
+/** The request listing a service's models: OpenAI's `GET …/models`, Anthropic's `GET …/v1/models`. */
+export function modelListRequest(format, baseUrl, key) {
+  const base = baseUrl.replace(/\/+$/, '');
+  if (format === 'anthropic') {
+    return {
+      url: `${base}/v1/models?limit=1000`,
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    };
+  }
+  return { url: `${base}/models`, headers: { authorization: `Bearer ${key}` } };
+}
+
+/**
+ * Models that are not language models when a service's list carries no limits to tell them by: embedding and
+ * reranking models, image and video models, speech, transcription, music and 3D ones. Only used where the API has no
+ * metadata saying what a model is (a service with `context_length` or `max_output_tokens` is filtered by those).
+ */
+const NOT_LANGUAGE_MODEL = /(embed|dall[-_. ]?e|image|tts|whisper|transcri|speech|audio|realtime|moderation|sora|video|music|voice|rerank|3d|seedream|kling|vidu|pixverse|flux|diffusion|midjourney|meshy|tripo|rodin)/i;
+
+/** A model whose service says it is no longer usable (`discontinued`, `offline`, `deprecated`). */
+const retiredModel = (/** @type {any} */ item) => /^(discontinued|offline|deprecated)$/i.test(String(item?.status ?? '').trim());
+const positiveNumber = (/** @type {unknown} */ value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+/**
+ * The language models in a service's model list, as the app keeps them: `{ id, name, context?, maxOutput? }`.
+ *
+ * TokenHub's `/v1/models` says which models are language models by giving them both `context_length` and
+ * `max_output_tokens`: every language model has both, while 3D, image, music and speech models have neither and
+ * embedding and video models have only `context_length`. So when a list carries such limits, only entries with both
+ * are language models (and one whose context length is outside what this app can keep, like the 8K translation
+ * models, is left out). A list with no limits at all: Anthropic's own `/v1/models` is Claude models only, and another
+ * API's ids are filtered of the models visibly something else. Models a service marks retired are left out. Null
+ * when the answer is not a list at all.
+ * @param {any} body @param {string} [format]
+ */
+export function parseModelList(body, format = 'chat') {
+  const data = Array.isArray(body?.data) ? body.data : Array.isArray(body?.models) ? body.models : null;
+  if (!data) return null;
+  const hasLimits = data.some((item) => positiveNumber(item?.context_length) && positiveNumber(item?.max_output_tokens));
+  const out = [];
+  const seen = new Set();
+  for (const item of data) {
+    const id = String(typeof item === 'string' ? item : item?.id ?? '').trim();
+    if (!id || seen.has(id) || (typeof item === 'object' && retiredModel(item))) continue;
+    const name = String(item?.name ?? item?.display_name ?? '').trim() || id;
+    let context = null;
+    let maxOutput = null;
+    if (hasLimits) {
+      /* only a model with both limits is a language model; too-small a window cannot be kept here */
+      if (!positiveNumber(item?.context_length) || !positiveNumber(item?.max_output_tokens)) continue;
+      context = contextLength(item.context_length);
+      if (!context) continue;
+      maxOutput = outputLength(item.max_output_tokens);
+    } else if (format !== 'anthropic' && NOT_LANGUAGE_MODEL.test(`${id} ${name}`)) {
+      continue;
+    }
+    seen.add(id);
+    out.push({ id, name, ...(context ? { context } : {}), ...(maxOutput ? { maxOutput } : {}) });
+  }
+  return out;
+}
+
+/**
+ * The models a service lists (`GET /v1/models`), or why it could not: `{ ok: true, models }` or the same failures
+ * `probeModel` names with a code, so Settings can say them. A service that does not list them, or a web page where
+ * the API should be, is `{ ok: false }`: Settings then lets the person type the model name.
+ */
+export async function fetchModelList({ format, baseUrl, key, fetch: fetchImpl = fetch }) {
+  const req = modelListRequest(format, baseUrl, key);
+  let res;
+  try {
+    res = await fetchImpl(req.url, { method: 'GET', headers: req.headers, signal: AbortSignal.timeout(20_000) });
+  } catch (e) {
+    const reason = e instanceof Error ? e.message : String(e);
+    return { ok: false, error: `The service could not be reached: ${reason}`, code: 'unreachable', reason };
+  }
+  const page = /text\/html/i.test(res.headers.get('content-type') ?? '');
+  const body = await res.text().catch(() => '');
+  if (!res.ok || page) {
+    let message = body;
+    try { message = JSON.parse(body)?.error?.message ?? body; } catch { /* not JSON */ }
+    message = String(message).slice(0, 300);
+    if (res.status === 401 || res.status === 403) return { ok: false, error: 'The service did not accept this key.', code: 'key-refused' };
+    if (page || /^\s*</.test(body)) return { ok: false, error: `${req.url} answers with a web page (${res.status}), not the API: check the address and the API format.`, code: 'web-page', url: req.url, status: res.status };
+    if (res.status === 404) return { ok: false, error: `Nothing answers at ${req.url}: check the address and the API format.`, code: 'nothing-there', url: req.url };
+    if (message) return { ok: false, error: message };
+    return { ok: false, error: `The service answered ${res.status}.`, code: 'answered', status: res.status };
+  }
+  let json;
+  try { json = JSON.parse(body); } catch { json = null; }
+  const models = parseModelList(json, format);
+  if (!models) return { ok: false, error: `${req.url} did not list its models.`, code: 'no-list', url: req.url };
+  return { ok: true, models };
 }
 
 /**
@@ -601,13 +703,35 @@ export function createRoster(deps) {
     },
 
     /**
+     * The language models a service lists through `GET /v1/models` (TokenHub's says each model's `context_length` and
+     * `max_output_tokens`; only its language models carry them), for Settings → Agents to offer as the model menu.
+     * `id` and an empty `key` use the key kept for that model, or another model's key on the same address, as saving
+     * does; one on the person's own machines needs none (local-models.mjs). A service without a list answers with its
+     * error: Settings then lets the person type the model name.
+     * @param {{ id?: string, format: string, baseUrl?: string, key?: string }} config
+     * @returns {Promise<{ ok: true, models: Array<{ id: string, name: string, context?: number, maxOutput?: number }> } | { ok: false, error: string, code?: string, url?: string, status?: number, reason?: string }>}
+     */
+    async listOwnModels(config) {
+      const format = BYOK_FORMATS[config?.format];
+      if (!format) return { ok: false, error: 'Choose the API format.', code: 'no-format' };
+      const baseUrl = String(config.baseUrl || format.baseUrl).trim().replace(/\/+$/, '');
+      if (!keyAddress(baseUrl)) return { ok: false, error: 'The address has to start with https:// (or http:// for one on this computer or your local network).', code: 'address' };
+      const models = choices.byok?.models ?? [];
+      const before = config.id ? models.find((m) => m.id === config.id) : null;
+      const sameService = models.find((m) => m.id !== config.id && m.baseUrl === baseUrl && keyOf(m.id));
+      const key = String(config.key ?? '').trim() || (before ? keyOf(before.id) : null) || (sameService ? keyOf(sameService.id) : null);
+      if (!key && !ownNetwork(baseUrl)) return { ok: false, error: 'Paste the key.', code: 'no-key' };
+      return fetchModelList({ format: config.format, baseUrl, key: key ?? NO_KEY, fetch: deps.fetch });
+    },
+
+    /**
      * One of the person's own models, set up or changed (`id` names one already set up): its name (the model, when
      * none), its API format, the service's address, the model asked for there, its key, its efforts (pi-config.mjs
-     * EFFORTS: the ones it takes and the one it starts on) and its context length (none: 128K). A key left empty keeps
-     * the one it has, or takes the key of another model on the same address; one on the person's own machines needs
-     * none (local-models.mjs). Checked first (the key is taken, the model reads pictures). What went wrong comes with
-     * a code, as probeModel's does.
-     * @param {{ id?: string, name?: string, format: string, baseUrl?: string, model: string, key?: string, levels?: string[], effort?: string, context?: number }} config
+     * EFFORTS: the ones it takes and the one it starts on), its context length (none: 128K) and its maximum output
+     * tokens (none: a quarter of the context, at most 32K). A key left empty keeps the one it has, or takes the key of
+     * another model on the same address; one on the person's own machines needs none (local-models.mjs). Checked first
+     * (the key is taken, the model reads pictures). What went wrong comes with a code, as probeModel's does.
+     * @param {{ id?: string, name?: string, format: string, baseUrl?: string, model: string, key?: string, levels?: string[], effort?: string, context?: number, maxOutput?: number }} config
      * @returns {Promise<{ ok: true, id: string } | { ok: false, error: string, code?: string, url?: string, status?: number, reason?: string }>}
      */
     async saveOwnModel(config) {
@@ -627,7 +751,7 @@ export function createRoster(deps) {
       if (!probe.ok) return probe;
       let id = before?.id;
       while (!id || models.some((m) => m.id === id && m !== before)) id = randomBytes(4).toString('hex');
-      const entry = { id, name: String(config.name ?? '').trim() || model, format: config.format, baseUrl, model, ...modelEffort(config.levels, config.effort), ...ownContext(config.context), last4: key ? key.slice(-4) : '' };
+      const entry = { id, name: String(config.name ?? '').trim() || model, format: config.format, baseUrl, model, ...modelEffort(config.levels, config.effort), ...ownContext(config.context), ...ownOutput(config.maxOutput), last4: key ? key.slice(-4) : '' };
       writeKeys({ ...byokKeys(), [id]: key ?? '' });
       delete live.errors.byok;
       save({
@@ -670,7 +794,7 @@ export function createRoster(deps) {
       const own = models.map((m, i) => {
         const keyEnv = `OPENFILM_BYOK_KEY_${i + 1}`;
         env[keyEnv] = keyOf(m.id) ?? NO_KEY;
-        return { id: m.id, name: m.name, api: PI_APIS[m.format], baseUrl: m.baseUrl, keyEnv, model: m.model, levels: [...m.levels], effort: m.effort, ...ownContext(m.context) };
+        return { id: m.id, name: m.name, api: PI_APIS[m.format], baseUrl: m.baseUrl, keyEnv, model: m.model, levels: [...m.levels], effort: m.effort, ...ownContext(m.context), ...ownOutput(m.maxOutput) };
       });
       return { home: join(dataDir, 'agents', 'byok', 'pi'), models: own, model: own[0].id, env };
     },

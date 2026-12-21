@@ -307,6 +307,8 @@ export interface StudioHost {
      * own, or takes the one of another model on the same address.
      */
     saveOwnModel: (config: HostOwnModelConfig) => Promise<{ ok: true; id: string } | { ok: false; error: string; code?: string; url?: string; status?: number; reason?: string }>;
+    /** The models the service lists through GET /v1/models, with the limits it gives; a key left empty uses the kept one. */
+    listOwnModels?: (config: HostOwnModelListConfig) => Promise<{ ok: true; models: HostOwnModelChoice[] } | { ok: false; error: string; code?: string; url?: string; status?: number; reason?: string }>;
     removeOwnModel: (id: string) => Promise<unknown>;
     /** The model services running on this computer (Ollama, LM Studio, vLLM, llama.cpp), each with its models. */
     localServices?: () => Promise<Array<{ name: string; baseUrl: string; models: string[] }>>;
@@ -553,13 +555,19 @@ export interface HostOpenFilmModel { id: string; name: string; shown: boolean; a
 
 /**
  * One of the person's own models: its `id` (the app's), the `name` the chat's menu shows, its service (API `format`
- * and `baseUrl`), the `model` asked for there, its efforts, its `context` length in tokens (none: 128K), and the last
- * four characters of its key.
+ * and `baseUrl`), the `model` asked for there, its efforts, its `context` length in tokens (none: 128K), its
+ * `maxOutput` tokens (none: a quarter of the context, at most 32K), and the last four characters of its key.
  */
-export interface HostOwnModel extends HostByokEffort { id: string; name: string; format: HostByokFormat; baseUrl: string; model: string; context?: number; last4: string }
+export interface HostOwnModel extends HostByokEffort { id: string; name: string; format: HostByokFormat; baseUrl: string; model: string; context?: number; maxOutput?: number; last4: string }
 
-/** What setting up one of the person's own models sends: `id` to change one, no `key` to keep its key, no `context` for 128K. */
-export interface HostOwnModelConfig { id?: string; name?: string; format: HostByokFormat; baseUrl: string; model: string; key?: string; levels: HostByokEffortLevel[]; effort: HostByokEffortLevel; context?: number }
+/** One model a service lists through GET /v1/models: its id and display name, with its context and output limits when given. */
+export interface HostOwnModelChoice { id: string; name: string; context?: number; maxOutput?: number }
+
+/** Which service's model list to ask for: a model being changed (`id`) or another on the same address supplies the kept key. */
+export interface HostOwnModelListConfig { id?: string; format: HostByokFormat; baseUrl: string; key?: string }
+
+/** What setting up one of the person's own models sends: `id` to change one, no `key` to keep its key, no `context` for 128K, no `maxOutput` for the quarter-of-context fallback. */
+export interface HostOwnModelConfig { id?: string; name?: string; format: HostByokFormat; baseUrl: string; model: string; key?: string; levels: HostByokEffortLevel[]; effort: HostByokEffortLevel; context?: number; maxOutput?: number }
 
 /**
  * The reasoning efforts a model of the person's own key offers, in this order (`auto`: none is sent, the service decides),

@@ -13,8 +13,8 @@ import { wav } from './providers/common.mjs';
 
 async function fixture(run) {
   const dir = await mkdtemp(join(tmpdir(), 'of-private-voices-'));
-  const vars = ['OPENFILM_HOME', 'OPENFILM_SHARED_HOME', 'OPENFILM_LIBRARY', 'OPENFILM_TRASH_DIR', 'OPENFILM_API_URL',
-    'OPENFILM_ELEVENLABS_URL', 'OPENFILM_INWORLD_URL', 'OPENFILM_DOUBAO_TTS_URL', 'OPENFILM_DOUBAO_PODCAST_URL', 'ELEVENLABS_API_KEY', 'INWORLD_API_KEY', 'OPENFILM_API_KEY', 'DOUBAO_SPEECH_API_KEY', 'DOUBAO_ASR_API_KEY'];
+  const vars = ['OPENFILM_HOME', 'OPENFILM_SHARED_HOME', 'OPENFILM_LIBRARY', 'OPENFILM_TRASH_DIR', 'OPENFILM_API_URL', 'OPENFILM_TOKENHUB_URL',
+    'OPENFILM_ELEVENLABS_URL', 'OPENFILM_INWORLD_URL', 'OPENFILM_DOUBAO_TTS_URL', 'OPENFILM_DOUBAO_PODCAST_URL', 'ELEVENLABS_API_KEY', 'INWORLD_API_KEY', 'OPENFILM_API_KEY', 'DOUBAO_SPEECH_API_KEY', 'DOUBAO_ASR_API_KEY', 'TOKENHUB_API_KEY'];
   const previous = new Map(vars.map((name) => [name, process.env[name]]));
   const calls = [];
   const control = { verification: false, failClone: false, rejectClone: false, training: false, redirect: false, forgetDown: false };
@@ -24,7 +24,7 @@ async function fixture(run) {
     process.env.OPENFILM_SHARED_HOME = join(dir, 'shared');
     process.env.OPENFILM_LIBRARY = join(dir, 'projects');
     process.env.OPENFILM_TRASH_DIR = join(dir, 'trash');
-    for (const name of ['ELEVENLABS_API_KEY', 'INWORLD_API_KEY', 'OPENFILM_API_KEY', 'DOUBAO_SPEECH_API_KEY', 'DOUBAO_ASR_API_KEY']) delete process.env[name];
+    for (const name of ['ELEVENLABS_API_KEY', 'INWORLD_API_KEY', 'OPENFILM_API_KEY', 'DOUBAO_SPEECH_API_KEY', 'DOUBAO_ASR_API_KEY', 'TOKENHUB_API_KEY']) delete process.env[name];
     await mkdir(process.env.OPENFILM_TRASH_DIR, { recursive: true });
     upstream = createServer(async (req, res) => {
       const chunks = []; for await (const chunk of req) chunks.push(chunk);
@@ -61,6 +61,14 @@ async function fixture(run) {
         { voice_id: 'public-voice', name: 'Public', category: 'premade' },
         { voice_id: 'someone-else', name: 'Library', category: 'professional', is_owner: false },
       ], has_more: false });
+      else if (req.url === '/v1/wand/dubbing/resource/voice_query' && req.method === 'POST') respond({ base_resp: { status_code: 0, status_msg: 'success' },
+        request_id: 'req-dubbing-voices', total_count: 2,
+        voices: [
+          { voice_id: 's1_bella', name: 'Bella - Professional, Bright, Warm', description: '温暖、明亮且专业。', audio_url: 'https://audio.example.com/bella.wav',
+            gender: 'female', age: 'middle_aged', languages: ['en', 'zh'], labels: ['温柔'], scenes: ['音色转换'], category: 'system' },
+          { voice_id: 's1_leo', name: 'Leo - Deep Narrator', description: '低沉男声。', audio_url: '', gender: 'male', age: 'youth',
+            languages: ['zh'], scenes: ['解说', '音色转换'], category: 'system' },
+        ] });
       else if (req.url === '/api/v3/tts/unidirectional') {
         res.writeHead(200, { 'content-type': 'application/json' });
         const pcm = Buffer.alloc(48000);
@@ -76,6 +84,7 @@ async function fixture(run) {
     });
     await new Promise((done) => upstream.listen(0, '127.0.0.1', done)); origin = `http://127.0.0.1:${upstream.address().port}`;
     process.env.OPENFILM_ELEVENLABS_URL = origin; process.env.OPENFILM_INWORLD_URL = origin; process.env.OPENFILM_API_URL = origin;
+    process.env.OPENFILM_TOKENHUB_URL = origin;
     process.env.OPENFILM_DOUBAO_TTS_URL = `${origin}/api/v3/tts/unidirectional`;
     process.env.OPENFILM_DOUBAO_PODCAST_URL = `${origin}/api/v3/podcast/sse`;
     studio = await startStudio({ port: 0, openBrowser: () => {} });
@@ -174,6 +183,27 @@ test('removing a voice asks the service to delete its clones; when it cannot be 
   assert.deepEqual(JSON.parse(retried[0].body), { samples: [second] });
   await call('voices');
   assert.equal(calls.slice(before).filter((c) => c.path === '/v1/media/voices/forget').length, 1, 'once deleted, it is not asked again');
+}));
+
+test('a service whose voices for voice changing are its own list (TokenHub) offers them to the change-voice dialog as library voices', () => fixture(async ({ call, calls }) => {
+  const state = await call('providers');
+  assert.equal(state.providers.find((p) => p.id === 'tokenhub').stsVoices, true, 'Settings knows it lists its voice-changing voices');
+  await call('providers/tokenhub/key', 'PUT', { key: 'tokenhub-test-0123456789' });
+  calls.length = 0;
+  const { voices } = await call('providers/tokenhub/voices?for=sts');
+  assert.deepEqual(voices, [
+    { provider: 'tokenhub', id: 's1_bella', name: 'Bella - Professional, Bright, Warm', description: '温暖、明亮且专业。',
+      gender: 'f', age: 'middle', language: 'en, zh', accent: null, tags: ['温柔', '音色转换'], sample: null, previewUrl: 'https://audio.example.com/bella.wav' },
+    { provider: 'tokenhub', id: 's1_leo', name: 'Leo - Deep Narrator', description: '低沉男声。',
+      gender: 'm', age: 'young', language: 'zh', accent: null, tags: ['解说', '音色转换'], sample: null },
+  ]);
+  const asked = calls.find((c) => c.path === '/v1/wand/dubbing/resource/voice_query');
+  assert.ok(asked, 'the dubbing voice query was made through the service\'s own key');
+  assert.equal(asked.method, 'POST');
+  assert.equal(asked.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(asked.body), {});
+  await call('providers/tokenhub/voices?for=tts', 'GET', undefined, 400);
+  await call('providers/elevenlabs/voices?for=sts', 'GET', undefined, 404, undefined);
 }));
 
 test('multilingual stock voices also omit unsupported subtitles when the caller supplies only a voice ID', () => fixture(async ({ call, calls }) => {

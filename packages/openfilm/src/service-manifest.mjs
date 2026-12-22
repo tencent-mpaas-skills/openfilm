@@ -85,8 +85,8 @@ const https = (/** @type {unknown} */ v) => {
   if (!s) return undefined;
   try { return new URL(s).protocol === 'https:' ? s : undefined; } catch { return undefined; }
 };
-/** A website as people write it: a host and maybe a path, no scheme (`elevenlabs.io`, `brave.com/search/api`). */
-const SITE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[A-Za-z0-9._~/-]*)?$/;
+/** A website as people write it: a host and maybe a path or query, no scheme (`elevenlabs.io`, `brave.com/search/api`). */
+const SITE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[A-Za-z0-9._~/-]*)?(?:\?[A-Za-z0-9._~=&%-]*)?$/;
 /** A plugin's id, as every name is (src/plugin-rules.mjs NAME). */
 const GROUP = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** A host a key may go to: a name (`api.example.com`), any subdomain of one (`*.example.com`), or an https origin. */

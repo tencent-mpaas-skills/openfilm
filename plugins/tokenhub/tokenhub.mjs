@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * Tencent Cloud TokenHub with the person's own key: WAND-Vega image generation (the WAND 生图调用指南), MiniMax H3
- * video generation (the MiniMax 生视频调用指南), MiniMax-Speech-2.8-HD voice-over (the MiniMax 同步语音合成 guide),
- * WAND-Dubbing-STS-V1 voice changing (the WAND AI 配音 guide, §2 换声), MiniMax-Music-v3.0 music generation (the
+ * Tencent Cloud TokenHub with the person's own key: WAND-Vega and Hy-Image image generation, MiniMax H3,
+ * WAND-Vega-Video-1.0-Lite and hy-video-v1.5 video generation, MiniMax-Speech-2.8-HD voice-over (the MiniMax 同步语音合成
+ * guide), WAND-Dubbing-STS-V1 voice changing (the WAND AI 配音 guide, §2 换声), MiniMax-Music-v3.0 music generation (the
  * MiniMax 音乐生成 guide), custom-model-ll sound effects and WAND-ASR-V1 transcription. One API key
  * (Authorization: Bearer), one base URL (https://tokenhub.tencentmaas.com; the intl/.cn sites are the same service in
  * another region). OPENFILM_TOKENHUB_URL points the gateway elsewhere (a proxy, a test server).
@@ -86,14 +86,25 @@ const NAME = 'TokenHub';
 const BASE = 'https://tokenhub.tencentmaas.com';
 /** How often a job still being made is asked about (the guide suggests every 3 to 5 seconds; tests shorten it). */
 export const polling = { ms: 3000 };
+/** The WAND-Vega and Hy video models the guides name. */
+const WAND_VIDEO_MODEL = 'wand-vega-video-1.0-lite';
+const WAND_VIDEO_NAME = 'WAND-Vega-Video-1.0-Lite';
+const HY_VIDEO_MODEL = 'hy-video-v1.5';
+const HY_VIDEO_NAME = 'hy-video-v1.5';
+/** The two Hy-Image models the Hy 生图调用指南 names. */
+const HY_IMAGE_V3_MODEL = 'hy-image-v3';
+const HY_IMAGE_V3_NAME = 'Hy-Image-3.0';
+const HY_IMAGE_V35_MODEL = 'hy-image-v3.5-preview';
+const HY_IMAGE_V35_NAME = 'Hy-Image-3.5-preview';
 
 /** @param {string} id @param {string} name @returns {{ id: string, name: string, spec?: ModelSpec }} */
 const m = (id, name) => ({ id, name });
 
 /**
  * The models the guides name, the default first. Only models whose guide's address and fields are adapted and checked
- * here are listed; plugin.json says just these (scripts/service-plugins.mjs). For video that is MiniMax H3 alone; for
- * voice-over, MiniMax-Speech-2.8-HD alone; for music, MiniMax-Music-v3.0 alone.
+ * here are listed; plugin.json says just these (scripts/service-plugins.mjs). For video that is MiniMax H3,
+ * WAND-Vega-Video-1.0-Lite and hy-video-v1.5; for voice-over, MiniMax-Speech-2.8-HD alone; for music,
+ * MiniMax-Music-v3.0 alone.
  */
 export const MODELS = {
   image: [
@@ -101,9 +112,13 @@ export const MODELS = {
     m('wand-vega-image-1.5-pro', 'WAND-Vega-Image-1.5-Pro'),
     m('wand-vega-image-flash', 'WAND-Vega-Image-1.0-Flash'),
     m('wand-vega-image-lite', 'WAND-Vega-Image-1.0-Lite'),
+    m(HY_IMAGE_V3_MODEL, HY_IMAGE_V3_NAME),
+    m(HY_IMAGE_V35_MODEL, HY_IMAGE_V35_NAME),
   ],
   video: [
     m('minimax-video-h3', 'MiniMax-Video-H3'),
+    m(WAND_VIDEO_MODEL, WAND_VIDEO_NAME),
+    m(HY_VIDEO_MODEL, HY_VIDEO_NAME),
   ],
   tts: [
     m('minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD'),
@@ -137,12 +152,27 @@ const WAND_REF_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' 
 const WAND_REF_BYTES = 20 * 1024 * 1024;
 const WAND_REFS = 10;
 
+/** Hy-Image-3.0: prompts up to 8192 characters, 0 to 3 reference pictures of at most 10 MB, 1K pictures only. */
+const HY_IMAGE_V3_REFS = 3;
+const HY_IMAGE_V3_BYTES = 10 * 1024 * 1024;
+const HY_IMAGE_V3_PROMPT_MAX = 8192;
+/** Hy-Image-3.5-preview: 0 to 20 reference pictures of at most 20 MB, 1K / 2K / 4K via `size`. */
+const HY_IMAGE_V35_REFS = 20;
+const HY_IMAGE_V35_BYTES = 20 * 1024 * 1024;
+/** Each Hy image model's `size` bounds in pixels: the guide's side range and largest area. */
+const HY_IMAGE_BOUNDS = /** @type {Record<string, { min: number, max: number, area: number }>} */ ({
+  [HY_IMAGE_V3_MODEL]: { min: 512, max: 2048, area: 1024 * 1024 },
+  [HY_IMAGE_V35_MODEL]: { min: 256, max: 8192, area: 4096 * 4096 },
+});
+
 /** @type {Record<string, ModelSpec>} */
 const IMAGE_SPECS = {
   'wand-vega-image-pro': { ratios: WAND_RATIOS, sizes: ['1k', '2k', '4k'], refs: WAND_REFS },
   'wand-vega-image-1.5-pro': { ratios: WAND_RATIOS, sizes: ['1k', '2k', '4k'], refs: WAND_REFS },
   'wand-vega-image-flash': { ratios: WAND_RATIOS, sizes: ['1k', '2k', '4k'], refs: WAND_REFS },
   'wand-vega-image-lite': { ratios: WAND_RATIOS, sizes: ['1k', '2k', '4k'], refs: WAND_REFS },
+  [HY_IMAGE_V3_MODEL]: { ratios: WAND_RATIOS, sizes: ['1k'], refs: HY_IMAGE_V3_REFS },
+  [HY_IMAGE_V35_MODEL]: { ratios: WAND_RATIOS, sizes: ['1k', '2k', '4k'], refs: HY_IMAGE_V35_REFS },
 };
 for (const model of MODELS.image) Object.assign(model, { spec: IMAGE_SPECS[model.id] ?? {} });
 
@@ -183,7 +213,44 @@ const VIDEO_SPECS = {
     sizes: ['768p', '2K'], defaultResolution: '768p',
   },
 };
-for (const model of MODELS.video) Object.assign(model, { spec: VIDEO_SPECS[model.id] ?? {} });
+
+/** WAND-Vega-Video-1.0-Lite's shapes, lengths, sizes and suggested reference caps (the WAND 生视频调用指南). */
+const WAND_VIDEO_RATIOS = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'];
+const WAND_VIDEO_SECONDS = /** @type {[number, number]} */ ([4, 15]);
+const WAND_VIDEO_SIZES = ['768p', '1080p', '2K', '4K'];
+/** The guide's names for those sizes (`1080p` is `1080P`; `2K` and `4K` are as written). */
+const WAND_VIDEO_SIZE_NAMES = /** @type {Record<string, string>} */ ({ '768p': '768P', '1080p': '1080P', '2K': '2K', '4K': '4K' });
+const WAND_VIDEO_REFS = 9;
+const WAND_VIDEO_CLIPS = 3;
+const WAND_VIDEO_RECORDINGS = 3;
+const WAND_VIDEO_ITEMS = 12;
+/** hy-video-v1.5's shapes (text-to-video only), fixed length and size; pictures are jpg/jpeg/png of at most 10 MB. */
+const HY_RATIOS = ['16:9', '9:16', '1:1', '4:3', '3:4'];
+const HY_VIDEO_SECONDS = 5;
+const HY_VIDEO_SIZE = '720p';
+const HY_VIDEO_EXT = ['jpg', 'jpeg', 'png'];
+/** @type {Record<string, string>} */
+const HY_VIDEO_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
+const HY_VIDEO_BYTES = 10 * 1024 * 1024;
+
+/**
+ * What one of its video models makes: MiniMax H3 takes frames, references and media inline or linked; WAND takes
+ * pictures, clips and recordings only as web addresses (Base64 inline is not supported yet), so those are offered only
+ * where the run can give one (`canLink`); hy-video-v1.5 takes one picture as its first frame, inline or linked.
+ * @param {string} id @param {boolean} [canLink] @returns {ModelSpec | undefined}
+ */
+export function videoModelSpec(id, canLink = false) {
+  if (id === WAND_VIDEO_MODEL) {
+    return { ratios: WAND_VIDEO_RATIOS, seconds: WAND_VIDEO_SECONDS, refs: canLink ? WAND_VIDEO_REFS : 0, frames: canLink,
+      ...(canLink ? { clip: WAND_VIDEO_CLIPS, voice: WAND_VIDEO_RECORDINGS, voiceNeedsVisual: true } : {}),
+      sizes: WAND_VIDEO_SIZES, defaultResolution: '768p' };
+  }
+  if (id === HY_VIDEO_MODEL) {
+    return { ratios: HY_RATIOS, only: [HY_VIDEO_SECONDS], refs: 0, frames: 'first', sizes: [HY_VIDEO_SIZE], defaultResolution: HY_VIDEO_SIZE };
+  }
+  return VIDEO_SPECS[id];
+}
+for (const model of MODELS.video) Object.assign(model, { spec: VIDEO_SPECS[model.id] ?? videoModelSpec(model.id) });
 
 /** The guide's text cap for MiniMax-Speech-2.8-HD: the text is shorter than 10000 characters. */
 const TTS_TEXT_MAX = 10000;
@@ -201,7 +268,12 @@ const ASR_BASE64_BYTES = 100 * 1024 * 1024;
 /** @typedef {{ path: string, query: string, kind: 'image' | 'video' | 'tts' | 'sts' | 'music' | 'sfx' | 'asr' }} Route */
 /** The guides' addresses: pictures, clips and voice changes are jobs (a submission and a task query); a voice-over, a track, a sound effect and a transcript answer in one request. */
 const WAND_IMAGE = /** @type {Route} */ ({ path: '/v1/wand/vega-images/generations', query: '/v1/wand/vega-images/tasks/', kind: 'image' });
+/** The Hy-Image models' synchronous endpoints (no task query). */
+const HY_IMAGE_V3_ROUTE = /** @type {Route} */ ({ path: '/v1/wand/hunyuan-image/v3-generation', query: '', kind: 'image' });
+const HY_IMAGE_V35_ROUTE = /** @type {Route} */ ({ path: '/v1/wand/hunyuan-image/v35-generation', query: '', kind: 'image' });
 const MINIMAX_H3 = /** @type {Route} */ ({ path: '/v1/wand/minimax-video-v2/generation', query: '/v1/wand/minimax-video-v2/tasks/', kind: 'video' });
+const WAND_VIDEO_ROUTE = /** @type {Route} */ ({ path: '/v1/wand/vega-videos/tasks', query: '/v1/wand/vega-videos/tasks/', kind: 'video' });
+const HY_VIDEO_ROUTE = /** @type {Route} */ ({ path: '/v1/wand/hunyuan-video/generation', query: '/v1/wand/hunyuan-video/tasks/', kind: 'video' });
 const MINIMAX_MUSIC = /** @type {Route} */ ({ path: '/v1/wand/minimax-music/generation', query: '', kind: 'music' });
 const MINIMAX_TTS = /** @type {Route} */ ({ path: '/v1/wand/minimax-tts/sync_tts', query: '', kind: 'tts' });
 /** The voice-change job (the WAND AI 配音 guide, §2 换声): submitted with a public `input_url`, polled by task `id`. */
@@ -224,8 +296,16 @@ const LL_SOUND = /** @type {Route} */ ({ path: '/v1/wand/ll-music/generation', q
 
 /** The address a TokenHub model answers at. @param {string} model @returns {Route} */
 export function routeOf(model) {
-  if (MODELS.image.some((entry) => entry.id === model)) return WAND_IMAGE;
-  if (MODELS.video.some((entry) => entry.id === model)) return MINIMAX_H3;
+  if (MODELS.image.some((entry) => entry.id === model)) {
+    if (model === HY_IMAGE_V3_MODEL) return HY_IMAGE_V3_ROUTE;
+    if (model === HY_IMAGE_V35_MODEL) return HY_IMAGE_V35_ROUTE;
+    return WAND_IMAGE;
+  }
+  if (MODELS.video.some((entry) => entry.id === model)) {
+    if (model === HY_VIDEO_MODEL) return HY_VIDEO_ROUTE;
+    if (model === WAND_VIDEO_MODEL) return WAND_VIDEO_ROUTE;
+    return MINIMAX_H3;
+  }
   if (MODELS.tts.some((entry) => entry.id === model)) return MINIMAX_TTS;
   if (MODELS.sts.some((entry) => entry.id === model)) return WAND_STS;
   if (MODELS.music.some((entry) => entry.id === model)) return MINIMAX_MUSIC;
@@ -251,19 +331,174 @@ function pixelsOf(/** @type {string} */ ratio, /** @type {number} */ tier = 1024
   return `${Math.max(8, Math.floor(height * shape / 8) * 8)}x${height}`;
 }
 
-/** A reference picture as the guide takes it: an address when the run can give one, else `data:<mime>;base64,`.
- * @param {string} src @param {RunContext} ctx @param {string} model @returns {Promise<string>} */
-async function pictureOf(src, ctx, model) {
+/**
+ * A reference picture as the guides take it: an address when the run can give one, else `data:<mime>;base64,`. The
+ * picture is png or jpeg, at most `maxBytes` (20 MB for WAND-Vega and Hy-Image-3.5-preview, 10 MB for Hy-Image-3.0).
+ * @param {string} src @param {RunContext} ctx @param {string} model @param {number} [maxBytes] @returns {Promise<string>}
+ */
+async function pictureOf(src, ctx, model, maxBytes = WAND_REF_BYTES) {
   const ext = /\.([a-z0-9]+)$/i.exec(src)?.[1]?.toLowerCase() ?? '';
   if (!WAND_REF_EXT.includes(ext)) {
     throw new Error(`--ref: ${NAME}'s ${model} takes png or jpeg reference pictures; ${src} is not one.`);
   }
-  if (ctx.link) return await ctx.link(src);
-  const bytes = await ctx.read(src);
-  if (bytes.length > WAND_REF_BYTES) {
-    throw new Error(`--ref: ${NAME}'s ${model} takes reference pictures of at most 20 MB; ${src} is larger. Trim it, or use a service that can give it a web address.`);
+  const tooBig = () => new Error(`--ref: ${NAME}'s ${model} takes reference pictures of at most ${Math.round(maxBytes / 1048576)} MB; ${src} is larger. Trim it, or use a smaller copy.`);
+  if (ctx.link) {
+    const size = ctx.inputSize?.(src);
+    if (size !== undefined && size > maxBytes) throw tooBig();
+    const url = text(await ctx.link(src));
+    if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} needs a public http or https web address for ${src}: the run gave none.`);
+    return url;
   }
+  const bytes = await ctx.read(src);
+  if (bytes.length > maxBytes) throw tooBig();
   return `data:${WAND_REF_MIME[ext]};base64,${Buffer.from(bytes).toString('base64')}`;
+}
+
+/**
+ * A `${宽}x${高}` for a Hy-Image request: a tier's area in the asked shape, rounded down to multiples of 8 and held
+ * within the model's side and area bounds (Hy-Image-3.0: 512 to 2048 a side, 1024×1024 at most; Hy-Image-3.5-preview:
+ * 256 to 8192 a side, 4096×4096 at most).
+ * @param {string} ratio @param {number} tier @param {{ min: number, max: number, area: number }} bounds
+ * @returns {string}
+ */
+function hyPixels(ratio, tier, bounds) {
+  const [rw, rh] = ratio.split(':').map(Number);
+  const shape = Number.isFinite(rw) && Number.isFinite(rh) && rw > 0 && rh > 0 ? rw / rh : 1;
+  const area = Math.min(tier * tier, bounds.area);
+  const height = Math.sqrt(area / shape);
+  const width = height * shape;
+  const fit = Math.min(1, bounds.max / Math.max(width, height));
+  let w = Math.max(bounds.min, Math.floor((width * fit) / 8) * 8);
+  let h = Math.max(bounds.min, Math.floor((height * fit) / 8) * 8);
+  while (w * h > bounds.area) {
+    if (w >= h) w -= 8;
+    else h -= 8;
+  }
+  return `${w}x${h}`;
+}
+
+/**
+ * The size field and notes for a Hy-Image model from `--size` (a tier: 1k, 2k, 4k) and `--ratio` (a shape it makes).
+ * Nothing asked of either: no size field, so the model chooses. A tier the model does not make is clamped to its own
+ * with a note; a shape without a tier is 1K.
+ * @param {string} model @param {Record<string, unknown>} args @param {ModelSpec} spec @returns {{ size: string, said: string[] }}
+ */
+function hyImageSize(model, args, spec) {
+  const said = [];
+  const sizes = spec.sizes ?? [];
+  const asked = text(args.size).toLowerCase();
+  const ratio = text(args.ratio);
+  const shape = spec.ratios?.includes(ratio) ? ratio : '';
+  let tier = '';
+  if (asked) {
+    tier = sizes.includes(asked) ? asked : sizes[0] ?? '';
+    if (tier !== asked) said.push(`${model} makes ${sizes.map((z) => z.toUpperCase()).join(', ')} pictures only: ${tier}`);
+  }
+  const bounds = HY_IMAGE_BOUNDS[model];
+  const areaOf = (/** @type {string} */ name) => WAND_TIERS[name];
+  const size = shape && tier ? hyPixels(shape, areaOf(tier), bounds)
+    : shape ? hyPixels(shape, 1024, bounds)
+      : tier ? hyPixels('1:1', areaOf(tier), bounds) : '';
+  return { size, said };
+}
+
+/**
+ * The reference pictures, `size` and notes a Hy-Image request carries: up to the model's `spec.refs` references (as
+ * URLs or data URLs of at most `maxBytes` each), and the size the asked tier and shape make.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx @param {number} maxBytes
+ * @returns {Promise<{ pictures: string[], size: string, said: string[] }>}
+ */
+async function hyImagePictures(model, args, ctx, maxBytes) {
+  const spec = specOf(model);
+  const said = [];
+  const all = list(args.ref);
+  const most = spec.refs ?? 0;
+  const refs = all.slice(0, most);
+  if (all.length > refs.length) said.push(`${model} takes ${most} reference pictures: ${all.length - refs.length} were left out.`);
+  const { size, said: aboutSize } = hyImageSize(model, args, spec);
+  said.push(...aboutSize);
+  const pictures = refs.length ? await Promise.all(refs.map((src) => pictureOf(src, ctx, model, maxBytes))) : [];
+  return { pictures, size, said };
+}
+
+/**
+ * One Hy-Image-3.0 request (the Hy 生图调用指南): `prompt` (at most 8192 characters), optional `images[]` (0 to 3
+ * references as URLs or Base64 data URLs) and optional `${宽}x${高}` `size` within 512 to 2048 a side and 1024×1024
+ * in all.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ * @returns {Promise<{ body: Record<string, unknown>, prompt: string, said: string[] }>}
+ */
+async function hyImageV3Body(model, args, ctx) {
+  const prompt = needed(args, 'prompt');
+  if (prompt.length > HY_IMAGE_V3_PROMPT_MAX) {
+    throw new Error(`--prompt: ${NAME}'s ${model} takes prompts of at most ${HY_IMAGE_V3_PROMPT_MAX} characters; this one has ${prompt.length}.`);
+  }
+  const { pictures, size, said } = await hyImagePictures(model, args, ctx, HY_IMAGE_V3_BYTES);
+  return { body: { model, prompt, ...(pictures.length ? { images: pictures } : {}), ...(size ? { size } : {}) }, prompt, said };
+}
+
+/**
+ * One Hy-Image-3.5-preview request (the Hy 生图调用指南): one user turn of `messages` (`content[]`: the prompt as a
+ * text element and up to 20 references as `image_url` elements, each an http(s) URL or a `data:` URL) and optional
+ * `${宽}x${高}` `size` within 256 to 8192 a side and 4096×4096 in all.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ * @returns {Promise<{ body: Record<string, unknown>, prompt: string, said: string[] }>}
+ */
+async function hyImageV35Body(model, args, ctx) {
+  const prompt = needed(args, 'prompt');
+  const { pictures, size, said } = await hyImagePictures(model, args, ctx, HY_IMAGE_V35_BYTES);
+  const content = [{ type: 'text', text: prompt }, ...pictures.map((url) => ({ type: 'image_url', image_url: { url } }))];
+  return { body: { model, messages: [{ role: 'user', content }], ...(size ? { size } : {}) }, prompt, said };
+}
+
+/** The address of the picture Hy-Image-3.0 made. @param {any} answer @returns {string} */
+const hyImageV3Url = (answer) => text(answer?.data?.[0]?.url);
+/** The address of the picture Hy-Image-3.5-preview made. @param {any} answer @returns {string} */
+const hyImageV35Url = (answer) => text(answer?.choices?.[0]?.delta?.image?.url);
+
+/**
+ * Land a made picture under `assets/image/<out>.png` as the WAND-Vega job and the Hy-Image calls do.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx @param {string} url
+ * @param {string} prompt @param {string[]} [said]
+ */
+async function landImage(model, args, ctx, url, prompt, said = []) {
+  if (!url) throw new Error(`${NAME} answered without the image it was asked to make.`);
+  const path = landing('image', args.out, 'png');
+  const files = ctx.handOff ? [{ path, url, type: 'image/png' }]
+    : [{ path, bytes: new Uint8Array((await download(NAME, url, ctx)).bytes) }];
+  return {
+    files,
+    index: [{ src: path, kind: 'image', from: { mode: 'generate', prompt, provider: 'tokenhub', model } }],
+    receipt: { provider: 'tokenhub', model, src: path, ...notes(said) },
+    cost: billedBy(NAME),
+  };
+}
+
+/**
+ * A Hy-Image picture: one synchronous request (no task to poll), its error envelope read as a refusal, and the
+ * picture fetched from the URL it answered.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ */
+async function makeHyImage(model, args, ctx) {
+  const request = model === HY_IMAGE_V35_MODEL ? await hyImageV35Body(model, args, ctx) : await hyImageV3Body(model, args, ctx);
+  const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
+  const response = await call(NAME, `${base}${routeOf(model).path}`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer {key}', 'content-type': 'application/json' },
+    body: JSON.stringify(request.body),
+  }, ctx, { keep: [400, 422, 429] });
+  if (!response.ok) {
+    const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
+    const refusal = refused && typeof refused === 'object' ? gatewayRefusal(refused, 'could not make it') : null;
+    if (refusal) { await response.body?.cancel(); throw refusal; }
+    throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
+  }
+  const answer = /** @type {any} */ (await response.json().catch(() => null));
+  if (!answer || typeof answer !== 'object') throw new Error(`${NAME} answered without the image it was asked to make.`);
+  const refused = gatewayRefusal(answer, 'could not make it');
+  if (refused) throw refused;
+  const url = model === HY_IMAGE_V35_MODEL ? hyImageV35Url(answer) : hyImageV3Url(answer);
+  return await landImage(model, args, ctx, url, request.prompt, request.said);
 }
 
 /**
@@ -297,6 +532,253 @@ async function imageBody(model, args, ctx) {
 
 /** The extension a project file's name ends in, lowercased. @param {string} src */
 const extOfName = (src) => /\.([a-z0-9]+)$/i.exec(src)?.[1]?.toLowerCase() ?? '';
+
+/**
+ * A picture, clip or recording as WAND-Vega-Video-1.0-Lite takes it: a public web address. The guide does not take
+ * Base64 inline yet, and a project file has an address only when the run can give one (`ctx.link`: OpenFilm's service).
+ * @param {string} src @param {string} flag @param {RunContext} ctx @returns {Promise<string>}
+ */
+async function wandUrl(src, flag, ctx) {
+  if (!ctx.link) {
+    throw new Error(`--${flag}: ${WAND_VIDEO_NAME} reads pictures, clips and recordings from web addresses (Base64 inline is not supported yet), so with your own TokenHub key it cannot reach ${src} on this computer: OpenFilm gives a file a web address only for runs on its own service. Use words alone, or run it on OpenFilm's service with credits.`);
+  }
+  const url = text(await ctx.link(src));
+  if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} needs a public http or https web address for ${src}: the run gave none.`);
+  return url;
+}
+
+/** The slug a video job's answer carries: WAND's `id`, hy-video's `task_id`. @param {any} answer @returns {string} */
+const videoTaskId = (answer) => text(answer?.id) || text(answer?.task_id);
+/** The ids a video job can be reconciled with: its task id and the request's. @param {any} answer @param {string} id @returns {string} */
+const videoIds = (answer, id) => [...new Set([videoTaskId(answer), id, text(answer?.request_id)].filter(Boolean))].join(', ');
+/** Why a video job failed. @param {any} answer @returns {string} */
+function videoFailure(answer) {
+  const error = answer?.error;
+  return typeof error === 'string' ? error
+    : text(error?.message) || text(error?.message_zh) || text(error?.code) || text(error?.type) || text(answer?.message);
+}
+/**
+ * The refusal or failure in a video answer, or null. The Hy guide's `1101` and `1102` are the account's balance.
+ * @param {any} answer @param {string} what @returns {Error | null}
+ */
+function videoRefusal(answer, what) {
+  const status = text(answer?.status);
+  const error = answer?.error;
+  if (!error && !/^(failed|cancelled|canceled|expired|incomplete)$/i.test(status)) return null;
+  if (/^(1101|1102)$/.test(text(error?.code)) || /account in arrears|resource pack depleted/i.test(videoFailure(answer))) return noBalance(NAME);
+  const why = videoFailure(answer) || status || 'error';
+  const ids = videoIds(answer, '');
+  return Object.assign(new Error(`${NAME} ${what}: ${why}${ids ? ` (${ids})` : ''}.`), { rejected: true });
+}
+
+/**
+ * Submit a video job, then wait for its task to finish. The job is kept with the run as it is taken (`checkpoint`), so
+ * a run started again (`resume`) waits for it instead of submitting it again.
+ * @param {RunContext} ctx @param {Route} route @param {Record<string, unknown>} body @returns {Promise<{ answer: any, id: string }>}
+ */
+async function askVideo(ctx, route, body) {
+  const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
+  const headers = { authorization: 'Bearer {key}' };
+  /** @type {any} */
+  let answer;
+  let id = '';
+  const resumed = ctx.resume && text(/** @type {any} */ (ctx.resume).task);
+  if (resumed) {
+    id = resumed;
+  } else {
+    const response = await call(NAME, `${base}${route.path}`, {
+      method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }, ctx, { keep: [400, 422, 429] });
+    if (!response.ok) {
+      const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
+      const refusal = refused && typeof refused === 'object' ? videoRefusal(refused, 'could not make it') : null;
+      if (refusal) { await response.body?.cancel(); throw refusal; }
+      throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
+    }
+    answer = /** @type {any} */ (await response.json().catch(() => null));
+    if (!answer || typeof answer !== 'object') throw new Error(`${NAME} did not take the request: no task id was answered.`);
+    id = videoTaskId(answer);
+    if (!id) {
+      const refused = videoRefusal(answer, 'did not take the request');
+      if (refused) throw refused;
+      const ids = videoIds(answer, '');
+      throw new Error(`${NAME} did not take the request: ${videoFailure(answer) || 'no task id'}${ids ? ` (${ids})` : ''}.`);
+    }
+    await ctx.checkpoint?.({ task: id });
+  }
+  for (let tries = 0; ; tries++) {
+    if (!answer) {
+      const got = await call(NAME, `${base}${route.query}${encodeURIComponent(id)}`, { headers }, ctx);
+      answer = /** @type {any} */ (await got.json().catch(() => null));
+      if (!answer || typeof answer !== 'object') throw new Error(`${NAME} answered without the video task.`);
+    }
+    const status = text(answer?.status);
+    if (/^succeeded$/i.test(status)) return { answer, id };
+    if (/^(failed|cancelled|canceled|expired|incomplete)$/i.test(status)) {
+      const refusal = videoRefusal(answer, 'could not make it');
+      if (refusal) throw refusal;
+    }
+    if (tries >= 400) throw new Error(`${NAME} did not finish making the video.`);
+    await sleep(polling.ms, ctx.signal);
+    answer = null;
+  }
+}
+
+/**
+ * One WAND-Vega-Video-1.0-Lite request as the guide names it: `content[]` (a text element, first/last frames, or
+ * reference pictures, clips and recordings as web addresses), the resolution, the duration and optionally the ratio.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ * @returns {Promise<{ body: Record<string, unknown>, prompt: string, seconds: number, resolution: string, first: string,
+ *   last: string, refs: string[], clips: string[], voices: string[], said: string[] }>}
+ */
+async function wandVideoRequest(model, args, ctx) {
+  const prompt = needed(args, 'prompt');
+  if (text(args.audio)) {
+    throw new Error(`--audio: ${WAND_VIDEO_NAME} takes no recording for lips to follow: write the words in the prompt in quotes, or give a reference recording with --voice. A clip whose lips follow a recording is fal's.`);
+  }
+  const spec = specOf(model);
+  const said = [];
+  const clips = list(args.video);
+  const voices = list(args.voice);
+  if (clips.length > WAND_VIDEO_CLIPS) throw new Error(`--video: ${WAND_VIDEO_NAME} accepts up to ${WAND_VIDEO_CLIPS} reference clips.`);
+  if (voices.length > WAND_VIDEO_RECORDINGS) throw new Error(`--voice: ${WAND_VIDEO_NAME} accepts up to ${WAND_VIDEO_RECORDINGS} reference recordings.`);
+  let refs = list(args['input-reference']);
+  let first = text(args['first-frame']);
+  let last = text(args['last-frame']);
+  if (last && !first) throw new Error('--last-frame needs --first-frame.');
+  /* frames, or references: the guide's three forms do not mix them. With a clip or a recording the first picture is a
+     reference picture; reference pictures beside frames are left out, the frames used. */
+  if ((clips.length || voices.length) && (first || last)) {
+    if (first) refs = [first, ...refs];
+    said.push(`--first-frame: with ${voices.length ? '--voice' : 'a reference clip'} it was given as a reference picture${last ? ', and --last-frame was left out' : ''}`);
+    first = '';
+    last = '';
+  } else if ((first || last) && refs.length) {
+    said.push('reference pictures go with a clip made from the prompt: the frames were used');
+    refs = [];
+  }
+  if (refs.length > WAND_VIDEO_REFS) {
+    said.push(`${WAND_VIDEO_NAME} takes ${WAND_VIDEO_REFS} reference pictures: ${refs.length - WAND_VIDEO_REFS} were left out.`);
+    refs = refs.slice(0, WAND_VIDEO_REFS);
+  }
+  if (voices.length && !refs.length && !clips.length && !first) {
+    throw new Error(`--voice: ${WAND_VIDEO_NAME} needs a reference picture or clip alongside the recording.`);
+  }
+  const items = refs.length + clips.length + voices.length;
+  if (items > WAND_VIDEO_ITEMS) {
+    throw new Error(`${WAND_VIDEO_NAME} takes at most ${WAND_VIDEO_ITEMS} reference items in all (${WAND_VIDEO_REFS} pictures, ${WAND_VIDEO_CLIPS} clips, ${WAND_VIDEO_RECORDINGS} recordings): ${items} were given.`);
+  }
+  const asked = number(args.duration) ?? 5;
+  const seconds = clamp(Math.round(asked), ...WAND_VIDEO_SECONDS);
+  if (seconds !== asked) said.push(`${WAND_VIDEO_NAME} makes ${WAND_VIDEO_SECONDS[0]} to ${WAND_VIDEO_SECONDS[1]} second clips: ${seconds} s`);
+  const askedSize = text(args.resolution);
+  const resolution = sizeOf(spec, askedSize);
+  if (askedSize && resolution !== askedSize) said.push(`${WAND_VIDEO_NAME} makes ${WAND_VIDEO_SIZES.join(', ')}: ${resolution}`);
+  const askedRatio = text(args['aspect-ratio']);
+  let ratio = '';
+  if (askedRatio && askedRatio !== 'adaptive') {
+    ratio = WAND_VIDEO_RATIOS.includes(askedRatio) ? askedRatio : nearestRatio(WAND_VIDEO_RATIOS, askedRatio);
+    if (ratio !== askedRatio) said.push(`${WAND_VIDEO_NAME} makes ${WAND_VIDEO_RATIOS.join(', ')} clips: ${ratio}`);
+  }
+  /** @type {Array<Record<string, unknown>>} */
+  const content = [{ type: 'text', text: prompt }];
+  if (first) content.push({ type: 'image_url', image_url: { url: await wandUrl(first, 'first-frame', ctx) }, role: 'first_frame' });
+  if (last) content.push({ type: 'image_url', image_url: { url: await wandUrl(last, 'last-frame', ctx) }, role: 'last_frame' });
+  for (const src of refs) content.push({ type: 'image_url', image_url: { url: await wandUrl(src, 'input-reference', ctx) }, role: 'reference_image' });
+  for (const src of clips) content.push({ type: 'video_url', video_url: { url: await wandUrl(src, 'video', ctx) }, role: 'reference_video' });
+  for (const src of voices) content.push({ type: 'audio_url', audio_url: { url: await wandUrl(src, 'voice', ctx) }, role: 'reference_audio' });
+  const body = { model, content, resolution: WAND_VIDEO_SIZE_NAMES[resolution] ?? resolution, duration: seconds, ...(ratio ? { ratio } : {}) };
+  return { body, prompt, seconds, resolution, first, last, refs, clips, voices, said };
+}
+
+/**
+ * One hy-video-v1.5 request as the guide names it: text-to-video from the prompt with its aspect ratio, or
+ * image-to-video from one picture (`image` as a Base64 data URL or `image_url`), fixed at 5 s and 720p.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ * @returns {Promise<{ body: Record<string, unknown>, prompt: string, seconds: number, resolution: string, first: string,
+ *   last: string, refs: string[], clips: string[], voices: string[], said: string[] }>}
+ */
+async function hyVideoRequest(model, args, ctx) {
+  const said = [];
+  if (list(args['input-reference']).length) {
+    throw new Error(`--input-reference: ${HY_VIDEO_NAME} starts from one picture given with --first-frame; it takes no reference pictures.`);
+  }
+  if (list(args.video).length) throw new Error(`--video: ${HY_VIDEO_NAME} makes a clip from words or one picture, not from a clip.`);
+  if (list(args.voice).length) throw new Error(`--voice: ${HY_VIDEO_NAME} takes no recording.`);
+  if (text(args.audio)) {
+    throw new Error(`--audio: ${HY_VIDEO_NAME} takes no recording for lips to follow: write the words in the prompt in quotes, or use a service that makes a clip whose lips follow a recording.`);
+  }
+  const first = text(args['first-frame']);
+  if (text(args['last-frame'])) throw new Error(`--last-frame: ${HY_VIDEO_NAME} takes one picture as its first frame: there is no last frame.`);
+  const prompt = text(args.prompt);
+  if (!prompt && !first) needed(args, 'prompt');
+  const asked = number(args.duration) ?? HY_VIDEO_SECONDS;
+  if (asked !== HY_VIDEO_SECONDS) said.push(`${HY_VIDEO_NAME} makes ${HY_VIDEO_SECONDS} second clips: ${HY_VIDEO_SECONDS} s`);
+  const askedSize = text(args.resolution);
+  if (askedSize && askedSize.toLowerCase() !== HY_VIDEO_SIZE) said.push(`${HY_VIDEO_NAME} makes ${HY_VIDEO_SIZE} only: ${HY_VIDEO_SIZE}`);
+  const askedRatio = text(args['aspect-ratio']);
+  let aspect = '';
+  if (first) {
+    if (askedRatio && askedRatio !== 'adaptive') said.push(`--aspect-ratio: ${HY_VIDEO_NAME} keeps the shape of the first frame: it was left out`);
+  } else if (askedRatio && askedRatio !== 'adaptive') {
+    aspect = HY_RATIOS.includes(askedRatio) ? askedRatio : nearestRatio(HY_RATIOS, askedRatio);
+    if (aspect !== askedRatio) said.push(`${HY_VIDEO_NAME} makes ${HY_RATIOS.join(', ')} clips: ${aspect}`);
+  }
+  /** @type {Record<string, string>} */
+  let picture = {};
+  if (first) {
+    const ext = extOfName(first);
+    if (!HY_VIDEO_EXT.includes(ext)) throw new Error(`--first-frame: ${HY_VIDEO_NAME} takes jpg, jpeg or png pictures; ${first} is not one.`);
+    if (ctx.link) {
+      const size = ctx.inputSize?.(first);
+      if (size !== undefined && size > HY_VIDEO_BYTES) {
+        throw new Error(`--first-frame: ${HY_VIDEO_NAME} takes pictures of at most 10 MB; ${first} is larger. Trim it, or use a smaller copy.`);
+      }
+      const url = text(await ctx.link(first));
+      if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} needs a public http or https web address for ${first}: the run gave none.`);
+      picture = { image_url: url };
+    } else {
+      const bytes = await ctx.read(first);
+      if (bytes.length > HY_VIDEO_BYTES) {
+        throw new Error(`--first-frame: ${HY_VIDEO_NAME} takes pictures of at most 10 MB; ${first} is larger. Trim it, or use a smaller copy.`);
+      }
+      picture = { image: `data:${HY_VIDEO_MIME[ext]};base64,${Buffer.from(bytes).toString('base64')}` };
+    }
+  }
+  const body = { model, ...(prompt ? { prompt } : {}), ...picture, duration: HY_VIDEO_SECONDS, resolution: HY_VIDEO_SIZE, ...(aspect ? { aspect_ratio: aspect } : {}) };
+  return { body, prompt, seconds: HY_VIDEO_SECONDS, resolution: HY_VIDEO_SIZE, first, last: '', refs: [], clips: [], voices: [], said };
+}
+
+/**
+ * Land a made clip under `assets/video/<out>.mp4` and say what it is (its length and size from the MP4 when known).
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ * @param {{ prompt: string, seconds: number, resolution: string, first: string, last: string, refs: string[], clips: string[], voices: string[], said: string[] }} made
+ * @param {any} answer @param {string} url
+ */
+async function landVideo(model, args, ctx, made, answer, url) {
+  if (!url) throw new Error(`${NAME} answered without the video it was asked to make.`);
+  const path = landing('video', args.out, 'mp4');
+  const got = ctx.handOff ? null : await download(NAME, url, ctx);
+  const bytes = got ? new Uint8Array(got.bytes) : null;
+  const facts = bytes ? mp4Facts(bytes) : null;
+  const dur = facts?.seconds ?? made.seconds;
+  const size = facts?.w && facts.h ? { w: facts.w, h: facts.h } : {};
+  const taskId = videoTaskId(answer);
+  const requestId = text(answer?.request_id);
+  return {
+    files: ctx.handOff ? [{ path, url, type: 'video/mp4' }] : [{ path, bytes: /** @type {Uint8Array} */ (bytes) }],
+    index: [{ src: path, kind: 'video', ...size, dur, hasAudio: true, from: {
+      mode: 'generate', prompt: made.prompt, provider: 'tokenhub', model, resolution: made.resolution, sec: dur,
+      ...(made.first ? { firstFrame: made.first } : {}), ...(made.last ? { lastFrame: made.last } : {}),
+      ...(made.refs.length ? { refs: made.refs } : {}),
+      ...(made.clips.length > 1 ? { clips: made.clips } : made.clips.length ? { clip: made.clips[0] } : {}),
+      ...(made.voices.length > 1 ? { voices: made.voices } : made.voices.length ? { voice: made.voices[0] } : {}),
+    } }],
+    receipt: { provider: 'tokenhub', model, src: path, dur, ...(size.w ? { width: size.w, height: size.h } : {}), hasAudio: true,
+      resolution: made.resolution, ...(taskId ? { taskId } : {}), ...(requestId ? { requestId } : {}), ...notes(made.said) },
+    cost: billedBy(NAME),
+  };
+}
 
 /**
  * A project file as the MiniMax H3 guide takes it: an address when the run can give one, else a data URL of the type
@@ -518,11 +1000,20 @@ async function ask(ctx, route, body) {
 }
 
 /**
- * A MiniMax H3 clip: submitted to the V2 endpoint, waited for until `task.status` is `succeeded`, and the clip at
- * `task.content.url` fetched to `assets/video/<out>.mp4`.
+ * A clip: MiniMax H3 (content array, 768P or 2K, 4 to 15 s), WAND-Vega-Video-1.0-Lite (content array, 768P–4K, 4 to
+ * 15 s) or hy-video-v1.5 (words or one picture, 5 s, 720p). Each is a job submitted to its guide's endpoint, waited for
+ * until succeeded, and its clip fetched to `assets/video/<out>.mp4`.
  * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
  */
 async function makeVideo(model, args, ctx) {
+  if (model === HY_VIDEO_MODEL || model === WAND_VIDEO_MODEL) {
+    const request = model === HY_VIDEO_MODEL ? await hyVideoRequest(model, args, ctx) : await wandVideoRequest(model, args, ctx);
+    const { answer } = await askVideo(ctx, routeOf(model), request.body);
+    const url = text(model === HY_VIDEO_MODEL
+      ? (Array.isArray(answer?.videos) ? answer.videos[0]?.url : '')
+      : answer?.content?.video_url);
+    return await landVideo(model, args, ctx, request, answer, url);
+  }
   const request = await videoRequest(model, args, ctx);
   const answer = await ask(ctx, routeOf(model), request.body);
   checkAnswer(answer, 'video');
@@ -1300,7 +1791,9 @@ async function makeAsr(model, args, ctx) {
   const ids = [text(answer?.request_id), text(answer?.id)].filter(Boolean).join(', ');
   const status = text(answer?.status);
   if (answer?.error || (status && !/^completed$/i.test(status))) {
-    const why = text(answer?.error?.message ?? answer?.error?.code ?? answer?.error?.type ?? answer?.message) || status || 'error';
+    const error = answer?.error;
+    const why = (typeof error === 'string' ? text(error)
+      : text(error?.message ?? error?.message_zh ?? error?.code ?? error?.type) || text(answer?.message)) || status || 'error';
     throw Object.assign(new Error(`${NAME} could not transcribe it: ${why}${ids ? ` (${ids})` : ''}.`), { rejected: true });
   }
   const output = answer.output;
@@ -1339,12 +1832,14 @@ const definition = {
     urls: ['OPENFILM_TOKENHUB_URL'] },
   keysUrl: 'https://console.cloud.tencent.com/tokenhub/apikey',
   billingUrl: 'https://console.cloud.tencent.com/tokenhub',
-  pricingUrl: 'https://cloud.tencent.com/document/product/1823/130055',
+  pricingUrl: 'https://cloud.tencent.com/document/product/1823/130055?platform=github-openfilm',
   speechFormat: 'mp3',
   clones: true,
   stsVoices: true,
   verbs: ['voice', 'image', 'video', 'tts', 'sts', 'music', 'sfx', 'asr'],
   models: MODELS,
+  /* what one of its video models makes as OpenFilm's service runs it (it can give files web addresses) */
+  modelSpec: (/** @type {string} */ verb, /** @type {string} */ model) => (verb === 'video' ? videoModelSpec(model, true) : undefined),
   async run(verb, args, ctx) {
     if (verb === 'voice') return await voices(args, ctx);
     if (verb === 'tts') return await makeTts(modelOf(MODELS, 'tts', ctx), args, ctx);
@@ -1355,20 +1850,11 @@ const definition = {
     if (verb === 'video') return await makeVideo(modelOf(MODELS, 'video', ctx), args, ctx);
     if (verb !== 'image') throw new Error(`${NAME} does not do ${verb}.`);
     const model = modelOf(MODELS, 'image', ctx);
+    if (model === HY_IMAGE_V3_MODEL || model === HY_IMAGE_V35_MODEL) return await makeHyImage(model, args, ctx);
     const route = routeOf(model);
     const answer = await ask(ctx, route, await imageBody(model, args, ctx));
     checkAnswer(answer, route.kind);
-    const url = urlOf(answer, route.kind);
-    if (!url) throw new Error(`${NAME} answered without the image it was asked to make.`);
-    const path = landing('image', args.out, 'png');
-    const files = ctx.handOff ? [{ path, url, type: 'image/png' }]
-      : [{ path, bytes: new Uint8Array((await download(NAME, url, ctx)).bytes) }];
-    return {
-      files,
-      index: [{ src: path, kind: 'image', from: { mode: 'generate', prompt: text(args.prompt), provider: 'tokenhub', model } }],
-      receipt: { provider: 'tokenhub', model, src: path },
-      cost: billedBy(NAME),
-    };
+    return await landImage(model, args, ctx, urlOf(answer, route.kind), text(args.prompt));
   },
 };
 

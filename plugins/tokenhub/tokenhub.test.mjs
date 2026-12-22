@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import tokenhub, { MODELS, polling, routeOf } from './tokenhub.mjs';
+import tokenhub, { MODELS, polling, routeOf, videoModelSpec } from './tokenhub.mjs';
 
 const KEY = 'th-test-key-0123456789';
 let server;
@@ -98,27 +98,54 @@ function mp4(seconds) {
   return new Uint8Array(Buffer.concat([box('ftyp', Buffer.from('isom')), box('moov', box('mvhd', mvhd))]));
 }
 
-test('only the four WAND-Vega image models, MiniMax H3 for video, MiniMax-Speech-2.8-HD for voice-over, WAND-Dubbing-STS-V1 for voice changing, MiniMax-Music-v3.0 for music, custom-model-ll sound effects and WAND-ASR-V1 for transcripts are offered, with the guides\' shapes and limits', () => {
+test('the WAND-Vega and Hy-Image image models, MiniMax H3, WAND-Vega-Video-1.0-Lite and hy-video-v1.5 for video, MiniMax-Speech-2.8-HD for voice-over, WAND-Dubbing-STS-V1 for voice changing, MiniMax-Music-v3.0 for music, custom-model-ll sound effects and WAND-ASR-V1 for transcripts are offered, with the guides\' shapes and limits', () => {
   assert.deepEqual(Object.keys(MODELS), ['image', 'video', 'tts', 'sts', 'music', 'sfx', 'asr']);
   assert.deepEqual(MODELS.image.map((m) => [m.id, m.name]), [
     ['wand-vega-image-pro', 'WAND-Vega-Image-1.0-Pro'],
     ['wand-vega-image-1.5-pro', 'WAND-Vega-Image-1.5-Pro'],
     ['wand-vega-image-flash', 'WAND-Vega-Image-1.0-Flash'],
     ['wand-vega-image-lite', 'WAND-Vega-Image-1.0-Lite'],
+    ['hy-image-v3', 'Hy-Image-3.0'],
+    ['hy-image-v3.5-preview', 'Hy-Image-3.5-preview'],
   ]);
-  for (const model of MODELS.image) {
+  for (const model of MODELS.image.slice(0, 4)) {
     assert.deepEqual(model.spec, {
       ratios: ['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9', '21:9'],
       sizes: ['1k', '2k', '4k'],
       refs: 10,
     });
   }
-  assert.deepEqual(MODELS.video.map((m) => [m.id, m.name]), [['minimax-video-h3', 'MiniMax-Video-H3']]);
+  assert.deepEqual(MODELS.image[4].spec, {
+    ratios: ['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9', '21:9'], sizes: ['1k'], refs: 3,
+  }, 'Hy-Image-3.0 makes 1K pictures from at most 3 references');
+  assert.deepEqual(MODELS.image[5].spec, {
+    ratios: ['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9', '21:9'], sizes: ['1k', '2k', '4k'], refs: 20,
+  }, 'Hy-Image-3.5-preview makes 1K to 4K pictures from at most 20 references');
+  assert.deepEqual(MODELS.video.map((m) => [m.id, m.name]), [
+    ['minimax-video-h3', 'MiniMax-Video-H3'],
+    ['wand-vega-video-1.0-lite', 'WAND-Vega-Video-1.0-Lite'],
+    ['hy-video-v1.5', 'hy-video-v1.5'],
+  ]);
   assert.deepEqual(MODELS.video[0].spec, {
     ratios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
     seconds: [4, 15], refs: 9, frames: true, clip: 3, voice: 3, voiceNeedsVisual: true,
     sizes: ['768p', '2K'], defaultResolution: '768p',
   });
+  assert.deepEqual(MODELS.video[1].spec, {
+    ratios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    seconds: [4, 15], refs: 0, frames: false, sizes: ['768p', '1080p', '2K', '4K'], defaultResolution: '768p',
+  }, 'with the person\'s own key WAND takes words alone: its files go only as web addresses');
+  assert.deepEqual(MODELS.video[2].spec, {
+    ratios: ['16:9', '9:16', '1:1', '4:3', '3:4'], only: [5], refs: 0, frames: 'first', sizes: ['720p'], defaultResolution: '720p',
+  });
+  assert.deepEqual(videoModelSpec('wand-vega-video-1.0-lite', true), {
+    ratios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    seconds: [4, 15], refs: 9, frames: true, clip: 3, voice: 3, voiceNeedsVisual: true,
+    sizes: ['768p', '1080p', '2K', '4K'], defaultResolution: '768p',
+  }, 'where the run can link files WAND takes frames, reference pictures, clips and recordings');
+  assert.deepEqual(videoModelSpec('hy-video-v1.5', true), videoModelSpec('hy-video-v1.5'));
+  assert.deepEqual(videoModelSpec('minimax-video-h3', true), MODELS.video[0].spec);
+  assert.equal(videoModelSpec('unknown-model'), undefined);
   assert.deepEqual(MODELS.music.map((m) => [m.id, m.name]), [['minimax-music-v3.0', 'MiniMax-Music-v3.0']]);
   assert.equal(MODELS.music[0].spec, undefined);
   assert.deepEqual(MODELS.sfx.map((m) => [m.id, m.name]), [['custom-model-ll-se-v2', 'Custom-Model-LL-SE-v2'], ['custom-model-ll-se-v3', 'Custom-Model-LL-SE-v3']]);
@@ -133,16 +160,40 @@ test('only the four WAND-Vega image models, MiniMax H3 for video, MiniMax-Speech
   assert.deepEqual(tokenhub.verbs, ['voice', 'image', 'video', 'tts', 'sts', 'music', 'sfx', 'asr']);
   assert.equal(tokenhub.speechFormat, 'mp3');
   assert.equal(tokenhub.clones, true);
+  assert.equal(tokenhub.stsVoices, true);
+  assert.equal(tokenhub.modelSpec('video', 'wand-vega-video-1.0-lite').refs, 9);
+  assert.equal(tokenhub.modelSpec('video', 'minimax-video-h3').refs, 9);
+  assert.equal(tokenhub.modelSpec('image', 'wand-vega-image-pro'), undefined);
+  assert.equal(tokenhub.modelSpec('image', 'hy-image-v3'), undefined);
+  assert.equal(tokenhub.modelSpec('image', 'hy-image-v3.5-preview'), undefined);
+});
+
+test('the service links its key page, billing and the OpenFilm-tagged pricing page', () => {
+  assert.equal(tokenhub.keysUrl, 'https://console.cloud.tencent.com/tokenhub/apikey');
+  assert.equal(tokenhub.billingUrl, 'https://console.cloud.tencent.com/tokenhub');
+  assert.equal(tokenhub.pricingUrl, 'https://cloud.tencent.com/document/product/1823/130055?platform=github-openfilm');
 });
 
 test('each model is sent to its guide\'s generation and task addresses', () => {
-  for (const model of MODELS.image) {
+  for (const model of MODELS.image.slice(0, 4)) {
     assert.equal(routeOf(model.id).path, '/v1/wand/vega-images/generations');
     assert.equal(routeOf(model.id).query, '/v1/wand/vega-images/tasks/');
     assert.equal(routeOf(model.id).kind, 'image');
   }
+  assert.deepEqual(routeOf('hy-image-v3'), {
+    path: '/v1/wand/hunyuan-image/v3-generation', query: '', kind: 'image',
+  });
+  assert.deepEqual(routeOf('hy-image-v3.5-preview'), {
+    path: '/v1/wand/hunyuan-image/v35-generation', query: '', kind: 'image',
+  });
   assert.deepEqual(routeOf('minimax-video-h3'), {
     path: '/v1/wand/minimax-video-v2/generation', query: '/v1/wand/minimax-video-v2/tasks/', kind: 'video',
+  });
+  assert.deepEqual(routeOf('wand-vega-video-1.0-lite'), {
+    path: '/v1/wand/vega-videos/tasks', query: '/v1/wand/vega-videos/tasks/', kind: 'video',
+  });
+  assert.deepEqual(routeOf('hy-video-v1.5'), {
+    path: '/v1/wand/hunyuan-video/generation', query: '/v1/wand/hunyuan-video/tasks/', kind: 'video',
   });
   assert.deepEqual(routeOf('minimax-music-v3.0'), {
     path: '/v1/wand/minimax-music/generation', query: '', kind: 'music',
@@ -159,7 +210,7 @@ test('each model is sent to its guide\'s generation and task addresses', () => {
   assert.deepEqual(routeOf('wand-asr-v1'), {
     path: '/v1/wand/asrproxy/sync_transcribe', query: '', kind: 'asr',
   });
-  assert.throws(() => routeOf('hy-image-v3.5-preview'), /has no model/);
+  assert.throws(() => routeOf('unknown-model'), /has no model/);
   assert.throws(() => routeOf('minimax-music-v2.6'), /has no model/);
   assert.throws(() => routeOf('mureka-music-v9'), /has no model/);
   assert.throws(() => routeOf('custom-model-ll-mg-v2'), /has no model/);
@@ -313,6 +364,199 @@ test('a hand-off run gives the picture address instead of downloading it', async
   const result = await tokenhub.run('image', { prompt: 'a', out: 'hand' }, ctx({ model: 'wand-vega-image-lite', handOff: true }));
   assert.deepEqual(result.files, [{ path: 'assets/image/hand.png', url: `${base}/made.png`, type: 'image/png' }]);
   assert.equal(seen.length, 2, 'the picture was not downloaded');
+});
+
+/** A synchronous Hy-Image answer with the picture URL at /made.png. */
+const answeredHyImage = (model, extra = {}) => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  reply = () => model === 'hy-image-v3'
+    ? [200, { id: 'hy-img-1', created: 1785125529, data: [{ url: `${base}/made.png` }], request_id: 'req-hy-img', tokenhub_usage: { total_tokens: 1024 }, ...extra }]
+    : [200, { id: '1374200352-WandImage-e2e', object: 'image.chat.completion.chunk', created: 1789720599, model: 'HY-Image-3.5-preview-4090-Tob-v1.2', round: 0,
+      choices: [{ index: 0, delta: { type: 'image', image: { url: `${base}/made.png`, width: 1024, height: 1024, source: 'generate', tool_call_id: 'generate@call_0' } }, finish_reason: null }],
+      usage: { total_tokens: 20000 }, tokenhub_usage: { total_tokens: 20000 }, request_id: 'req-hy-img', ...extra }];
+};
+/** The POST body of one Hy-Image run. */
+const hyBody = async (args, model, extra = {}) => {
+  answeredHyImage(model);
+  seen.length = 0;
+  await tokenhub.run('image', args, ctx({ model, ...extra }));
+  return seen[0].body;
+};
+
+test('image: Hy-Image-3.0 is one synchronous request to its guide\'s endpoint and lands the picture it answered', async () => {
+  answeredHyImage('hy-image-v3');
+  seen.length = 0;
+  const result = await tokenhub.run('image', { prompt: 'a lighthouse', out: 'hy30', ratio: '16:9', size: '1k' }, ctx({ model: 'hy-image-v3' }));
+  assert.equal(seen.length, 2, 'one request was sent and the picture was downloaded, with no task polled');
+  assert.equal(seen[1].method, 'GET');
+  assert.equal(seen[1].url.pathname, '/made.png');
+  assert.equal(seen[0].method, 'POST');
+  assert.equal(seen[0].url.pathname, '/v1/wand/hunyuan-image/v3-generation');
+  assert.equal(seen[0].headers.authorization, `Bearer ${KEY}`);
+  assert.equal(seen[0].headers['content-type'], 'application/json');
+  assert.deepEqual(seen[0].body, { model: 'hy-image-v3', prompt: 'a lighthouse', size: '1360x768' });
+  assert.equal(result.files[0].path, 'assets/image/hy30.png');
+  assert.equal(Buffer.from(result.files[0].bytes).toString('hex'), '89504e47');
+  assert.deepEqual(result.index, [{ src: 'assets/image/hy30.png', kind: 'image', from: { mode: 'generate', prompt: 'a lighthouse', provider: 'tokenhub', model: 'hy-image-v3' } }]);
+  assert.deepEqual(result.receipt, { provider: 'tokenhub', model: 'hy-image-v3', src: 'assets/image/hy30.png' });
+  assert.deepEqual(result.cost, { note: 'billed by TokenHub to your key' });
+});
+
+test('image: Hy-Image-3.0 defaults to 1K in the asked shape, makes 1K only with a note for a larger --size, and leaves size out when neither is asked', async () => {
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'a' }, 'hy-image-v3'), { model: 'hy-image-v3', prompt: 'a' });
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'b', ratio: '21:9' }, 'hy-image-v3'), { model: 'hy-image-v3', prompt: 'a', size: '1560x664' });
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'c', size: '1k' }, 'hy-image-v3'), { model: 'hy-image-v3', prompt: 'a', size: '1024x1024' }, 'a size without a shape is square');
+  answeredHyImage('hy-image-v3');
+  seen.length = 0;
+  const clamped = await tokenhub.run('image', { prompt: 'a', out: 'clamped', size: '4k', ratio: '3:2' }, ctx({ model: 'hy-image-v3' }));
+  assert.deepEqual(seen[0].body, { model: 'hy-image-v3', prompt: 'a', size: '1248x832' });
+  assert.deepEqual(clamped.receipt.notes, ['hy-image-v3 makes 1K pictures only: 1k']);
+});
+
+test('image: Hy-Image-3.0 refuses a prompt longer than 8192 characters before any request is sent', async () => {
+  answeredHyImage('hy-image-v3');
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('image', { prompt: 'x'.repeat(8193), out: 'long' }, ctx({ model: 'hy-image-v3' })),
+    /hy-image-v3 takes prompts of at most 8192 characters; this one has 8193/);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+  await tokenhub.run('image', { prompt: 'x'.repeat(8192), out: 'ok' }, ctx({ model: 'hy-image-v3' }));
+  assert.equal(seen[0].body.prompt.length, 8192);
+});
+
+test('image: Hy-Image-3.0 sends up to 3 reference pictures in images[] as data URLs or links, and refuses larger or other files before any request', async () => {
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'refs', ref: ['assets/image/a.png', 'assets/image/b.jpg'] }, 'hy-image-v3'),
+    { model: 'hy-image-v3', prompt: 'a', images: [
+      `data:image/png;base64,${Buffer.from([1, 2, 3]).toString('base64')}`,
+      `data:image/jpeg;base64,${Buffer.from([1, 2, 3]).toString('base64')}`,
+    ] });
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'linked', ref: ['assets/image/a.png'] }, 'hy-image-v3', { link: async (path) => `https://relay.example/${path}` }),
+    { model: 'hy-image-v3', prompt: 'a', images: ['https://relay.example/assets/image/a.png'] });
+  const many = Array.from({ length: 4 }, (_, i) => `assets/image/${i}.png`);
+  answeredHyImage('hy-image-v3');
+  seen.length = 0;
+  const truncated = await tokenhub.run('image', { prompt: 'a', out: 'many', ref: many }, ctx({ model: 'hy-image-v3' }));
+  assert.equal(seen[0].body.images.length, 3);
+  assert.deepEqual(truncated.receipt.notes, ['hy-image-v3 takes 3 reference pictures: 1 were left out.']);
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'webp', ref: ['assets/image/a.webp'] }, ctx({ model: 'hy-image-v3' })), /takes png or jpeg reference pictures/);
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'big', ref: ['assets/image/a.png'] },
+    ctx({ model: 'hy-image-v3', read: async () => new Uint8Array(10 * 1024 * 1024 + 1) })), /takes reference pictures of at most 10 MB/);
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'linked', ref: ['assets/image/a.png'] },
+    ctx({ model: 'hy-image-v3', link: async () => 'file:///a.png' })), /needs a public http or https web address/);
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'linkbig', ref: ['assets/image/a.png'] },
+    ctx({ model: 'hy-image-v3', link: async (path) => `https://relay.example/${path}`, inputSize: () => 10 * 1024 * 1024 + 1 })),
+  /takes reference pictures of at most 10 MB/);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+test('image: Hy-Image-3.0 reads an error envelope as a refusal, an HTTP refusal by what it said, and a missing url as missing', async () => {
+  reply = () => [200, { error: { type: 'invalid_request_error', code: 'content_filter', message: 'input moderation rejected', request_id: 'req-mod' } }];
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'mod' }, ctx({ model: 'hy-image-v3' })), (error) => {
+    assert.match(error.message, /TokenHub could not make it: input moderation rejected \(req-mod\)\./);
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  reply = () => [422, { error: { type: 'invalid_request_error', code: 'content_filter', message: 'output moderation rejected', request_id: 'req-out' } }];
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'out' }, ctx({ model: 'hy-image-v3' })), (error) => {
+    assert.match(error.message, /could not make it: output moderation rejected/);
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  reply = () => [400, { message: 'bad parameter' }];
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'bad' }, ctx({ model: 'hy-image-v3' })), /TokenHub answered 400: bad parameter/);
+  reply = () => [200, { id: 'x', data: [] }];
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'none' }, ctx({ model: 'hy-image-v3' })), /answered without the image/);
+  reply = () => [200, { base_resp: { status_code: 1008, status_msg: 'account balance insufficient' }, request_id: 'req-bal' }];
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'bal' }, ctx({ model: 'hy-image-v3' })), (error) => error.code === 'balance');
+  reply = () => [200, { error: 'content blocked', trace_id: 'trace-str', request_id: 'req-str' }];
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'str' }, ctx({ model: 'hy-image-v3' })), (error) => {
+    assert.match(error.message, /TokenHub could not make it: content blocked \(trace-str, req-str\)\./);
+    assert.equal(error.rejected, true);
+    return true;
+  });
+});
+
+test('image: a hand-off Hy-Image run gives the picture address instead of downloading it', async () => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  answeredHyImage('hy-image-v3');
+  seen.length = 0;
+  const result = await tokenhub.run('image', { prompt: 'a', out: 'hand' }, ctx({ model: 'hy-image-v3', handOff: true }));
+  assert.deepEqual(result.files, [{ path: 'assets/image/hand.png', url: `${base}/made.png`, type: 'image/png' }]);
+  assert.equal(seen.length, 1, 'the picture was not downloaded');
+});
+
+test('image: Hy-Image-3.5-preview sends one user messages turn to its guide\'s endpoint and lands the picture choices[0].delta.image.url names', async () => {
+  answeredHyImage('hy-image-v3.5-preview');
+  seen.length = 0;
+  const result = await tokenhub.run('image', { prompt: 'a lighthouse', out: 'hy35', ratio: '16:9', size: '2k' }, ctx({ model: 'hy-image-v3.5-preview' }));
+  assert.equal(seen.length, 2, 'one request was sent and the picture was downloaded, with no task polled');
+  assert.equal(seen[1].method, 'GET');
+  assert.equal(seen[1].url.pathname, '/made.png');
+  assert.equal(seen[0].method, 'POST');
+  assert.equal(seen[0].url.pathname, '/v1/wand/hunyuan-image/v35-generation');
+  assert.equal(seen[0].headers.authorization, `Bearer ${KEY}`);
+  assert.equal(seen[0].headers['content-type'], 'application/json');
+  assert.deepEqual(seen[0].body, { model: 'hy-image-v3.5-preview',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'a lighthouse' }] }], size: '2728x1536' });
+  assert.equal(result.files[0].path, 'assets/image/hy35.png');
+  assert.equal(Buffer.from(result.files[0].bytes).toString('hex'), '89504e47');
+  assert.deepEqual(result.index, [{ src: 'assets/image/hy35.png', kind: 'image', from: { mode: 'generate', prompt: 'a lighthouse', provider: 'tokenhub', model: 'hy-image-v3.5-preview' } }]);
+  assert.deepEqual(result.receipt, { provider: 'tokenhub', model: 'hy-image-v3.5-preview', src: 'assets/image/hy35.png' });
+});
+
+test('image: Hy-Image-3.5-preview makes the asked shape at 1K, 2K or 4K via size, and leaves it out when neither is asked', async () => {
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'a' }, 'hy-image-v3.5-preview'),
+    { model: 'hy-image-v3.5-preview', messages: [{ role: 'user', content: [{ type: 'text', text: 'a' }] }] });
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'b', ratio: '21:9' }, 'hy-image-v3.5-preview'),
+    { model: 'hy-image-v3.5-preview', messages: [{ role: 'user', content: [{ type: 'text', text: 'a' }] }], size: '1560x664' });
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'c', size: '4k' }, 'hy-image-v3.5-preview'),
+    { model: 'hy-image-v3.5-preview', messages: [{ role: 'user', content: [{ type: 'text', text: 'a' }] }], size: '4096x4096' });
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'd', ratio: '9:16', size: '4k' }, 'hy-image-v3.5-preview'),
+    { model: 'hy-image-v3.5-preview', messages: [{ role: 'user', content: [{ type: 'text', text: 'a' }] }], size: '3072x5456' });
+});
+
+test('image: Hy-Image-3.5-preview sends up to 20 references as image_url elements after the text, and refuses larger or other files before any request', async () => {
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'refs', ref: ['assets/image/a.png', 'assets/image/b.jpg'] }, 'hy-image-v3.5-preview'),
+    { model: 'hy-image-v3.5-preview', messages: [{ role: 'user', content: [
+      { type: 'text', text: 'a' },
+      { type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from([1, 2, 3]).toString('base64')}` } },
+      { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${Buffer.from([1, 2, 3]).toString('base64')}` } },
+    ] }] });
+  assert.deepEqual(await hyBody({ prompt: 'a', out: 'linked', ref: ['assets/image/a.png'] }, 'hy-image-v3.5-preview', { link: async (path) => `https://relay.example/${path}` }),
+    { model: 'hy-image-v3.5-preview', messages: [{ role: 'user', content: [
+      { type: 'text', text: 'a' },
+      { type: 'image_url', image_url: { url: 'https://relay.example/assets/image/a.png' } },
+    ] }] });
+  const many = Array.from({ length: 21 }, (_, i) => `assets/image/${i}.png`);
+  answeredHyImage('hy-image-v3.5-preview');
+  seen.length = 0;
+  const truncated = await tokenhub.run('image', { prompt: 'a', out: 'many', ref: many }, ctx({ model: 'hy-image-v3.5-preview' }));
+  assert.equal(seen[0].body.messages[0].content.length, 21, 'the text and 20 references');
+  assert.deepEqual(truncated.receipt.notes, ['hy-image-v3.5-preview takes 20 reference pictures: 1 were left out.']);
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'webp', ref: ['assets/image/a.webp'] }, ctx({ model: 'hy-image-v3.5-preview' })), /takes png or jpeg reference pictures/);
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'big', ref: ['assets/image/a.png'] },
+    ctx({ model: 'hy-image-v3.5-preview', read: async () => new Uint8Array(20 * 1024 * 1024 + 1) })), /takes reference pictures of at most 20 MB/);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+test('image: Hy-Image-3.5-preview reads an error frame and an HTTP refusal as refusals, and a missing image URL as missing', async () => {
+  reply = () => [200, { id: 'abc123', object: 'image.chat.completion.chunk', round: 0,
+    choices: [{ index: 0, delta: {}, finish_reason: 'error' }],
+    error: { type: 'invalid_request_error', code: 'content_filter', message: 'input moderation rejected', request_id: 'req-mod' } }];
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'mod' }, ctx({ model: 'hy-image-v3.5-preview' })), (error) => {
+    assert.match(error.message, /TokenHub could not make it: input moderation rejected \(req-mod\)\./);
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  reply = () => [422, { error: { type: 'invalid_request_error', code: 'content_filter', message: 'output moderation rejected', request_id: 'req-out' } }];
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'out' }, ctx({ model: 'hy-image-v3.5-preview' })), (error) => {
+    assert.match(error.message, /could not make it: output moderation rejected/);
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  reply = () => [200, { id: 'x', choices: [{ index: 0, delta: {}, finish_reason: null }] }];
+  await assert.rejects(tokenhub.run('image', { prompt: 'a', out: 'none' }, ctx({ model: 'hy-image-v3.5-preview' })), /answered without the image/);
 });
 
 test('video: a text-to-video job is submitted with text, resolution, duration and ratio, waited for and landed', async () => {
@@ -538,6 +782,398 @@ test('video: a hand-off run gives the clip address instead of downloading it', a
   const result = await tokenhub.run('video', { prompt: 'a', out: 'hand', duration: 6 }, vctx({ handOff: true }));
   assert.deepEqual(result.files, [{ path: 'assets/video/hand.mp4', url: `${base}/made.mp4`, type: 'video/mp4' }]);
   assert.equal(seen.length, 2, 'the clip was not downloaded');
+});
+
+/** A run whose WAND-Vega-Video-1.0-Lite job is submitted and polled once to success. */
+const answeredWandVideo = (extra = {}) => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  reply = (call) => {
+    if (call.method === 'POST' && call.url.pathname === '/v1/wand/vega-videos/tasks') {
+      return [201, { id: 'wand-v1', model: 'wand-vega-video-1.0-lite', status: 'queued' }];
+    }
+    if (call.method === 'GET' && call.url.pathname === '/v1/wand/vega-videos/tasks/wand-v1') {
+      return [200, { id: 'wand-v1', model: 'wand-vega-video-1.0-lite', status: 'succeeded',
+        content: { video_url: `${base}/made.mp4`, ...extra } }];
+    }
+    return [404, {}];
+  };
+};
+/** A WAND-Vega-Video-1.0-Lite or hy-video-v1.5 run's context; `link` gives project files web addresses as OpenFilm's service does. */
+const wctx = (extra = {}) => vctx({ model: 'wand-vega-video-1.0-lite', ...extra });
+/** The POST body of one WAND-Vega-Video-1.0-Lite or hy-video-v1.5 run. */
+const wandBody = async (args, model = 'wand-vega-video-1.0-lite', extra = {}) => {
+  seen.length = 0;
+  await tokenhub.run('video', { out: 'clip', prompt: 'p', ...args }, wctx({ model, ...extra }));
+  return seen[0].body;
+};
+/** A run whose hy-video-v1.5 job is submitted and polled once to success. */
+const answeredHyVideo = (extra = {}) => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  reply = (call) => {
+    if (call.method === 'POST' && call.url.pathname === '/v1/wand/hunyuan-video/generation') {
+      return [200, { task_id: 'hy-v1', created: 1787108411, request_id: 'req-hy-submit' }];
+    }
+    if (call.method === 'GET' && call.url.pathname === '/v1/wand/hunyuan-video/tasks/hy-v1') {
+      return [200, { task_id: 'hy-v1', created: 1787108411, status: 'succeeded', error: null,
+        videos: [{ url: `${base}/made.mp4`, audio_url: '', generate_info: '' }], tokenhub_usage: { total_tokens: 150000 }, request_id: 'req-hy-done', ...extra }];
+    }
+    return [404, {}];
+  };
+};
+/** The web address a link gives in WAND's media tests. */
+const relay = async (path) => `https://relay.example/${path}`;
+
+test('video: WAND-Vega-Video-1.0-Lite text-to-video is submitted to the guide\'s endpoint, polled until succeeded and landed', async () => {
+  answeredWandVideo();
+  seen.length = 0;
+  const checkpoints = [];
+  const result = await tokenhub.run('video', { out: 'clip', prompt: 'a lighthouse at dusk', duration: 6, resolution: '1080p', 'aspect-ratio': '9:16' },
+    wctx({ checkpoint: async (job) => checkpoints.push(job) }));
+  assert.equal(seen[0].method, 'POST');
+  assert.equal(seen[0].url.pathname, '/v1/wand/vega-videos/tasks');
+  assert.equal(seen[0].headers.authorization, `Bearer ${KEY}`);
+  assert.equal(seen[0].headers['content-type'], 'application/json');
+  assert.deepEqual(seen[0].body, { model: 'wand-vega-video-1.0-lite',
+    content: [{ type: 'text', text: 'a lighthouse at dusk' }], resolution: '1080P', duration: 6, ratio: '9:16' });
+  assert.deepEqual(checkpoints, [{ task: 'wand-v1' }]);
+  assert.equal(seen[1].method, 'GET');
+  assert.equal(seen[1].url.pathname, '/v1/wand/vega-videos/tasks/wand-v1');
+  assert.equal(seen[1].headers.authorization, `Bearer ${KEY}`);
+  assert.equal(result.files[0].path, 'assets/video/clip.mp4');
+  assert.equal(Buffer.from(result.files[0].bytes).toString(), 'mp4');
+  assert.deepEqual(result.index, [{ src: 'assets/video/clip.mp4', kind: 'video', dur: 6, hasAudio: true, from: {
+    mode: 'generate', prompt: 'a lighthouse at dusk', provider: 'tokenhub', model: 'wand-vega-video-1.0-lite', resolution: '1080p', sec: 6,
+  } }]);
+  assert.deepEqual(result.receipt, { provider: 'tokenhub', model: 'wand-vega-video-1.0-lite', src: 'assets/video/clip.mp4', dur: 6,
+    hasAudio: true, resolution: '1080p', taskId: 'wand-v1' });
+  assert.deepEqual(result.cost, { note: 'billed by TokenHub to your key' });
+});
+
+test('video: WAND-Vega-Video-1.0-Lite defaults to 768P, 5 s and adaptive ratio (left out); lengths 4 to 15 s clamp with notes', async () => {
+  answeredWandVideo();
+  assert.deepEqual(await wandBody({ prompt: 'a', out: 'a' }),
+    { model: 'wand-vega-video-1.0-lite', content: [{ type: 'text', text: 'a' }], resolution: '768P', duration: 5 });
+  assert.equal((await wandBody({ prompt: 'a', out: 'b', duration: 2 })).duration, 4);
+  assert.equal((await wandBody({ prompt: 'a', out: 'c', duration: 30 })).duration, 15);
+  assert.equal((await wandBody({ prompt: 'a', out: 'd', 'aspect-ratio': 'adaptive' })).ratio, undefined, 'adaptive is the guide default: left out');
+  const result = await tokenhub.run('video', { prompt: 'a', out: 'e', duration: 2, 'aspect-ratio': 'adaptive' }, wctx());
+  assert.deepEqual(result.receipt.notes, ['WAND-Vega-Video-1.0-Lite makes 4 to 15 second clips: 4 s']);
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('video', { out: 'x' }, wctx()), /--prompt is required/);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+test('video: WAND-Vega-Video-1.0-Lite resolutions and shapes snap to the nearest with a note', async () => {
+  answeredWandVideo();
+  assert.equal((await wandBody({ prompt: 'a', out: 'a', resolution: '768p' })).resolution, '768P');
+  assert.equal((await wandBody({ prompt: 'a', out: 'b', resolution: '1080p' })).resolution, '1080P');
+  assert.equal((await wandBody({ prompt: 'a', out: 'c', resolution: '4K' })).resolution, '4K');
+  assert.equal((await wandBody({ prompt: 'a', out: 'd', resolution: '720p' })).resolution, '768P');
+  assert.equal((await wandBody({ prompt: 'a', out: 'e', 'aspect-ratio': '3:2' })).ratio, '4:3');
+  assert.equal((await wandBody({ prompt: 'a', out: 'f', 'aspect-ratio': '9:21' })).ratio, '9:16');
+  assert.equal((await wandBody({ prompt: 'a', out: 'g', 'aspect-ratio': '2:3' })).ratio, '3:4');
+  const result = await tokenhub.run('video', { prompt: 'a', out: 'h', resolution: '720p', 'aspect-ratio': '3:2' }, wctx());
+  assert.equal(result.receipt.resolution, '768p');
+  assert.equal(result.index[0].from.resolution, '768p');
+  assert.deepEqual(result.receipt.notes, [
+    'WAND-Vega-Video-1.0-Lite makes 768p, 1080p, 2K, 4K: 768p',
+    'WAND-Vega-Video-1.0-Lite makes 21:9, 16:9, 4:3, 1:1, 3:4, 9:16 clips: 4:3',
+  ]);
+});
+
+test('video: WAND-Vega-Video-1.0-Lite frames and references go in content[] with their roles, through web addresses only', async () => {
+  answeredWandVideo();
+  const body = await wandBody({ prompt: 'between', out: 'f', 'first-frame': 'assets/image/a.png', 'last-frame': 'assets/image/b.jpg',
+    duration: 8, 'aspect-ratio': '16:9' }, 'wand-vega-video-1.0-lite', { link: relay });
+  assert.deepEqual(body, { model: 'wand-vega-video-1.0-lite', content: [
+    { type: 'text', text: 'between' },
+    { type: 'image_url', image_url: { url: 'https://relay.example/assets/image/a.png' }, role: 'first_frame' },
+    { type: 'image_url', image_url: { url: 'https://relay.example/assets/image/b.jpg' }, role: 'last_frame' },
+  ], resolution: '768P', duration: 8, ratio: '16:9' }, 'the guide takes an explicit ratio beside a frame');
+  assert.deepEqual(await wandBody({ prompt: 'p', out: 'r', 'input-reference': ['assets/image/a.png', 'assets/image/b.png'],
+    video: 'references/c.mp4', voice: 'assets/audio/line.mp3', duration: 10, 'aspect-ratio': '21:9' },
+  'wand-vega-video-1.0-lite', { link: relay }), { model: 'wand-vega-video-1.0-lite', content: [
+    { type: 'text', text: 'p' },
+    { type: 'image_url', image_url: { url: 'https://relay.example/assets/image/a.png' }, role: 'reference_image' },
+    { type: 'image_url', image_url: { url: 'https://relay.example/assets/image/b.png' }, role: 'reference_image' },
+    { type: 'video_url', video_url: { url: 'https://relay.example/references/c.mp4' }, role: 'reference_video' },
+    { type: 'audio_url', audio_url: { url: 'https://relay.example/assets/audio/line.mp3' }, role: 'reference_audio' },
+  ], resolution: '768P', duration: 10, ratio: '21:9' });
+  assert.equal((await wandBody({ prompt: 'p', out: 'r2', 'input-reference': ['assets/image/a.png'], 'aspect-ratio': 'adaptive' },
+    'wand-vega-video-1.0-lite', { link: relay })).ratio, undefined, 'adaptive is the guide default for references: left out');
+  const recorded = await tokenhub.run('video', { prompt: 'p', out: 'recorded', video: 'references/c.mp4', voice: 'assets/audio/line.mp3' },
+    wctx({ link: relay }));
+  assert.equal(recorded.index[0].from.clip, 'references/c.mp4');
+  assert.equal(recorded.index[0].from.voice, 'assets/audio/line.mp3');
+  seen.length = 0;
+  for (const args of [
+    { prompt: 'p', out: 'x', 'first-frame': 'assets/image/a.png' },
+    { prompt: 'p', out: 'x', video: 'references/c.mp4', 'voice': 'v.wav' },
+  ]) {
+    await assert.rejects(tokenhub.run('video', args, wctx()), /reads pictures, clips and recordings from web addresses \(Base64 inline is not supported yet\).*with your own TokenHub key it cannot reach/);
+  }
+  await assert.rejects(tokenhub.run('video', { prompt: 'p', out: 'x', 'first-frame': 'assets/image/a.png' },
+    wctx({ link: async () => 'file:///a.png' })), /needs a public http or https web address/);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+test('video: WAND-Vega-Video-1.0-Lite caps: 9 reference pictures kept, 3 clips and 3 recordings at most, 12 items in all; a recording needs a picture or clip; --audio is refused', async () => {
+  answeredWandVideo();
+  const refs = Array.from({ length: 11 }, (_, i) => `assets/image/${i}.png`);
+  const result = await tokenhub.run('video', { prompt: 'a', out: 'capped', 'input-reference': refs }, wctx({ link: relay }));
+  assert.equal(result.index[0].from.refs.length, 9);
+  assert.ok(result.receipt.notes.some((n) => /takes 9 reference pictures: 2 were left out/.test(n)));
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'x', video: ['1.mp4', '2.mp4', '3.mp4', '4.mp4'] }, wctx({ link: relay })),
+    /--video: WAND-Vega-Video-1\.0-Lite accepts up to 3 reference clips/);
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'x', voice: ['1.wav', '2.wav', '3.wav', '4.wav'] }, wctx({ link: relay })),
+    /--voice: WAND-Vega-Video-1\.0-Lite accepts up to 3 reference recordings/);
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'x', 'input-reference': Array.from({ length: 9 }, (_, i) => `assets/image/${i}.png`),
+    video: ['1.mp4', '2.mp4', '3.mp4'], voice: '1.wav' }, wctx({ link: relay })),
+  /WAND-Vega-Video-1\.0-Lite takes at most 12 reference items in all \(9 pictures, 3 clips, 3 recordings\): 13 were given/);
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'x', voice: 'v.wav' }, wctx({ link: relay })),
+    /--voice: WAND-Vega-Video-1\.0-Lite needs a reference picture or clip alongside the recording/);
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'x', audio: 'line.wav' }, wctx({ link: relay })),
+    /--audio: WAND-Vega-Video-1\.0-Lite takes no recording for lips to follow/);
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'x', 'last-frame': 'assets/image/b.png' }, wctx({ link: relay })),
+    /--last-frame needs --first-frame/);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+test('video: WAND-Vega-Video-1.0-Lite with a clip or recording turns a first frame into a reference picture and leaves a last frame out', async () => {
+  answeredWandVideo();
+  const body = await wandBody({ prompt: 'p', out: 'mix', 'first-frame': 'assets/image/a.png', 'last-frame': 'assets/image/b.png',
+    video: 'references/c.mp4' }, 'wand-vega-video-1.0-lite', { link: relay });
+  assert.deepEqual(body.content.map((/** @type {any} */ c) => [c.type, c.role ?? null]),
+    [['text', null], ['image_url', 'reference_image'], ['video_url', 'reference_video']]);
+  const result = await tokenhub.run('video', { prompt: 'p', out: 'mix2', 'first-frame': 'assets/image/a.png',
+    'last-frame': 'assets/image/b.png', video: 'references/c.mp4' }, wctx({ link: relay }));
+  assert.match(result.receipt.notes.join(' '), /--first-frame: with a reference clip it was given as a reference picture, and --last-frame was left out/);
+  const framed = await wandBody({ prompt: 'p', out: 'framed', 'first-frame': 'assets/image/a.png', 'last-frame': 'assets/image/b.png',
+    'input-reference': 'assets/image/c.png' }, 'wand-vega-video-1.0-lite', { link: relay });
+  assert.deepEqual(framed.content.map((/** @type {any} */ c) => [c.type, c.role ?? null]),
+    [['text', null], ['image_url', 'first_frame'], ['image_url', 'last_frame']], 'the frames are used, the reference picture left out');
+  const framedRun = await tokenhub.run('video', { prompt: 'p', out: 'framed2', 'first-frame': 'assets/image/a.png', 'last-frame': 'assets/image/b.png',
+    'input-reference': 'assets/image/c.png' }, wctx({ link: relay }));
+  assert.match(framedRun.receipt.notes.join(' '), /reference pictures go with a clip made from the prompt: the frames were used/);
+  const voiced = await tokenhub.run('video', { prompt: 'p', out: 'voiced', 'first-frame': 'assets/image/a.png', 'last-frame': 'assets/image/b.png',
+    voice: 'assets/audio/line.mp3' }, wctx({ link: relay }));
+  assert.match(voiced.receipt.notes.join(' '), /--first-frame: with --voice it was given as a reference picture, and --last-frame was left out/);
+  assert.equal(voiced.index[0].from.voice, 'assets/audio/line.mp3');
+});
+
+test('video: WAND-Vega-Video-1.0-Lite polls through queued and running; failures and malformed answers say why with ids', async () => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  seen.length = 0;
+  let asked = 0;
+  reply = (call) => {
+    if (call.method === 'POST') return [201, { id: 'wand-wait', model: 'wand-vega-video-1.0-lite', status: 'queued' }];
+    asked += 1;
+    return [200, { id: 'wand-wait', status: asked === 1 ? 'queued' : asked === 2 ? 'running' : 'succeeded',
+      ...(asked > 2 ? { content: { video_url: `${base}/made.mp4` } } : {}) }];
+  };
+  const waited = await tokenhub.run('video', { prompt: 'a lighthouse', out: 'wait' }, wctx());
+  assert.equal(seen.filter((c) => c.url.pathname === '/v1/wand/vega-videos/tasks/wand-wait').length, 3,
+    'queued, running and succeeded were each asked at the task address');
+  assert.equal(waited.files[0].path, 'assets/video/wait.mp4');
+
+  seen.length = 0;
+  reply = (call) => call.method === 'POST'
+    ? [201, { id: 'wand-bad', model: 'wand-vega-video-1.0-lite', status: 'queued' }]
+    : [200, { id: 'wand-bad', status: 'failed', error: { code: 'TaskTimeout', message: 'task timed out' }, request_id: 'req-bad' }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'bad' }, wctx()), (error) => {
+    assert.equal(error.message, 'TokenHub could not make it: task timed out (wand-bad, req-bad).');
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  assert.equal(seen.filter((c) => c.method === 'GET').length, 1, 'polled once, then stopped');
+
+  seen.length = 0;
+  reply = () => [200, { request_id: 'req-nope', error: { code: 'invalid_request_error', message: 'ratio is required' } }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'nope' }, wctx()), (error) => {
+    assert.equal(error.message, 'TokenHub did not take the request: ratio is required (req-nope).');
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  assert.equal(seen.length, 1, 'no task was polled');
+
+  reply = () => [400, { error: { code: 'invalid_request_error', message: 'bad parameter' }, request_id: 'req-400' }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'http' }, wctx()),
+    /TokenHub could not make it: bad parameter \(req-400\)\./);
+  reply = () => [429, { error: { code: '1101', message: 'Account in arrears (postpaid)' }, request_id: 'req-429' }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'broke' }, wctx()), (error) => error.code === 'balance');
+  reply = () => [401, { error: { message: 'The API Key does not exist or signature verification failed.' } }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'key' }, wctx()), /did not accept your key \(401\)/);
+
+  reply = (call) => call.method === 'POST'
+    ? [201, { id: 'wand-empty', model: 'wand-vega-video-1.0-lite', status: 'queued' }]
+    : [200, { id: 'wand-empty', status: 'succeeded', content: {} }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'none' }, wctx()), /answered without the video/);
+
+  answeredWandVideo();
+  seen.length = 0;
+  const handed = await tokenhub.run('video', { prompt: 'a', out: 'hand', duration: 6 }, wctx({ handOff: true }));
+  assert.deepEqual(handed.files, [{ path: 'assets/video/hand.mp4', url: `${base}/made.mp4`, type: 'video/mp4' }]);
+  assert.equal(seen.length, 2, 'the clip was not downloaded');
+  assert.equal(handed.receipt.dur, 6, 'without the file the length asked is all that is known');
+});
+
+test('video: a job kept with the run is waited for on resume instead of submitted again', async () => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  seen.length = 0;
+  reply = (call) => call.url.pathname === '/v1/wand/vega-videos/tasks/kept-1'
+    ? [200, { id: 'kept-1', status: 'succeeded', content: { video_url: `${base}/made.mp4` } }] : [404, {}];
+  const result = await tokenhub.run('video', { prompt: 'a', out: 'kept' }, wctx({ resume: { task: 'kept-1' } }));
+  assert.deepEqual(seen.map((c) => `${c.method} ${c.url.pathname}`), ['GET /v1/wand/vega-videos/tasks/kept-1', 'GET /made.mp4'],
+    'no submission was made');
+  assert.equal(result.receipt.taskId, 'kept-1');
+});
+
+test('video: hy-video-v1.5 text-to-video sends model, prompt, aspect_ratio, fixed 5 s and 720p, waits and lands', async () => {
+  answeredHyVideo();
+  seen.length = 0;
+  const result = await tokenhub.run('video', { out: 'clip', prompt: 'a puppy runs', duration: 5, resolution: '720p', 'aspect-ratio': '1:1' },
+    wctx({ model: 'hy-video-v1.5' }));
+  assert.equal(seen[0].method, 'POST');
+  assert.equal(seen[0].url.pathname, '/v1/wand/hunyuan-video/generation');
+  assert.equal(seen[0].headers.authorization, `Bearer ${KEY}`);
+  assert.equal(seen[0].headers['content-type'], 'application/json');
+  assert.deepEqual(seen[0].body, { model: 'hy-video-v1.5', prompt: 'a puppy runs', duration: 5, resolution: '720p', aspect_ratio: '1:1' });
+  assert.equal(seen[1].method, 'GET');
+  assert.equal(seen[1].url.pathname, '/v1/wand/hunyuan-video/tasks/hy-v1');
+  assert.equal(seen[1].headers.authorization, `Bearer ${KEY}`);
+  assert.equal(result.files[0].path, 'assets/video/clip.mp4');
+  assert.equal(Buffer.from(result.files[0].bytes).toString(), 'mp4');
+  assert.deepEqual(result.index, [{ src: 'assets/video/clip.mp4', kind: 'video', dur: 5, hasAudio: true, from: {
+    mode: 'generate', prompt: 'a puppy runs', provider: 'tokenhub', model: 'hy-video-v1.5', resolution: '720p', sec: 5,
+  } }]);
+  assert.deepEqual(result.receipt, { provider: 'tokenhub', model: 'hy-video-v1.5', src: 'assets/video/clip.mp4', dur: 5,
+    hasAudio: true, resolution: '720p', taskId: 'hy-v1', requestId: 'req-hy-done' });
+  assert.deepEqual(result.cost, { note: 'billed by TokenHub to your key' });
+});
+
+test('video: hy-video-v1.5 fixed 5 s and 720p are noted when asked otherwise; shapes snap to the nearest; prompt is required without a picture', async () => {
+  answeredHyVideo();
+  const body = await wandBody({ prompt: 'a', out: 'a', duration: 10, resolution: '1080p', 'aspect-ratio': '21:9' }, 'hy-video-v1.5');
+  assert.deepEqual(body, { model: 'hy-video-v1.5', prompt: 'a', duration: 5, resolution: '720p', aspect_ratio: '16:9' });
+  assert.equal((await wandBody({ prompt: 'a', out: 'b', 'aspect-ratio': 'adaptive' }, 'hy-video-v1.5')).aspect_ratio, undefined,
+    'adaptive is left to the model');
+  const result = await tokenhub.run('video', { prompt: 'a', out: 'c', duration: 10, resolution: '1080p', 'aspect-ratio': '21:9' },
+    wctx({ model: 'hy-video-v1.5' }));
+  assert.deepEqual(result.receipt.notes, [
+    'hy-video-v1.5 makes 5 second clips: 5 s',
+    'hy-video-v1.5 makes 720p only: 720p',
+    'hy-video-v1.5 makes 16:9, 9:16, 1:1, 4:3, 3:4 clips: 16:9',
+  ]);
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('video', { out: 'x' }, wctx({ model: 'hy-video-v1.5' })), /--prompt is required/);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+test('video: hy-video-v1.5 image-to-video sends the picture inline as a data URL (jpg is jpeg, png is png), or linked; no aspect_ratio; prompt is optional', async () => {
+  answeredHyVideo();
+  assert.deepEqual(await wandBody({ 'first-frame': 'assets/image/a.png' }, 'hy-video-v1.5'), {
+    model: 'hy-video-v1.5', prompt: 'p', image: 'data:image/png;base64,AQID', duration: 5, resolution: '720p',
+  });
+  assert.deepEqual(await wandBody({ 'first-frame': 'assets/image/a.jpg' }, 'hy-video-v1.5'), {
+    model: 'hy-video-v1.5', prompt: 'p', image: 'data:image/jpeg;base64,AQID', duration: 5, resolution: '720p',
+  });
+  const noPrompt = await wandBody({ 'first-frame': 'assets/image/a.jpeg', prompt: '' }, 'hy-video-v1.5');
+  assert.equal(noPrompt.prompt, undefined, 'image-to-video takes no prompt');
+  assert.equal(noPrompt.image, 'data:image/jpeg;base64,AQID');
+  const result = await tokenhub.run('video', { prompt: 'turn her head', out: 'turn', 'first-frame': 'assets/image/a.png', 'aspect-ratio': '16:9' },
+    wctx({ model: 'hy-video-v1.5' }));
+  assert.equal(seen[0].body.aspect_ratio, undefined, 'image-to-video keeps the picture\'s shape');
+  assert.equal(seen[0].body.image_url, undefined);
+  assert.match(result.receipt.notes.join(' '), /--aspect-ratio: hy-video-v1\.5 keeps the shape of the first frame: it was left out/);
+  assert.equal(result.index[0].from.firstFrame, 'assets/image/a.png');
+  assert.equal((await wandBody({ 'first-frame': 'assets/image/a.png' }, 'hy-video-v1.5', { link: relay })).image_url,
+    'https://relay.example/assets/image/a.png');
+  assert.equal((await wandBody({ 'first-frame': 'assets/image/a.png' }, 'hy-video-v1.5', { link: relay })).image, undefined);
+  seen.length = 0;
+  const linked = [];
+  await assert.rejects(tokenhub.run('video', { prompt: 'p', out: 'big', 'first-frame': 'assets/image/a.png' },
+    wctx({ model: 'hy-video-v1.5', link: async (path) => { linked.push(path); return `https://relay.example/${path}`; }, inputSize: () => 10 * 1024 * 1024 + 1 })),
+  /--first-frame: hy-video-v1\.5 takes pictures of at most 10 MB/);
+  assert.deepEqual(linked, [], 'nothing was linked');
+  await assert.rejects(tokenhub.run('video', { prompt: 'p', out: 'gif', 'first-frame': 'assets/image/a.gif' }, wctx({ model: 'hy-video-v1.5' })),
+    /--first-frame: hy-video-v1\.5 takes jpg, jpeg or png pictures/);
+  await assert.rejects(tokenhub.run('video', { prompt: 'p', out: 'huge', 'first-frame': 'assets/image/a.png' },
+    wctx({ model: 'hy-video-v1.5', read: async () => new Uint8Array(10 * 1024 * 1024 + 1) })),
+  /--first-frame: hy-video-v1\.5 takes pictures of at most 10 MB/);
+  await assert.rejects(tokenhub.run('video', { prompt: 'p', out: 'weird', 'first-frame': 'assets/image/a.png' },
+    wctx({ model: 'hy-video-v1.5', link: async () => 'file:///a.png' })), /needs a public http or https web address/);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+test('video: hy-video-v1.5 refuses clips, recordings, last frames, references and --audio before any request', async () => {
+  answeredHyVideo();
+  seen.length = 0;
+  const run = (args) => tokenhub.run('video', { prompt: 'p', out: 'x', ...args }, wctx({ model: 'hy-video-v1.5' }));
+  await assert.rejects(run({ 'input-reference': 'assets/image/a.png' }),
+    /--input-reference: hy-video-v1\.5 starts from one picture given with --first-frame; it takes no reference pictures\./);
+  await assert.rejects(run({ video: 'references/c.mp4' }), /--video: hy-video-v1\.5 makes a clip from words or one picture, not from a clip\./);
+  await assert.rejects(run({ voice: 'v.wav' }), /--voice: hy-video-v1\.5 takes no recording\./);
+  await assert.rejects(run({ audio: 'line.wav' }), /--audio: hy-video-v1\.5 takes no recording for lips to follow/);
+  await assert.rejects(run({ 'first-frame': 'assets/image/a.png', 'last-frame': 'assets/image/b.png' }),
+    /--last-frame: hy-video-v1\.5 takes one picture as its first frame: there is no last frame\./);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+test('video: hy-video-v1.5 polls through queued and running; submit failure envelopes, failed tasks and malformed answers say why with ids', async () => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  seen.length = 0;
+  let asked = 0;
+  reply = (call) => {
+    if (call.method === 'POST') return [200, { task_id: 'hy-wait', created: 1, request_id: 'req-hy-submit' }];
+    asked += 1;
+    return [200, { task_id: 'hy-wait', status: asked === 1 ? 'queued' : asked === 2 ? 'running' : 'succeeded',
+      ...(asked > 2 ? { videos: [{ url: `${base}/made.mp4` }] } : {}) }];
+  };
+  const waited = await tokenhub.run('video', { prompt: 'a', out: 'wait' }, wctx({ model: 'hy-video-v1.5' }));
+  assert.equal(seen.filter((c) => c.url.pathname === '/v1/wand/hunyuan-video/tasks/hy-wait').length, 3,
+    'queued, running and succeeded were each asked at the task address');
+  assert.equal(waited.files[0].path, 'assets/video/wait.mp4');
+
+  seen.length = 0;
+  reply = () => [200, { task_id: '', status: 'failed', error: { code: '1300', message: 'Trigger the platform strategy' } }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'blocked' }, wctx({ model: 'hy-video-v1.5' })), (error) => {
+    assert.equal(error.message, 'TokenHub did not take the request: Trigger the platform strategy.');
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  assert.equal(seen.length, 1, 'no task was polled');
+
+  seen.length = 0;
+  reply = (call) => call.method === 'POST'
+    ? [200, { task_id: 'hy-bad', created: 1, request_id: 'req-hy-submit' }]
+    : [200, { task_id: 'hy-bad', status: 'failed', error: { code: 'InternalServiceError', message: 'generate video failed' }, request_id: 'req-bad' }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'bad' }, wctx({ model: 'hy-video-v1.5' })), (error) => {
+    assert.equal(error.message, 'TokenHub could not make it: generate video failed (hy-bad, req-bad).');
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  assert.equal(seen.filter((c) => c.method === 'GET').length, 1, 'polled once, then stopped');
+
+  reply = () => [400, { task_id: '', status: 'failed', error: { code: '1200', message: 'Invalid request parameters' }, request_id: 'req-400' }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'http' }, wctx({ model: 'hy-video-v1.5' })),
+    /TokenHub could not make it: Invalid request parameters \(req-400\)\./);
+  reply = () => [429, { error: { code: '1102', message: 'Resource pack depleted or expired' }, request_id: 'req-429' }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'broke' }, wctx({ model: 'hy-video-v1.5' })), (error) => error.code === 'balance');
+  reply = () => [401, { error: { message: 'The API Key does not exist or signature verification failed.' } }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'key' }, wctx({ model: 'hy-video-v1.5' })), /did not accept your key \(401\)/);
+
+  reply = (call) => call.method === 'POST'
+    ? [200, { task_id: 'hy-empty', created: 1 }]
+    : [200, { task_id: 'hy-empty', status: 'succeeded', error: null, videos: [] }];
+  await assert.rejects(tokenhub.run('video', { prompt: 'a', out: 'none' }, wctx({ model: 'hy-video-v1.5' })), /answered without the video/);
+
+  answeredHyVideo();
+  seen.length = 0;
+  const handed = await tokenhub.run('video', { prompt: 'a', out: 'hand' }, wctx({ model: 'hy-video-v1.5', handOff: true }));
+  assert.deepEqual(handed.files, [{ path: 'assets/video/hand.mp4', url: `${base}/made.mp4`, type: 'video/mp4' }]);
+  assert.equal(seen.length, 2, 'the clip was not downloaded');
+  assert.equal(handed.receipt.dur, 5, 'without the file the fixed length is all that is known');
 });
 
 test('music: a MiniMax-Music-v3.0 track is one request with auto-written lyrics, fetched and landed', async () => {
@@ -1014,6 +1650,25 @@ test('sts: task failures and malformed answers are refused with the reason and i
   await assert.rejects(tokenhub.run('sts', { out: 'bad', src: 'take.wav', voice: 'v' }, stsctx()), /TokenHub could not change the voice: model is required \(req-sts-400\)\./);
   reply = () => [401, { error: { message: 'The API Key does not exist or signature verification failed.' } }];
   await assert.rejects(tokenhub.run('sts', { out: 'bad', src: 'take.wav', voice: 'v' }, stsctx()), /did not accept your key \(401\)/);
+  reply = () => [200, { base_resp: { status_code: 1026, status_msg: 'input content sensitive' }, request_id: 'req-sts-base' }];
+  await assert.rejects(tokenhub.run('sts', { out: 'bad', src: 'take.wav', voice: 'v' }, stsctx()), (error) => {
+    assert.match(error.message, /TokenHub could not change the voice: input content sensitive \(req-sts-base\)\./);
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  reply = () => [200, { base_resp: { status_code: 1008, status_msg: 'account balance insufficient' } }];
+  await assert.rejects(tokenhub.run('sts', { out: 'bad', src: 'take.wav', voice: 'v' }, stsctx()), (error) => error.code === 'balance');
+  reply = () => [200, { Code: 400002, Message: 'bad code', request_id: 'req-sts-code' }];
+  await assert.rejects(tokenhub.run('sts', { out: 'bad', src: 'take.wav', voice: 'v' }, stsctx()),
+    /TokenHub could not change the voice: bad code \(req-sts-code\)\./);
+  reply = (call) => call.method === 'POST' ? [200, { request_id: 'req-sts-submit', id: 'th_sts-str', status: 'queued' }]
+    : [200, { id: 'th_sts-str', status: 'failed', error: 'voice is gone', request_id: 'req-sts-str' }];
+  await assert.rejects(tokenhub.run('sts', { out: 'bad', src: 'take.wav', voice: 'v' }, stsctx()),
+    /TokenHub could not change the voice: voice is gone \(th_sts-str, req-sts-str\)\./);
+  reply = (call) => call.method === 'POST' ? [200, { request_id: 'req-sts-submit', id: 'th_sts-plain', status: 'queued' }]
+    : [200, { id: 'th_sts-plain', status: 'failed', request_id: 'req-sts-plain' }];
+  await assert.rejects(tokenhub.run('sts', { out: 'bad', src: 'take.wav', voice: 'v' }, stsctx()),
+    /TokenHub could not change the voice: failed \(th_sts-plain, req-sts-plain\)\./);
   answeredSts({}, { result_url: '' });
   await assert.rejects(tokenhub.run('sts', { out: 'bad', src: 'take.wav', voice: 'v' }, stsctx()), /answered without the voice-change recording/);
   answeredSts({}, { result_url: 'not-a-link' });
@@ -1357,6 +2012,9 @@ test('asr: MP3 and Ogg speech name their coding, other bytes are left to auto, a
   const one = await tokenhub.run('asr', { src: 'line.mp3' }, actx({ model: undefined, read: async () => mp3 }));
   assert.deepEqual(seen[0].body, { model: 'wand-asr-v1', data: Buffer.from(mp3).toString('base64'), voice_encode_format: 'mp3' });
   assert.equal(one.receipt.model, 'wand-asr-v1');
+  seen.length = 0;
+  await tokenhub.run('asr', { src: 'frame.mp3' }, actx({ read: async () => new Uint8Array([0xff, 0xfb, 0x90, 0x00]) }));
+  assert.equal(seen[0].body.voice_encode_format, 'mp3');
   const ogg = new Uint8Array(Buffer.concat([Buffer.from('OggS'), Buffer.alloc(12)]));
   seen.length = 0;
   await tokenhub.run('asr', { src: 'line.ogg' }, actx({ read: async () => ogg }));
@@ -1380,6 +2038,10 @@ test('asr: sentence text builds the text when output.text is missing, empty spee
   assert.deepEqual(silent.index, [{ src: 'silent.wav', dur: 15.23, text: '', words: [], transcribed: true }]);
   assert.equal(silent.receipt.text, '');
   assert.equal(silent.receipt.words, 0);
+  answeredAsr({}, { duration_ms: undefined, sentences: [{ begin_ms: 0, end_ms: 1000, text: 'Hi' }] });
+  const untimed = await tokenhub.run('asr', { src: 'u.wav' }, actx());
+  assert.equal('dur' in untimed.index[0], false, 'no duration is written when the answer gave none');
+  assert.equal('dur' in untimed.receipt, false);
   reply = () => [200, { id: 'th_empty', status: 'completed', request_id: 'req-empty' }];
   await assert.rejects(tokenhub.run('asr', { src: 'a.wav' }, actx()), /answered without the transcript/);
   reply = () => [200, { status: 'completed', output: {} }];
@@ -1401,6 +2063,8 @@ test('asr: refusals come from the gateway error, failed tasks keep their ids, an
     assert.equal(error.rejected, true);
     return true;
   });
+  reply = () => [200, { id: 'th_bad2', status: 'failed', request_id: 'req-bad2', error: 'audio is too long' }];
+  await assert.rejects(tokenhub.run('asr', { src: 'a.wav' }, actx()), /TokenHub could not transcribe it: audio is too long \(req-bad2, th_bad2\)\./);
   reply = () => [200, { status: 'queued', request_id: 'req-q' }];
   await assert.rejects(tokenhub.run('asr', { src: 'a.wav' }, actx()), /could not transcribe it: queued/);
 });

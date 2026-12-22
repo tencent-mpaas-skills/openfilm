@@ -71,6 +71,30 @@ function answer(call) {
     return [200, { task_id: 'wand-e2e', status: 'completed', request_id: 'req-wand-done', data: [{ url: `${base}/files/picture.png` }] }];
   }
   if (call.path === '/files/picture.png') return [200, Buffer.from('png')];
+  /* TokenHub's Hy-Image models: one synchronous request, the picture in its answer */
+  if (call.path === '/v1/wand/hunyuan-image/v3-generation') {
+    return [200, { id: 'hy-image-v3-e2e', created: 1785125529, data: [{ url: `${base}/files/picture.png` }], request_id: 'req-hy-v3' }];
+  }
+  if (call.path === '/v1/wand/hunyuan-image/v35-generation') {
+    return [200, { id: 'hy-image-v35-e2e', object: 'image.chat.completion.chunk', created: 1789720599,
+      model: 'HY-Image-3.5-preview-4090-Tob-v1.2', round: 0,
+      choices: [{ index: 0, delta: { type: 'image', image: { url: `${base}/files/picture.png`, width: 1024, height: 1024,
+        source: 'generate', tool_call_id: 'generate@call_0' } }, finish_reason: null }], request_id: 'req-hy-v35' }];
+  }
+  /* TokenHub's WAND-Vega-Video-1.0-Lite job: a submission, a task query, then the clip it made */
+  if (call.path === '/v1/wand/vega-videos/tasks') return [201, { id: 'wand-video-e2e', model: 'wand-vega-video-1.0-lite', status: 'queued' }];
+  if (call.path === '/v1/wand/vega-videos/tasks/wand-video-e2e') {
+    return [200, { id: 'wand-video-e2e', model: 'wand-vega-video-1.0-lite', status: 'succeeded', request_id: 'req-wand-video-done',
+      content: { video_url: `${base}/files/vega.mp4` } }];
+  }
+  if (call.path === '/files/vega.mp4') return [200, Buffer.from('mp4')];
+  /* TokenHub's hy-video-v1.5 job: a submission, a task query, then the clip it made */
+  if (call.path === '/v1/wand/hunyuan-video/generation') return [200, { task_id: 'hy-video-e2e', created: 1787108411, request_id: 'req-hy' }];
+  if (call.path === '/v1/wand/hunyuan-video/tasks/hy-video-e2e') {
+    return [200, { task_id: 'hy-video-e2e', status: 'succeeded', error: null, request_id: 'req-hy-done',
+      videos: [{ url: `${base}/files/hy.mp4`, audio_url: '', generate_info: '' }] }];
+  }
+  if (call.path === '/files/hy.mp4') return [200, Buffer.from('mp4')];
   /* TokenHub's MiniMax-Video-H3 job: a submission, a task query, then the clip it made */
   if (call.path === '/v1/wand/minimax-video-v2/generation') return [200, { task_id: 'h3-e2e', request_id: 'req-h3' }];
   if (call.path === '/v1/wand/minimax-video-v2/tasks/h3-e2e') {
@@ -442,6 +466,99 @@ test('image: TokenHub WAND-Vega sends the prompt, size and reference pictures, w
     input: [{ content: [{ type: 'input_image', image_url: `data:image/png;base64,${b64('first picture')}` }] }],
     size: '2048x2048' });
   assert.ok(calls.some((c) => c.path === '/v1/wand/vega-images/tasks/wand-e2e'));
+});
+
+test('image: TokenHub Hy-Image-3.0 and Hy-Image-3.5-preview make one synchronous request each and land the picture it answers', async () => {
+  const root = project();
+  mkdirSync(join(root, 'assets/image'), { recursive: true });
+  writeFileSync(join(root, 'assets/image/a.png'), 'first picture');
+  const v3 = JSON.parse(await runGet(root, 'image', { out: 'hy30', prompt: 'a lighthouse', ratio: '16:9', size: '1k',
+    ref: ['assets/image/a.png'] },
+    { via: 'tokenhub', model: 'hy-image-v3' }));
+  assert.equal(v3.src, 'assets/image/hy30.png');
+  assert.equal(v3.provider, 'tokenhub');
+  assert.equal(v3.model, 'hy-image-v3');
+  assert.equal(readFileSync(join(root, 'assets/image/hy30.png'), 'utf8'), 'png');
+  const asked30 = calls.find((c) => c.path === '/v1/wand/hunyuan-image/v3-generation');
+  assert.ok(asked30, 'the Hy-Image-3.0 request was made');
+  assert.equal(asked30.method, 'POST');
+  assert.equal(asked30.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(asked30.body), { model: 'hy-image-v3', prompt: 'a lighthouse',
+    images: [`data:image/png;base64,${b64('first picture')}`], size: '1360x768' });
+
+  calls.length = 0;
+  const v35 = JSON.parse(await runGet(root, 'image', { out: 'hy35', prompt: 'a lighthouse', ratio: '16:9', size: '2k' },
+    { via: 'tokenhub', model: 'hy-image-v3.5-preview' }));
+  assert.equal(v35.src, 'assets/image/hy35.png');
+  assert.equal(v35.provider, 'tokenhub');
+  assert.equal(v35.model, 'hy-image-v3.5-preview');
+  assert.equal(readFileSync(join(root, 'assets/image/hy35.png'), 'utf8'), 'png');
+  const asked35 = calls.find((c) => c.path === '/v1/wand/hunyuan-image/v35-generation');
+  assert.ok(asked35, 'the Hy-Image-3.5-preview request was made');
+  assert.equal(asked35.method, 'POST');
+  assert.equal(asked35.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(asked35.body), { model: 'hy-image-v3.5-preview',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'a lighthouse' }] }], size: '2728x1536' });
+  assert.ok(!calls.some((c) => c.path.includes('/tasks/')), 'no task was polled');
+});
+
+test('video: TokenHub WAND-Vega-Video-1.0-Lite sends the prompt, resolution, duration and ratio, waits for the task and lands the clip', async () => {
+  const root = project();
+  const receipt = JSON.parse(await runGet(root, 'video', { out: 'wand', prompt: 'a lighthouse at dusk',
+    duration: '6', resolution: '2K', 'aspect-ratio': '9:16' },
+    { yes: true, via: 'tokenhub', model: 'wand-vega-video-1.0-lite' }));
+  assert.equal(receipt.src, 'assets/video/wand.mp4');
+  assert.equal(receipt.model, 'wand-vega-video-1.0-lite');
+  assert.equal(receipt.provider, 'tokenhub');
+  assert.equal(receipt.dur, 6);
+  assert.equal(receipt.resolution, '2K');
+  assert.equal(receipt.taskId, 'wand-video-e2e');
+  assert.equal(receipt.requestId, 'req-wand-video-done');
+  assert.match(receipt.madeWith, /^Made by TokenHub with WAND-Vega-Video-1\.0-Lite, .*not the person's choice/);
+  assert.equal(readFileSync(join(root, 'assets/video/wand.mp4'), 'utf8'), 'mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/vega-videos/tasks');
+  assert.ok(submitted, 'the WAND-Vega-Video-1.0-Lite submission was made');
+  assert.equal(submitted.method, 'POST');
+  assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(submitted.body), { model: 'wand-vega-video-1.0-lite',
+    content: [{ type: 'text', text: 'a lighthouse at dusk' }], resolution: '2K', duration: 6, ratio: '9:16' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/vega-videos/tasks/wand-video-e2e'));
+});
+
+test('video: TokenHub hy-video-v1.5 makes a clip from the prompt with its ratio, or from one picture with a Base64 data URL, waits for the task and lands it', async () => {
+  const root = project();
+  const receipt = JSON.parse(await runGet(root, 'video', { out: 'hy', prompt: 'a lighthouse at dusk', 'aspect-ratio': '9:16' },
+    { yes: true, via: 'tokenhub', model: 'hy-video-v1.5' }));
+  assert.equal(receipt.src, 'assets/video/hy.mp4');
+  assert.equal(receipt.model, 'hy-video-v1.5');
+  assert.equal(receipt.provider, 'tokenhub');
+  assert.equal(receipt.dur, 5);
+  assert.equal(receipt.resolution, '720p');
+  assert.equal(receipt.taskId, 'hy-video-e2e');
+  assert.equal(receipt.requestId, 'req-hy-done');
+  assert.equal(readFileSync(join(root, 'assets/video/hy.mp4'), 'utf8'), 'mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/hunyuan-video/generation');
+  assert.ok(submitted, 'the hy-video-v1.5 submission was made');
+  assert.equal(submitted.method, 'POST');
+  assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(submitted.body), { model: 'hy-video-v1.5', prompt: 'a lighthouse at dusk',
+    duration: 5, resolution: '720p', aspect_ratio: '9:16' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/hunyuan-video/tasks/hy-video-e2e'));
+
+  /* from one picture: a Base64 data URL; the shape is the picture's, so --aspect-ratio is left out with a note */
+  calls.length = 0;
+  writeFileSync(join(root, 'first.png'), 'png');
+  const picture = JSON.parse(await runGet(root, 'video', { out: 'hy-picture', prompt: 'let the light turn',
+    'first-frame': 'first.png', 'aspect-ratio': '16:9' },
+    { yes: true, via: 'tokenhub', model: 'hy-video-v1.5' }));
+  assert.equal(picture.src, 'assets/video/hy-picture.mp4');
+  assert.equal(picture.dur, 5);
+  assert.deepEqual(picture.notes, ['--aspect-ratio: hy-video-v1.5 keeps the shape of the first frame: it was left out']);
+  assert.equal(readFileSync(join(root, 'assets/video/hy-picture.mp4'), 'utf8'), 'mp4');
+  const fromPicture = calls.find((c) => c.path === '/v1/wand/hunyuan-video/generation');
+  assert.ok(fromPicture, 'the hy-video-v1.5 picture submission was made');
+  assert.deepEqual(JSON.parse(fromPicture.body), { model: 'hy-video-v1.5', prompt: 'let the light turn',
+    image: `data:image/png;base64,${b64('png')}`, duration: 5, resolution: '720p' });
 });
 
 test('video: TokenHub MiniMax-Video-H3 sends the prompt, resolution, duration and ratio, waits for the task and lands the clip', async () => {

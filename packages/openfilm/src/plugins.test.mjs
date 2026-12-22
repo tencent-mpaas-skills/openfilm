@@ -373,3 +373,17 @@ test('OpenFilm\'s film library is on while an editor that builds on it is, and c
   setPluginOn('cut', true, h);
   assert.deepEqual([on('film'), on('media')], [true, true]);
 });
+
+test('a service website may carry a path and a query, and one with a scheme or a space is not one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'of-plugin-sites-'));
+  const put = (id, site) => {
+    mkdirSync(join(dir, id), { recursive: true });
+    writeManifest(join(dir, id), { title: { en: id }, service: { name: id, verbs: ['image'], key: { env: 'SITE_KEY', hosts: ['console.cloud.tencent.com'] }, site } });
+  };
+  put('console', 'console.cloud.tencent.com/tokenhub?platform=github-openfilm');
+  put('scheme', 'https://console.cloud.tencent.com/tokenhub');
+  put('space', 'console.cloud.tencent.com/tokenhub?platform=a b');
+  const read = Object.fromEntries(readPlugins(dir).map((p) => [p.id, p.service?.site]));
+  assert.deepEqual(read, { console: 'console.cloud.tencent.com/tokenhub?platform=github-openfilm', scheme: undefined, space: undefined });
+  assert.equal(PLUGINS.find((p) => p.id === 'tokenhub')?.service?.site, 'console.cloud.tencent.com/tokenhub?platform=github-openfilm');
+});

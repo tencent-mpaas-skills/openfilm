@@ -71,43 +71,30 @@ function answer(call) {
     return [200, { task_id: 'wand-e2e', status: 'completed', request_id: 'req-wand-done', data: [{ url: `${base}/files/picture.png` }] }];
   }
   if (call.path === '/files/picture.png') return [200, Buffer.from('png')];
-  /* TokenHub's MiniMax-Video-H3 job: a submission, a task query, then the clip it made */
-  if (call.path === '/v1/wand/minimax-video-v2/generation') return [200, { task_id: 'h3-e2e', request_id: 'req-h3' }];
-  if (call.path === '/v1/wand/minimax-video-v2/tasks/h3-e2e') {
-    return [200, { task: { id: 'h3-e2e', status: 'succeeded', content: { url: `${base}/files/clip.mp4` }, duration: 6 }, request_id: 'req-h3-done' }];
+  /* TokenHub's Hy-Image models: one synchronous request, the picture in its answer */
+  if (call.path === '/v1/wand/hunyuan-image/v3-generation') {
+    return [200, { id: 'hy-image-v3-e2e', created: 1785125529, data: [{ url: `${base}/files/picture.png` }], request_id: 'req-hy-v3' }];
   }
-  if (call.path === '/files/clip.mp4') return [200, Buffer.from('mp4')];
-  /* TokenHub's MiniMax-Music-v3.0 track: one synchronous request, then the file at the link it gave */
-  if (call.path === '/v1/wand/minimax-music/generation') {
-    return [200, { data: { audio: `${base}/files/song.mp3`, status: 2 },
-      extra_info: { music_duration: 25364, music_sample_rate: 44100, music_channel: 2, bitrate: 256000, music_size: 16000 },
-      base_resp: { status_code: 0, status_msg: 'success' }, trace_id: 'trace-music-e2e', request_id: 'req-music-e2e' }];
+  if (call.path === '/v1/wand/hunyuan-image/v35-generation') {
+    return [200, { id: 'hy-image-v35-e2e', object: 'image.chat.completion.chunk', created: 1789720599,
+      model: 'HY-Image-3.5-preview-4090-Tob-v1.2', round: 0,
+      choices: [{ index: 0, delta: { type: 'image', image: { url: `${base}/files/picture.png`, width: 1024, height: 1024,
+        source: 'generate', tool_call_id: 'generate@call_0' } }, finish_reason: null }], request_id: 'req-hy-v35' }];
   }
-  if (call.path === '/files/song.mp3') return [200, Buffer.alloc(16000)];
-  /* TokenHub's custom-model-ll sound effect: one synchronous request, then the file at the signed link */
-  if (call.path === '/v1/wand/ll-music/generation') {
-    return [200, { RequestId: '2209436838499599077', Code: 0, Message: '查询成功',
-      TaskInfo: { TaskId: 'sound-e2e', Status: 'success', TaskMessage: '处理完成',
-        Res: { VideoUrl: '', MusicUrl: `${base}/files/effect.mp3`, VideoDuration: 0, AudioDurationMs: 5041 } },
-      tokenhub_usage: { total_tokens: 7000 }, request_id: 'req-sfx-e2e' }];
+  /* TokenHub's WAND-Vega-Video-1.0-Lite job: a submission, a task query, then the clip it made */
+  if (call.path === '/v1/wand/vega-videos/tasks') return [201, { id: 'wand-video-e2e', model: 'wand-vega-video-1.0-lite', status: 'queued' }];
+  if (call.path === '/v1/wand/vega-videos/tasks/wand-video-e2e') {
+    return [200, { id: 'wand-video-e2e', model: 'wand-vega-video-1.0-lite', status: 'succeeded', request_id: 'req-wand-video-done',
+      content: { video_url: `${base}/files/vega.mp4` } }];
   }
-  if (call.path === '/files/effect.mp3') return [200, Buffer.alloc(16000, 1)];
-  /* TokenHub's MiniMax voice clone: one synchronous request answering the voice id for the recording */
-  if (call.path === '/v1/wand/minimax-tts/sync_clone') {
-    return [200, { voice_id: 'minimax_cloned-e2e-0001', input_sensitive: false,
-      base_resp: { status_code: 0, status_msg: 'success' }, trace_id: 'trace-clone-e2e', request_id: 'req-clone-e2e' }];
+  if (call.path === '/files/vega.mp4') return [200, Buffer.from('mp4')];
+  /* TokenHub's hy-video-v1.5 job: a submission, a task query, then the clip it made */
+  if (call.path === '/v1/wand/hunyuan-video/generation') return [200, { task_id: 'hy-video-e2e', created: 1787108411, request_id: 'req-hy' }];
+  if (call.path === '/v1/wand/hunyuan-video/tasks/hy-video-e2e') {
+    return [200, { task_id: 'hy-video-e2e', status: 'succeeded', error: null, request_id: 'req-hy-done',
+      videos: [{ url: `${base}/files/hy.mp4`, audio_url: '', generate_info: '' }] }];
   }
-  /* TokenHub's MiniMax voice query (the 音色管理 guide, §7.1): the account's voices and its voice slots */
-  if (call.path === '/v1/wand/minimax-tts/resource/voice_query') {
-    return [200, { base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-voices-e2e', total_count: 2,
-      voice_slot: { limit: 10, used: 2, remaining: 8 },
-      voices: [
-        { voice_id: 'Chinese (Mandarin)_Warm_Girl', name: '暖阳阿暖', description: '温暖亲切的年轻女声', category: 'system',
-          gender: 'female', age: 'youth', languages: ['zh', 'en'], labels: ['warm'], scenes: ['narration'], audio_url: `${base}/files/voice.mp3` },
-        { voice_id: 'minimax_cloned-e2e-0001', name: 'My Clone', description: 'My own recording', category: 'clone',
-          gender: 'male', age: 'youth', languages: ['zh'], labels: ['personal'], scenes: ['voice-over'], audio_url: '' },
-      ] }];
-  }
+  if (call.path === '/files/hy.mp4') return [200, Buffer.from('mp4')];
   /* TokenHub's WAND-Dubbing-STS-V1 voice query (the WAND AI 配音 guide, §3): the voices a voice-change job takes */
   if (call.path === '/v1/wand/dubbing/resource/voice_query') {
     return [200, { base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-dubbing-voices-e2e', total_count: 2,
@@ -118,25 +105,6 @@ function answer(call) {
         { voice_id: 's1_leo', name: 'Leo - Deep Narrator', description: '低沉男声。', audio_url: '', gender: 'male',
           age: 'youth', languages: ['zh'], scenes: ['解说', '音色转换'], category: 'system' },
       ] }];
-  }
-  /* TokenHub's MiniMax-Speech-2.8-HD voice-over: one synchronous request, the audio, then its word-level subtitle file */
-  if (call.path === '/v1/wand/minimax-tts/sync_tts') {
-    return [200, { id: 'th-tts-e2e', request_id: 'req-tts-e2e', trace_id: 'trace-tts-e2e', status: 'completed', error: null,
-      data: { audio: `${base}/files/vo.mp3`, subtitle_file: `${base}/files/vo-subtitles.json`, status: 2 },
-      extra_info: { audio_length: 2800, audio_sample_rate: 32000, audio_size: 16000, bitrate: 128000, audio_format: 'mp3', word_count: 9, usage_characters: 17 },
-      base_resp: { status_code: 0, status_msg: 'success' } }];
-  }
-  if (call.path === '/files/vo.mp3') return [200, mp3(2.8)];
-  if (call.path === '/files/vo-subtitles.json') {
-    return [200, [
-      { text: 'Hello there.', time_begin: 0, time_end: 900, text_begin: 0, text_end: 12, timestamped_words: [
-        { text: 'Hello', time_begin: 0, time_end: 400, text_begin: 0, text_end: 5 },
-        { text: 'there.', time_begin: 450, time_end: 900, text_begin: 6, text_end: 12 },
-      ] },
-      { text: 'How are you?', time_begin: 1800, time_end: 2600, text_begin: 13, text_end: 25, timestamped_words: [
-        { text: 'How', time_begin: 1800, time_end: 2000 }, { text: 'are', time_begin: 2050, time_end: 2200 }, { text: 'you?', time_begin: 2250, time_end: 2600 },
-      ] },
-    ]];
   }
   /* TokenHub's WAND-ASR-V1 transcript: one synchronous request, sentences with millisecond timings */
   if (call.path === '/v1/wand/asrproxy/sync_transcribe') {
@@ -444,122 +412,97 @@ test('image: TokenHub WAND-Vega sends the prompt, size and reference pictures, w
   assert.ok(calls.some((c) => c.path === '/v1/wand/vega-images/tasks/wand-e2e'));
 });
 
-test('video: TokenHub MiniMax-Video-H3 sends the prompt, resolution, duration and ratio, waits for the task and lands the clip', async () => {
+test('image: TokenHub Hy-Image-3.0 and Hy-Image-3.5-preview make one synchronous request each and land the picture it answers', async () => {
   const root = project();
-  const receipt = JSON.parse(await runGet(root, 'video', { out: 'h3', prompt: 'a lighthouse at dusk',
+  mkdirSync(join(root, 'assets/image'), { recursive: true });
+  writeFileSync(join(root, 'assets/image/a.png'), 'first picture');
+  const v3 = JSON.parse(await runGet(root, 'image', { out: 'hy30', prompt: 'a lighthouse', ratio: '16:9', size: '1k',
+    ref: ['assets/image/a.png'] },
+    { via: 'tokenhub', model: 'hy-image-v3' }));
+  assert.equal(v3.src, 'assets/image/hy30.png');
+  assert.equal(v3.provider, 'tokenhub');
+  assert.equal(v3.model, 'hy-image-v3');
+  assert.equal(readFileSync(join(root, 'assets/image/hy30.png'), 'utf8'), 'png');
+  const asked30 = calls.find((c) => c.path === '/v1/wand/hunyuan-image/v3-generation');
+  assert.ok(asked30, 'the Hy-Image-3.0 request was made');
+  assert.equal(asked30.method, 'POST');
+  assert.equal(asked30.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(asked30.body), { model: 'hy-image-v3', prompt: 'a lighthouse',
+    images: [`data:image/png;base64,${b64('first picture')}`], size: '1360x768' });
+
+  calls.length = 0;
+  const v35 = JSON.parse(await runGet(root, 'image', { out: 'hy35', prompt: 'a lighthouse', ratio: '16:9', size: '2k' },
+    { via: 'tokenhub', model: 'hy-image-v3.5-preview' }));
+  assert.equal(v35.src, 'assets/image/hy35.png');
+  assert.equal(v35.provider, 'tokenhub');
+  assert.equal(v35.model, 'hy-image-v3.5-preview');
+  assert.equal(readFileSync(join(root, 'assets/image/hy35.png'), 'utf8'), 'png');
+  const asked35 = calls.find((c) => c.path === '/v1/wand/hunyuan-image/v35-generation');
+  assert.ok(asked35, 'the Hy-Image-3.5-preview request was made');
+  assert.equal(asked35.method, 'POST');
+  assert.equal(asked35.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(asked35.body), { model: 'hy-image-v3.5-preview',
+    messages: [{ role: 'user', content: [{ type: 'text', text: 'a lighthouse' }] }], size: '2728x1536' });
+  assert.ok(!calls.some((c) => c.path.includes('/tasks/')), 'no task was polled');
+});
+
+test('video: TokenHub WAND-Vega-Video-1.0-Lite sends the prompt, resolution, duration and ratio, waits for the task and lands the clip', async () => {
+  const root = project();
+  const receipt = JSON.parse(await runGet(root, 'video', { out: 'wand', prompt: 'a lighthouse at dusk',
     duration: '6', resolution: '2K', 'aspect-ratio': '9:16' },
-    { yes: true, via: 'tokenhub', model: 'minimax-video-h3' }));
-  assert.equal(receipt.src, 'assets/video/h3.mp4');
-  assert.equal(receipt.model, 'minimax-video-h3');
+    { yes: true, via: 'tokenhub', model: 'wand-vega-video-1.0-lite' }));
+  assert.equal(receipt.src, 'assets/video/wand.mp4');
+  assert.equal(receipt.model, 'wand-vega-video-1.0-lite');
   assert.equal(receipt.provider, 'tokenhub');
   assert.equal(receipt.dur, 6);
   assert.equal(receipt.resolution, '2K');
-  assert.equal(readFileSync(join(root, 'assets/video/h3.mp4'), 'utf8'), 'mp4');
-  const submitted = calls.find((c) => c.path === '/v1/wand/minimax-video-v2/generation');
-  assert.ok(submitted, 'the MiniMax-Video-H3 submission was made');
-  assert.deepEqual(JSON.parse(submitted.body), { model: 'minimax-video-h3',
+  assert.equal(receipt.taskId, 'wand-video-e2e');
+  assert.equal(receipt.requestId, 'req-wand-video-done');
+  assert.match(receipt.madeWith, /^Made by TokenHub with WAND-Vega-Video-1\.0-Lite, .*not the person's choice/);
+  assert.equal(readFileSync(join(root, 'assets/video/wand.mp4'), 'utf8'), 'mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/vega-videos/tasks');
+  assert.ok(submitted, 'the WAND-Vega-Video-1.0-Lite submission was made');
+  assert.equal(submitted.method, 'POST');
+  assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(submitted.body), { model: 'wand-vega-video-1.0-lite',
     content: [{ type: 'text', text: 'a lighthouse at dusk' }], resolution: '2K', duration: 6, ratio: '9:16' });
-  assert.ok(calls.some((c) => c.path === '/v1/wand/minimax-video-v2/tasks/h3-e2e'));
+  assert.ok(calls.some((c) => c.path === '/v1/wand/vega-videos/tasks/wand-video-e2e'));
 });
 
-test('music: TokenHub MiniMax-Music-v3.0 sends the prompt for auto-written lyrics, fetches the track and lands it', async () => {
+test('video: TokenHub hy-video-v1.5 makes a clip from the prompt with its ratio, or from one picture with a Base64 data URL, waits for the task and lands it', async () => {
   const root = project();
-  const receipt = JSON.parse(await runGet(root, 'music', { out: 'bed', prompt: 'calm piano at dusk' },
-    { via: 'tokenhub', model: 'minimax-music-v3.0' }));
-  assert.equal(receipt.src, 'assets/audio/music/bed.mp3');
+  const receipt = JSON.parse(await runGet(root, 'video', { out: 'hy', prompt: 'a lighthouse at dusk', 'aspect-ratio': '9:16' },
+    { yes: true, via: 'tokenhub', model: 'hy-video-v1.5' }));
+  assert.equal(receipt.src, 'assets/video/hy.mp4');
+  assert.equal(receipt.model, 'hy-video-v1.5');
   assert.equal(receipt.provider, 'tokenhub');
-  assert.equal(receipt.model, 'minimax-music-v3.0');
-  assert.equal(receipt.dur, 25.364);
-  assert.equal(receipt.traceId, 'trace-music-e2e');
-  assert.equal(readFileSync(join(root, 'assets/audio/music/bed.mp3')).length, 16000);
-  const submitted = calls.find((c) => c.path === '/v1/wand/minimax-music/generation');
-  assert.ok(submitted, 'the MiniMax-Music-v3.0 submission was made');
-  assert.deepEqual(JSON.parse(submitted.body), { model: 'minimax-music-v3.0', prompt: 'calm piano at dusk',
-    lyrics_optimizer: true, output_format: 'url', audio_setting: { format: 'mp3' } });
-});
-
-test('sfx: TokenHub custom-model-ll-se-v2 turns the description and length into an effect, fetches and lands it', async () => {
-  const root = project();
-  const receipt = JSON.parse(await runGet(root, 'sfx', { out: 'rain', prompt: 'heavy rain on a metal roof', sec: '8' },
-    { via: 'tokenhub', model: 'custom-model-ll-se-v2' }));
-  assert.equal(receipt.src, 'assets/audio/sfx/rain.mp3');
-  assert.equal(receipt.provider, 'tokenhub');
-  assert.equal(receipt.model, 'custom-model-ll-se-v2');
-  assert.equal(receipt.dur, 5.041);
-  assert.equal(receipt.taskId, 'sound-e2e');
-  assert.equal(receipt.requestId, 'req-sfx-e2e');
-  assert.equal(readFileSync(join(root, 'assets/audio/sfx/rain.mp3')).length, 16000);
-  const submitted = calls.find((c) => c.path === '/v1/wand/ll-music/generation');
-  assert.ok(submitted, 'the custom-model-ll sound effect submission was made');
+  assert.equal(receipt.dur, 5);
+  assert.equal(receipt.resolution, '720p');
+  assert.equal(receipt.taskId, 'hy-video-e2e');
+  assert.equal(receipt.requestId, 'req-hy-done');
+  assert.equal(readFileSync(join(root, 'assets/video/hy.mp4'), 'utf8'), 'mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/hunyuan-video/generation');
+  assert.ok(submitted, 'the hy-video-v1.5 submission was made');
   assert.equal(submitted.method, 'POST');
   assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
-  assert.deepEqual(JSON.parse(submitted.body), { model: 'custom-model-ll-se-v2', text: 'heavy rain on a metal roof',
-    duration_seconds: 8, output_format: 'mp3_44100_128' });
-});
+  assert.deepEqual(JSON.parse(submitted.body), { model: 'hy-video-v1.5', prompt: 'a lighthouse at dusk',
+    duration: 5, resolution: '720p', aspect_ratio: '9:16' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/hunyuan-video/tasks/hy-video-e2e'));
 
-test('tts: TokenHub MiniMax-Speech-2.8-HD speaks the line, lands the MP3 with its timed words as WebVTT beside it', async () => {
-  const root = project();
-  const receipt = JSON.parse(await runGet(root, 'tts', { out: 'line', text: SAID, voice: 'minimax_55e81114-ce7e-4ca1' },
-    { via: 'tokenhub', model: 'minimax-speech-2.8-hd' }));
-  const { madeWith, ...rest } = receipt;
-  assert.match(madeWith, /^Made by TokenHub with MiniMax-Speech-2\.8-HD, .*not the person's choice/);
-  assert.deepEqual(rest, { src: 'assets/audio/vo/line.mp3', dur: 2.8, voiceId: 'minimax_55e81114-ce7e-4ca1', transcript: 'assets/audio/vo/line.vtt' });
-  assert.equal(readFileSync(join(root, 'assets/audio/vo/line.mp3')).length, mp3(2.8).length);
-  assert.match(readFileSync(join(root, 'assets/audio/vo/line.vtt'), 'utf8'), /00:00:01\.800 --> 00:00:02\.800\nHow <00:00:02\.050>are <00:00:02\.250>you\?/);
-  const transcript = await readTranscript(root, 'assets/audio/vo/line.mp3');
-  assert.deepEqual(transcript.lines.map((l) => l.text), ['Hello there.', 'How are you?']);
-  const submitted = calls.find((c) => c.path === '/v1/wand/minimax-tts/sync_tts');
-  assert.ok(submitted, 'the MiniMax-Speech-2.8-HD submission was made');
-  assert.equal(submitted.method, 'POST');
-  assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
-  assert.deepEqual(JSON.parse(submitted.body), { model: 'minimax-speech-2.8-hd', text: SAID,
-    voice_setting: { voice_id: 'minimax_55e81114-ce7e-4ca1' }, audio_setting: { format: 'mp3', bitrate: 128000 },
-    subtitle_enable: true, subtitle_type: 'word', output_format: 'url' });
-});
-
-test('tts: TokenHub clones a recording with MiniMax voice clone first, then speaks the line in the returned voice id', async () => {
-  const root = project();
-  mkdirSync(join(root, 'assets/upload'), { recursive: true });
-  const sample = wav(new Uint8Array([1, 2, 3, 4, 5, 6]));
-  writeFileSync(join(root, 'assets/upload/me.wav'), sample);
-  const receipt = JSON.parse(await runGet(root, 'tts', { out: 'cloned', text: SAID, 'voice-sample': 'assets/upload/me.wav' },
-    { via: 'tokenhub', model: 'minimax-speech-2.8-hd' }));
-  const { madeWith, ...rest } = receipt;
-  assert.match(madeWith, /^Made by TokenHub with MiniMax-Speech-2\.8-HD, .*not the person's choice/);
-  assert.deepEqual(rest, { src: 'assets/audio/vo/cloned.mp3', dur: 2.8, voiceId: 'minimax_cloned-e2e-0001', transcript: 'assets/audio/vo/cloned.vtt' });
-  const cloned = calls.find((c) => c.path === '/v1/wand/minimax-tts/sync_clone');
-  assert.ok(cloned, 'the MiniMax voice clone request was made');
-  assert.equal(cloned.method, 'POST');
-  assert.equal(cloned.headers.authorization, 'Bearer tokenhub-test-0123456789');
-  assert.deepEqual(JSON.parse(cloned.body), { model: 'minimax-voice-clone', audio_data: Buffer.from(sample).toString('base64'), tts_model: 'minimax-speech-2.8-hd' });
-  const submitted = calls.find((c) => c.path === '/v1/wand/minimax-tts/sync_tts');
-  assert.ok(submitted, 'the MiniMax-Speech-2.8-HD submission was made');
-  assert.deepEqual(JSON.parse(submitted.body).voice_setting, { voice_id: 'minimax_cloned-e2e-0001' });
-  assert.ok(calls.indexOf(cloned) < calls.indexOf(submitted), 'the recording was cloned before the line was spoken');
-});
-
-test('voice: TokenHub MiniMax voice query lists the account\'s voices in the shared fields, with its filters and voice slots', async () => {
-  const root = project();
-  const receipt = JSON.parse(await runGet(root, 'voice', { 'voice-type': 'clone', language: 'zh-CN', gender: 'm',
-    labels: ['personal'], scenes: ['voice-over'], prompt: 'own' }, { via: 'tokenhub' }));
-  assert.equal(receipt.provider, 'tokenhub');
-  assert.deepEqual(receipt.voices, [
-    { voiceId: 'minimax_cloned-e2e-0001', name: 'My Clone', language: 'zh', gender: 'm', description: 'My own recording' },
-  ]);
-  assert.deepEqual(receipt.notes, ['TokenHub voice slots: 2 used of 10, 8 remaining.']);
-  const asked = calls.find((c) => c.path === '/v1/wand/minimax-tts/resource/voice_query');
-  assert.ok(asked, 'the MiniMax voice query was made');
-  assert.equal(asked.method, 'POST');
-  assert.equal(asked.headers.authorization, 'Bearer tokenhub-test-0123456789');
-  assert.deepEqual(JSON.parse(asked.body), { voice_type: 'clone', gender: 'male', languages: ['zh'], labels: ['personal'], scenes: ['voice-over'] });
-
-  const matched = JSON.parse(await runGet(root, 'voice', { prompt: 'narration' }, { via: 'tokenhub' }));
-  assert.deepEqual(matched.voices, [
-    { voiceId: 'Chinese (Mandarin)_Warm_Girl', name: '暖阳阿暖', language: 'zh, en', gender: 'f', description: '温暖亲切的年轻女声' },
-  ]);
-  const missed = JSON.parse(await runGet(root, 'voice', { prompt: 'pirate' }, { via: 'tokenhub' }));
-  assert.equal(missed.voices.length, 2, 'all the voices are shown when none matched');
-  assert.ok(missed.notes.some((n) => /no voice matched "pirate"; these are others/.test(n)));
+  /* from one picture: a Base64 data URL; the shape is the picture's, so --aspect-ratio is left out with a note */
+  calls.length = 0;
+  writeFileSync(join(root, 'first.png'), 'png');
+  const picture = JSON.parse(await runGet(root, 'video', { out: 'hy-picture', prompt: 'let the light turn',
+    'first-frame': 'first.png', 'aspect-ratio': '16:9' },
+    { yes: true, via: 'tokenhub', model: 'hy-video-v1.5' }));
+  assert.equal(picture.src, 'assets/video/hy-picture.mp4');
+  assert.equal(picture.dur, 5);
+  assert.deepEqual(picture.notes, ['--aspect-ratio: hy-video-v1.5 keeps the shape of the first frame: it was left out']);
+  assert.equal(readFileSync(join(root, 'assets/video/hy-picture.mp4'), 'utf8'), 'mp4');
+  const fromPicture = calls.find((c) => c.path === '/v1/wand/hunyuan-video/generation');
+  assert.ok(fromPicture, 'the hy-video-v1.5 picture submission was made');
+  assert.deepEqual(JSON.parse(fromPicture.body), { model: 'hy-video-v1.5', prompt: 'let the light turn',
+    image: `data:image/png;base64,${b64('png')}`, duration: 5, resolution: '720p' });
 });
 
 test('voice: TokenHub --for sts lists the WAND-Dubbing-STS-V1 voices the voice-change job takes, filtered here, for the provider chosen for voice changing', async () => {
@@ -577,7 +520,6 @@ test('voice: TokenHub --for sts lists the WAND-Dubbing-STS-V1 voices the voice-c
   assert.equal(asked.method, 'POST');
   assert.equal(asked.headers.authorization, 'Bearer tokenhub-test-0123456789');
   assert.deepEqual(JSON.parse(asked.body), {}, 'the endpoint takes no filters: the filters are applied here');
-  assert.ok(!calls.some((c) => c.path === '/v1/wand/minimax-tts/resource/voice_query'), 'not the voice-over query');
 
   /* no --via: the person's provider for voice changing (TokenHub here) lists its own voices */
   await changeSettings((s) => { s.use.sts = 'tokenhub'; });
@@ -960,7 +902,7 @@ test('openfilm get: what can be got here, connected, partly or not at all; wrong
       + 'Until then, take what OpenFilm\'s own library has (its verbs are free and need nothing connected), make sound and pictures in code, '
       + 'or use a service the person has a key for (with its API docs), and save them under assets/. '
       + `\`openfilm media get <what> --help\` shows what one kind takes (${media.join(', ')}).\n\n${services()}\n`);
-    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts, music, sound effects\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, sound effects, music, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), TokenHub \(images, video, voice-over, voice changing, music, sound effects, transcripts\), Volcengine \(video, images\), Xiaomi MiMo \(voice-over, transcripts\)\. In Studio, the OpenFilm logo at the top left opens Settings/);
+    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts, music, sound effects\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, sound effects, music, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), TokenHub \(images, video, voice changing, transcripts\), Volcengine \(video, images\), Xiaomi MiMo \(voice-over, transcripts\)\. In Studio, the OpenFilm logo at the top left opens Settings/);
 
     /* partly: what is connected, then one line for the rest with the services that make each, then the services there
        are; never who makes what is connected */

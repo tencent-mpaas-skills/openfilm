@@ -393,9 +393,9 @@
           }
         },
         "site": {
-          "description": "Its website as people know it, shown on its page: a host and maybe a path, no scheme (elevenlabs.io, brave.com/search/api).",
+          "description": "Its website as people know it, shown on its page: a host and maybe a path or query, no scheme (elevenlabs.io, brave.com/search/api).",
           "type": "string",
-          "pattern": "^[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:/[A-Za-z0-9._~/-]*)?$"
+          "pattern": "^[a-z0-9-]+(?:\\.[a-z0-9-]+)+(?:/[A-Za-z0-9._~/-]*)?(?:\\?[A-Za-z0-9._~=&%-]*)?$"
         },
         "group": {
           "description": "The service it is shown as part of, by that one's plugin id: one card, a key for each (OpenFilm's Doubao Speech is Volcengine's).",

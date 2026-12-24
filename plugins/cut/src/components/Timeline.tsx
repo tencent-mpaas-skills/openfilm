@@ -52,6 +52,7 @@ import {
   BetweenHorizontalStart,
   ArrowLeftToLine,
   ArrowRightToLine,
+  ArrowLeftFromLine,
   ArrowRightFromLine,
   TriangleAlert,
   Blend,
@@ -60,14 +61,14 @@ import {
   Tag,
 } from 'lucide-react';
 import { useKeyHint, useLanguage, useLibraryIndex, useT } from 'openfilm/studio/react';
-import { assetClipKindOf, assetDropPreview, assetDropSpot, assetDropTargetOf, blockTitleOf, canvasTimeMs, compoundFolder, cutNear, DRAG_THRESHOLD_PX, dragReachMs, editModelOf, filmSrcIsStill, filmZoomThumb, formatRulerLabel, formatTimecode, frameAt, frameMs, gapAt, gapsOf, insertPointOn, laneOfBlock, libraryOverlay, linkedIds, liveCanvasMs, magnetOn, mainTrackOf, marqueeHits, MIN_BLOCK_MS, newTrackSpot, parseFilmDocLoc, pasteLane, planCloseGap, planCloseMainGaps, planCloseTrackGaps, planFillGaps, planLink, planMove, planRemove, planRippleTrimTo, planRoom, planUnlink, rulerCoverMs, rulerMarks, rulerSteps, secondFrames, sliderToZoom, snapMs, snapTargetsFor, snapToFrame, speedText, stepFrames, timeAtPx, TOUCH_MS, trackByLane, transitionSpan, useTimecodeFps, VIEW_SPAN_EMPTY_MS, VIEW_SPAN_MIN_MS, ZOOM_DEFAULT, ZOOM_STEP, zoomedPxPerMs, zoomForPxPerMs, zoomMaxOf, zoomMinOf, zoomToSlider, type AssetDropPreview, type AssetDropSpot, type AssetDropTarget, type AssetLaneHit, type CutRef, type DropBand, type EditMode, type EditPlan, type FilmTransition, type SnapTarget, type TimelineBlock, type TimelineBlockKind, type TimelineTrack, type TrackDrop, type TransitionAsk, type TransitionKind } from '@openfilm/film/page';
+import { assetClipKindOf, assetDropPreview, assetDropSpot, assetDropTargetOf, assetRunMs, blockTitleOf, canvasTimeMs, compoundFolder, cutNear, DRAG_THRESHOLD_PX, dragReachMs, editModelOf, filmSrcIsStill, filmZoomThumb, formatRulerLabel, formatTimecode, frameAt, frameMs, gapAt, gapsOf, insertPointOn, laneOfBlock, libraryOverlay, linkedIds, liveCanvasMs, magnetOn, mainTrackOf, marqueeHits, MIN_BLOCK_MS, MOVE_SNAP_PX, newTrackSpot, parseFilmDocLoc, pasteLane, planCloseGap, planCloseMainGaps, planCloseTrackGaps, planFillGaps, planLink, planMove, planRemove, planRippleTrimTo, planRoom, planUnlink, rulerCoverMs, rulerMarks, rulerSteps, secondFrames, sliderToZoom, snapMs, snapTargetsFor, snapToFrame, speedText, stepFrames, timeAtPx, TOUCH_MS, trackByLane, transitionSpan, useTimecodeFps, VIEW_SPAN_EMPTY_MS, VIEW_SPAN_MIN_MS, ZOOM_DEFAULT, ZOOM_STEP, zoomedPxPerMs, zoomForPxPerMs, zoomMaxOf, zoomMinOf, zoomToSlider, type AssetDropPreview, type AssetDropSpot, type AssetDropTarget, type AssetLaneHit, type CutRef, type DropBand, type EditMode, type EditPlan, type FilmTransition, type SnapTarget, type TimelineBlock, type TimelineBlockKind, type TimelineTrack, type TrackDrop, type TransitionAsk, type TransitionKind } from '@openfilm/film/page';
 import { CLIP_LABELS, filmReference, isFilterLayer, isLibraryEffect, isLibrarySticker, orderedRange, rangeLabel, type ClipLabel, type FilmRange, type FilmRef, type Op } from '@openfilm/film/page';
 import { MAIN_TRACK_MIN_H, ownTrackHeight } from '../lib/track-heights';
 import type { ClipEdit } from '../lib/film-clip-edits';
 import { canReplace } from '../lib/clip-replace';
 import {
   computerFileDragItem, hideDragPicture, isComputerFileDrag, keyAction, nameOf,
-  peekResourceDrag, readResourceDragData, RESOURCE_DRAG_TYPE, STUDIO_REF_TYPE, type ActionId,
+  peekResourceDrag, peekResourceDragItems, readResourceDragData, readResourceDragItems, RESOURCE_DRAG_TYPE, STUDIO_REF_TYPE, type ActionId,
   type ResourceDragItem,
 } from 'openfilm/studio';
 import { libraryItemOfClip } from '../lib/library-clip';
@@ -721,6 +722,8 @@ export interface TimelineProps {
    * assetDropSpot) — the preview drew exactly it — with its edit mode onto a track (room made by planRoom). Null = done.
    */
   onDropAsset?: (file: ResourceDragItem, target: AssetDropTarget, atMs: number) => Promise<string | null>;
+  /** Several project files dragged together from the media pane: placed as one run from the landing, like files from the computer. */
+  onDropAssets?: (files: ResourceDragItem[], target: AssetDropTarget, atMs: number) => Promise<string | null>;
   /**
    * What goes on a clip or a cut rather than on a track (a drag's `apply`, lib/library): a look dropped on a clip (its
    * block id), a fade on the cut nearest where it was let go. Null = done.
@@ -1097,6 +1100,7 @@ export const Timeline = React.memo(function Timeline({
   onExportBlock,
   onExportMedia,
   onDropAsset,
+  onDropAssets,
   onApplyDrop,
   onDropFiles,
   hasClipboard,
@@ -2777,7 +2781,7 @@ export const Timeline = React.memo(function Timeline({
     if (prefsRef.current.magnet && !allBlocks.some((b) => b.clipId)) return { ms: 0, target: { ms: 0, kind: 'zero' } };
     const raw = Math.max(0, atMs);
     const snapped = snap && pxPerMs > 0
-      ? snapMs(raw, snapTargetsFor(allBlocks, '', timeMsRef.current, undefined, snapPointsMs), pxPerMs)
+      ? snapMs(raw, snapTargetsFor(allBlocks, '', timeMsRef.current, undefined, snapPointsMs), pxPerMs, MOVE_SNAP_PX)
       : { ms: raw, target: null };
     return snapped.target ? snapped : { ms: snapToFrame(raw), target: null };
   }, [allBlocks, pxPerMs, snap, snapPointsMs]);
@@ -2815,7 +2819,7 @@ export const Timeline = React.memo(function Timeline({
 
   /** Resolve the same placement for the hover preview and the drop. */
   const assetLanding = React.useCallback((
-    file: ResourceDragItem, clientX: number, clientY: number, altKey: boolean, replace: boolean,
+    file: ResourceDragItem, clientX: number, clientY: number, altKey: boolean, replace: boolean, items?: readonly ResourceDragItem[],
   ): AssetLanding | null => {
     const laneHit = laneHitAtY(clientY);
     const hovered = clipDropAt(clientX, clientY, null, laneHit.lane);
@@ -2846,14 +2850,20 @@ export const Timeline = React.memo(function Timeline({
         editMode = 'insert';
       }
     }
-    const spot = fixedSpot ?? assetDropSpot(file, tracks, laneHit, startMs, editMode);
-    const preview = assetDropPreview(file, tracks, laneHit, startMs, editMode, spot);
+    // A media-pane selection must fit as a whole, including the frames between its clips.
+    const run = items && items.length > 1 ? items : null;
+    const landing = run ? { path: file.path, kind: file.kind, name: file.name, durationMs: assetRunMs(run, startMs) } : file;
+    const spot = fixedSpot ?? assetDropSpot(landing, tracks, laneHit, startMs, editMode);
+    const preview = assetDropPreview(landing, tracks, laneHit, startMs, editMode, spot);
     if (!preview || !spot) return null;
     const docIndex = spot.action === 'into' ? spot.docIndex : null;
     const ghosts = new Map<string, { startMs: number; endMs: number } | null>();
+    if (!fixedSpot && docIndex != null && !preview.error && editMode === 'insert') {
+      startMs = insertPointOn(modelRef.current, docIndex, pointerMs, startMs);
+    }
+    const endMs = startMs + (run && startMs !== preview.startMs ? assetRunMs(run, startMs) : preview.endMs - preview.startMs);
     if (!fixedSpot && docIndex != null && !preview.error && editMode) {
-      if (editMode === 'insert') startMs = insertPointOn(modelRef.current, docIndex, pointerMs, startMs);
-      const plan = planRoom(modelRef.current, [{ track: docIndex, startMs, endMs: startMs + preview.endMs - preview.startMs }], { mode: editMode, ...switchesOf(prefsRef.current) });
+      const plan = planRoom(modelRef.current, [{ track: docIndex, startMs, endMs }], { mode: editMode, ...switchesOf(prefsRef.current) });
       for (const [clipId, at] of plan.placed) {
         const b = allBlocks.find((x) => x.clipId === clipId);
         if (b) ghosts.set(b.id, at ? { startMs: at.startMs, endMs: at.endMs } : null);
@@ -2864,7 +2874,7 @@ export const Timeline = React.memo(function Timeline({
       hint: {
         ...preview,
         startMs,
-        endMs: startMs + preview.endMs - preview.startMs,
+        endMs,
         editMode,
         ghosts,
         anchored: Boolean(fixedSpot),
@@ -2888,15 +2898,16 @@ export const Timeline = React.memo(function Timeline({
       e.dataTransfer.dropEffect = at ? 'copy' : 'none';
       return;
     }
-    const single = !external || [...e.dataTransfer.items].filter((item) => item.kind === 'file').length === 1;
+    const items = !external && onDropAssets ? peekResourceDragItems() : [];
+    const single = external ? [...e.dataTransfer.items].filter((item) => item.kind === 'file').length === 1 : items.length <= 1;
     const canReplaceHere = single && Boolean(external ? onDropFiles : onReplaceDrop);
-    const at = file ? assetLanding(file, e.clientX, e.clientY, e.altKey, canReplaceHere) : null;
+    const at = file ? assetLanding(file, e.clientX, e.clientY, e.altKey, canReplaceHere, items) : null;
     const next = at && 'hint' in at ? at.hint : null;
     markReplaceTarget(at && 'replace' in at && !at.refused ? at.replace.id : null);
     setApplyCutMs(null);
     e.dataTransfer.dropEffect = at && ('replace' in at ? !at.refused : !at.hint.error) ? 'copy' : 'none';
     setAssetHint((cur) => (sameAssetHint(cur, next) ? cur : next));
-  }, [acceptAssetDrag, assetLanding, t, onDropFiles, onReplaceDrop, onApplyDrop, applyTarget]);
+  }, [acceptAssetDrag, assetLanding, t, onDropAssets, onDropFiles, onReplaceDrop, onApplyDrop, applyTarget]);
 
   const clearAssetHover = React.useCallback(() => {
     setAssetHint(null);
@@ -2936,9 +2947,11 @@ export const Timeline = React.memo(function Timeline({
         .then((err) => { if (err) setDropError(err); });
       return;
     }
+    const items = !external && onDropAssets ? readResourceDragItems(e.dataTransfer) : [];
+    const multi = items.length > 1;
     const pointerMs = dropMsAtClientX(e.clientX);
-    const canReplaceHere = external ? files.length === 1 && Boolean(onDropFiles) : Boolean(onReplaceDrop);
-    const at = file ? assetLanding(file, e.clientX, e.clientY, e.altKey, canReplaceHere) : null;
+    const canReplaceHere = external ? files.length === 1 && Boolean(onDropFiles) : !multi && Boolean(onReplaceDrop);
+    const at = file ? assetLanding(file, e.clientX, e.clientY, e.altKey, canReplaceHere, items) : null;
     if (at && ('replace' in at ? at.refused : at.hint.error)) return;
     if (external && onDropFiles && files.length) {
       const hit = laneHitAtY(e.clientY);
@@ -2950,12 +2963,14 @@ export const Timeline = React.memo(function Timeline({
         const mode = onEditOps ? dropModeAt(hit, e.altKey, file) : undefined;
         saveAssetDrop(onDropFiles(files, hit, dropAt(pointerMs).ms, mode));
       }
-    } else if (file && at && 'replace' in at && onReplaceDrop) {
+    } else if (file && at && 'replace' in at && onReplaceDrop && !multi) {
       setReplaceRequest({ kind: 'asset', source: file, target: at.replace, atMs: pointerMs });
+    } else if (multi && at && 'hint' in at && onDropAssets) {
+      saveAssetDrop(onDropAssets(items, at.target, at.hint.startMs));
     } else if (file && at && 'hint' in at && onDropAsset) {
       saveAssetDrop(onDropAsset(file, at.target, at.hint.startMs));
     }
-  }, [acceptAssetDrag, assetLanding, clearAssetHover, dropAt, dropModeAt, dropMsAtClientX, laneHitAtY, onDropAsset, onDropFiles, onEditOps, onReplaceDrop, onApplyDrop, applyTarget, saveAssetDrop, t]);
+  }, [acceptAssetDrag, assetLanding, clearAssetHover, dropAt, dropModeAt, dropMsAtClientX, laneHitAtY, onDropAsset, onDropAssets, onDropFiles, onEditOps, onReplaceDrop, onApplyDrop, applyTarget, saveAssetDrop, t]);
 
   const confirmReplace = React.useCallback(() => {
     if (!replaceRequest) return;
@@ -4824,6 +4839,11 @@ export const Timeline = React.memo(function Timeline({
     void runPlan({ ops: planUnlink(modelRef.current, ids), placed: new Map(), shortMs: 0 }, `history.stepUnlinked|${ids.slice(0, 2).join(', ')}`);
   }, [runPlan]);
 
+  const selectSide = React.useCallback((dir: -1 | 1) => {
+    setMode('select');
+    setSelected(sideTargets(tracks, timeMsRef.current, dir).map((b) => b.id));
+  }, [tracks, setSelected]);
+
   /* the commands keys bound outside call (see TimelineProps.commandsRef) */
   React.useEffect(() => {
     if (!commandsRef) return undefined;
@@ -4835,7 +4855,7 @@ export const Timeline = React.memo(function Timeline({
       closeGap,
       link: () => linkBlocks(picked()),
       unlink: () => unlinkBlocks(picked()),
-      selectSide: (dir) => { setSelected(sideTargets(tracks, timeMsRef.current, dir).map((b) => b.id)); },
+      selectSide,
       toggleMagnet: () => togglePref('magnet'),
       toggleSnap: () => togglePref('snap'),
       toggleLinkage: () => togglePref('linkage'),
@@ -4892,7 +4912,7 @@ export const Timeline = React.memo(function Timeline({
       },
     };
     return () => { commandsRef.current = null; };
-  }, [commandsRef, tracks, rippleTrimToPlayhead, closeGap, linkBlocks, unlinkBlocks, togglePref, toggleSkimming, takeSkim, withLinked, setSelected, runSplit, onCopy, magnetRemove, runPlan, zoomToStable, onEditOps, t]);
+  }, [commandsRef, tracks, selectSide, rippleTrimToPlayhead, closeGap, linkBlocks, unlinkBlocks, togglePref, toggleSkimming, takeSkim, withLinked, setSelected, runSplit, onCopy, magnetRemove, runPlan, zoomToStable, onEditOps, t]);
 
   /** A fade's entry for a clip's edge: put there at its default length, in one step. */
   const transitionEntries = React.useCallback((cut: CutRef, kinds: readonly TransitionKind[]): ContextMenuEntry[] => kinds.map((kind) => ({
@@ -5321,7 +5341,7 @@ export const Timeline = React.memo(function Timeline({
           <span className="mx-0.5 h-4 w-px" style={{ background: TL.toolbarDivider }} />
         </> : null}
         {onSplit && !layers ? <>
-          <ModePicker mode={mode} onPick={setMode} />
+          <ModePicker mode={mode} onPick={setMode} onSelectSide={selectSide} />
           <span className="mx-0.5 h-4 w-px" style={{ background: TL.toolbarDivider }} />
         </> : null}
 
@@ -5726,7 +5746,7 @@ export const Timeline = React.memo(function Timeline({
           </div>
           </div>
           <TimelineRangeBar
-            zoom={viewZoom}
+            zoom={hasLanes && laneW > 0 ? trackPx / laneW : 1}
             totalMs={hasLanes ? Math.max(totalMs, extentMs) : 0}
             fromMs={pxPerMs > 0 ? view.left / pxPerMs : 0}
             viewMs={pxPerMs > 0 ? laneW / pxPerMs : 0}
@@ -5889,10 +5909,11 @@ export const Timeline = React.memo(function Timeline({
                 </div>
               </div>
             </div>
-            {/* pinned to the view's left while the band starts before it */}
-            {fromX + width > 0 ? (
+            {/* Only the spacer shrinks as the band approaches the right edge, keeping Clear in view. */}
+            {fromX + width > 0 && fromX < view.width ? (
               <div className="pointer-events-none absolute z-[36] overflow-hidden" style={{ left: headW, right: 0, top: TOOLBAR_H + RULER_H + (trackInset ? MARKER_ROW_PADDING : 0) + 3, height: 20 }}>
-                <div data-zoom-layer="view" className="absolute inset-0">
+                <div data-zoom-layer="view" className="absolute inset-0 flex items-start px-1">
+                  <div aria-hidden style={{ width: Math.max(0, fromX) }} />
                   <div
                     data-zoom-keep=""
                     draggable={Boolean(rangeRef && range && !rangeDraft)}
@@ -5903,10 +5924,10 @@ export const Timeline = React.memo(function Timeline({
                       e.dataTransfer.setData('text/plain', label);
                       e.dataTransfer.effectAllowed = 'copy';
                     }}
-                    className={`absolute top-0 inline-flex origin-left items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-[2px] text-[10.5px] font-medium leading-[15px] text-[var(--on-accent)] tabular-nums shadow-[0_1px_4px_rgba(0,0,0,.25)] ${rangeRef ? 'pointer-events-auto cursor-grab active:cursor-grabbing' : ''}`}
-                    style={{ left: Math.max(4, fromX + 4), background: 'var(--accent)' }}
+                    className={`inline-flex max-w-full shrink-0 origin-left items-center gap-1 whitespace-nowrap rounded-[4px] px-1.5 py-[2px] text-[10.5px] font-medium leading-[15px] text-[var(--on-accent)] tabular-nums shadow-[0_1px_4px_rgba(0,0,0,.25)] ${rangeRef ? 'pointer-events-auto cursor-grab active:cursor-grabbing' : ''}`}
+                    style={{ background: 'var(--accent)' }}
                   >
-                    <span>{label}</span>
+                    <span className="truncate">{label}</span>
                     {range && !rangeDraft && onExportRange ? (
                       <button type="button" draggable={false} aria-label={t('plugin.cut.timeline.menuExportRange')}
                         title={[t('plugin.cut.timeline.menuExportRange'), keyHint('export')].filter(Boolean).join(' · ')}
@@ -5920,11 +5941,11 @@ export const Timeline = React.memo(function Timeline({
                     {range && !rangeDraft && onRangeChange ? (
                       <button type="button" draggable={false} aria-label={t('plugin.cut.timeline.menuClearRange')}
                         title={`${t('plugin.cut.timeline.menuClearRange')} · Esc`}
-                        className="pointer-events-auto flex h-[15px] w-[15px] cursor-pointer items-center justify-center rounded-sm hover:bg-black/15 focus-visible:outline focus-visible:outline-1"
+                        className="pointer-events-auto flex h-[15px] shrink-0 cursor-pointer items-center gap-0.5 rounded-sm px-0.5 hover:bg-black/15 focus-visible:outline focus-visible:outline-1"
                         onPointerDown={(e) => e.stopPropagation()}
                         onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
                         onClick={(e) => { e.stopPropagation(); onRangeChange(null); }}>
-                        <X size={11} />
+                        <X size={11} /> Esc
                       </button>
                     ) : null}
                   </div>
@@ -6155,16 +6176,18 @@ export type TimelineMode = 'select' | 'split';
  * and the pointer becoming a blade beats select-then-split each time.
  */
 function ModePicker({
-  mode, onPick,
-}: { mode: TimelineMode; onPick: (m: TimelineMode) => void }) {
+  mode, onPick, onSelectSide,
+}: { mode: TimelineMode; onPick: (m: TimelineMode) => void; onSelectSide: TimelineCommands['selectSide'] }) {
   const t = useT();
   const keyHint = useKeyHint();
   const [open, setOpen] = React.useState(false);
   const toolsRef = React.useRef<HTMLDivElement>(null);
 
-  const items: { id: TimelineMode; label: string; key: string | undefined; icon: React.ReactNode }[] = [
-    { id: 'select', label: t('plugin.cut.timeline.modeSelect'), key: keyHint('select-mode'), icon: <MousePointer2 size={16} /> },
-    { id: 'split', label: t('plugin.cut.timeline.modeSplit'), key: keyHint('split-mode'), icon: <SplitSquareHorizontal size={16} /> },
+  const items = [
+    { id: 'select', run: () => onPick('select'), label: t('plugin.cut.timeline.modeSelect'), key: keyHint('select-mode'), icon: <MousePointer2 size={16} /> },
+    { id: 'split', run: () => onPick('split'), label: t('plugin.cut.timeline.modeSplit'), key: keyHint('split-mode'), icon: <SplitSquareHorizontal size={16} /> },
+    { id: 'select-left', run: () => onSelectSide(-1), label: t('plugin.cut.timeline.selectLeft'), key: keyHint('select-left'), icon: <ArrowLeftFromLine size={16} /> },
+    { id: 'select-right', run: () => onSelectSide(1), label: t('plugin.cut.timeline.selectRight'), key: keyHint('select-right'), icon: <ArrowRightFromLine size={16} /> },
   ];
   const current = items.find((i) => i.id === mode) ?? items[0]!;
 
@@ -6203,7 +6226,7 @@ function ModePicker({
             <button
               key={item.id}
               type="button"
-              onClick={() => { onPick(item.id); setOpen(false); }}
+              onClick={() => { item.run(); setOpen(false); }}
               className="of-menu-item"
             >
               <span className="of-menu-icon">{item.icon}</span>

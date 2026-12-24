@@ -27,7 +27,7 @@ import { execFile, spawn } from 'node:child_process';
 import { readPage, writePage } from './page-text.mjs';
 import { FileError, bringIn, collect, extractAudio, freezeFrame, importFile, inside, listFiles, makeFolder, moveCheck, moveFile, readable, relink, trashFile } from './files.mjs';
 import { mediaReferences } from '../../src/media-links.mjs';
-import { MediaError, frame, loudness, playableSound, playsAsIs, poster, probe, soundsOfVideoFiles, strip, stripPicture, soundAhead, waveform } from './derived.mjs';
+import { MediaError, frame, loudness, playableSound, playsAsIs, poster, probe, sceneCuts, soundsOfVideoFiles, strip, stripPicture, soundAhead, waveform } from './derived.mjs';
 import { HistoryError, checkoutVersion, copyVersion, deleteVersions, discardChanges, log, recoverVersions, restoreLost, saveVersion, status as historyStatus, versionFilesChanged } from './history.mjs';
 import { keepTurn, turnsKept, undoTurn } from './history-turns.mjs';
 import { createTurnJournal } from './turn-journal.mjs';
@@ -39,7 +39,7 @@ import { HttpError, asking, cookie, errorText, json, readJson } from './http.mjs
 import { acceptWebSocket } from './websocket.mjs';
 import {
   ProjectError, createFolder, createProject, deleteFolder, deleteProject, duplicateProject, libraryRoot, listFolders, listProjects, locateProject, markOpened, moveFolder, moveLibrary,
-  agentKeyOf, moveProjectToFolder, openProject, projectById, renameFolder, renameProject, studioHome, studioKey, TOOL_DIR, unlistProject,
+  agentKeyOf, moveProjectToFolder, openProject, projectById, projectSnapshot, renameFolder, renameProject, studioHome, studioKey, TOOL_DIR, unlistProject,
 } from './projects.mjs';
 import { FetchError, createFetches } from './fetch-repo.mjs';
 import { envNames, providerKey, readSettings, sealKeysWith, sealPlainKeys } from './keys.mjs';
@@ -71,7 +71,7 @@ import { createReconnector, missingMedia, reconnect } from './media-reconnect.mj
 import { AUTO, appParts, autoClean, autoCleanOn, cacheBudget, clearAppCache, clearProjectCache, keepWithin, lastAutoClean, roomShort, setAutoClean, storage, storageHint, sweepProjectCopies } from './storage.mjs';
 import { chooseSaved, chooseStorage } from './saved-location.mjs';
 import { moveToTrash } from './trash.mjs';
-import { SavedError, TEXT_COMPONENT, TEXT_OWN_FONTS, bundlePoster, copyFromLibrary, libraryPath, savePack, libraryRel, libraryRoot as savedLibrary, saveFile, takeSaved } from './saved.mjs';
+import { SavedError, TEXT_COMPONENT, TEXT_OWN_FONTS, bundlePoster, copyFromLibrary, libraryPath, savePack, libraryRel, libraryRoot as savedLibrary, prepareSaveFile, takeSaved } from './saved.mjs';
 import { editOwnPack, ownPacks } from './own-packs.mjs';
 import { addLibraryAsset, assetCatalog, assetUsage, projectAssets, catalogListing, editAssets, editCollection, libraryShelf, existingLibraryAsset, moveAssetCatalog, refreshLibraryReferences, registerLibraryLinks, registerLibraryFolder, repairLibraryReferences, forgetLibraryPath, savedStarKey, starredListing, starredPaths } from './asset-library.mjs';
 import { defaultPlace, ensureShelf, readHidden, shelfMoved, shelfRemoved, writeShelf } from './library-places.mjs';
@@ -169,11 +169,13 @@ const SKILL_SAY = new Set(['installed', 'update', 'replace', 'rollback', 'auto-u
  * - a voice made from a recording (POST voices), which says they may use whoever speaks in it
  * - money: those services, a service's billing page (providers/<id>/billing), the answer to a question about spending
  *   (get/asks/<id>), and an action that spends said yes to (the actions' route)
- * Reading is anyone's. A plugin's own route (plugins/<id>/…, plugin-servers.mjs) is judged as Studio's own at the same
+ * - private submission previews, including reads
+ * A plugin's own route (plugins/<id>/…, plugin-servers.mjs) is judged as Studio's own at the same
  * path, so no plugin opens one of these to an agent.
  * @param {string[]} parts the path after /api/ @param {string} method @returns {boolean}
  */
 export function personsSay(parts, method) {
+  if (parts[0] === 'plugins' && parts[1] === 'film' && parts[2] === 'community' && parts[3] === 'preview') return true;
   if (method === 'GET' || method === 'HEAD') return false;
   const [head, second] = parts;
   if (head === 'providers' || head === 'local-models') return true;
@@ -457,8 +459,9 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
     if (communityLive?.state().live) send({ type: 'community', live: true });
     return () => { editorPages.delete(send); };
   };
-  /** @param {Awaited<ReturnType<typeof projectById>>} project @param {(event: any) => void} send */
-  const projectStream = (project, send) => {
+  /** @param {Awaited<ReturnType<typeof projectSnapshot>>} snapshot @param {(event: any) => void} send */
+  const projectStream = (snapshot, send) => {
+    const { project } = snapshot;
     const own = watchers.subscribe(project.path, send);
     /* a part of a project (a timeline, a compound clip's film) lists the project's media (filesFrom), and what is
        brought in, made or removed there lands in the project's folder, which the part's own watch does not see: its
@@ -469,7 +472,7 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
     const theirs = folder ? watchers.subscribe(outer, (event) => { const told = partFilesEvent(event, folder); if (told) send(told); }) : () => {};
     const stop = () => { own(); theirs(); };
     /* A page reconnecting after a rename takes the current path even if it missed the live event. */
-    send({ type: 'project', project });
+    send({ type: 'project', ...snapshot });
     /* a file a plugin follows missing as the page connects (or reconnects): said at once, not only when it goes */
     for (const f of follows) if (!statSync(join(project.path, f.file), { throwIfNoEntry: false })?.isFile()) send({ type: 'followed', file: f.file, missing: true });
     for (const ask of asks.pending(project.path)) send(ask);
@@ -1191,6 +1194,11 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
     /* the shelves the Community opens on and the makers it puts forward (examples.mjs listFeatured): its first page */
     if (parts[0] === 'community' && parts[1] === 'refresh' && parts.length === 2 && req.method === 'GET') return json(res, 200, await refreshIndex());
     if (parts[0] === 'community' && parts[1] === 'featured' && parts.length === 2 && req.method === 'GET') return json(res, 200, { featured: await listFeatured() });
+    /* Do not serve a stale project or light copy for a video-only listing. */
+    if (parts[0] === 'examples' && parts.length >= 3 && ['folder', 'video', 'readme', 'kept', 'files'].includes(parts[2])) {
+      const id = decodeURIComponent(parts[1]);
+      if ((await listExamples()).some((e) => e.id === id && e.videoOnly)) throw new HttpError(404, 'This film has no shared project.');
+    }
     /* an example's folder on this computer, to point an agent at (examples.mjs exampleFolder) */
     if (parts[0] === 'examples' && parts.length === 3 && parts[2] === 'folder' && req.method === 'POST') {
       return json(res, 200, { folder: await exampleFolderHere(decodeURIComponent(parts[1])) });
@@ -1923,23 +1931,37 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
       }
       if (req.method === 'PATCH') {
         const { name } = /** @type {{ name?: string }} */ (await readJson(req));
-        if (agentIn(project.path)) throw new HttpError(409, 'An agent is running in this project: stop it first, then rename the project.', { code: 'agent-running' });
-        const busy = await busyInPlugins(project.id);
-        if (busy) throw new HttpError(409, `${busy.error} in this project: wait for it to finish or stop it first, then rename the project.`, { code: busy.code });
-        /* the app's agent between turns works in the folder, and Windows will not rename it under that: let go first */
-        const renamed = await renameProject(project.id, String(name ?? ''), { release });
-        if (renamed.path !== project.path || renamed.name !== project.name) {
-          watchers.move(project.path, renamed.path);
-          await tellPlugins('moved', [project.id, renamed.path]);
-          /* its address stays: the preview open on it keeps loading from the folder by its new name */
-          pages.folderUrl(renamed);
-          /* the pages showing it (renamed from another tab, or the projects list) take the new name */
-          watchers.emit(renamed.path, { type: 'project', project: renamed });
-          /* Reload changes waiting to settle when the old watcher closed. A blank revision also refreshes
-             an unchanged film, but only for this project after an actual rename. */
-          for (const f of follows) watchers.emit(renamed.path, /** @type {import('./watch.mjs').FolderEvent} */ ({ type: 'followed', file: f.file, rev: '' }));
-          watchers.emit(renamed.path, { type: 'files' });
-          watchers.emit(renamed.path, { type: 'history' });
+        /* Timelines, covers and compound clips are registered under separate ids. A rename moves them
+           with the parent, so check them all before releasing any idle sessions or moving the folder. */
+        /** @type {{ id: string, path: string }[]} */
+        const moving = [];
+        const renamed = await renameProject(project.id, String(name ?? ''), {
+          release: async (path, parts) => {
+            moving.push({ id: project.id, path }, ...parts);
+            for (const item of moving) {
+              if (agentIn(item.path)) throw new HttpError(409, 'An agent is running in this project: stop it first, then rename the project.', { code: 'agent-running' });
+              const busy = await busyInPlugins(item.id);
+              if (busy) throw new HttpError(409, `${busy.error} in this project: wait for it to finish or stop it first, then rename the project.`, { code: busy.code });
+            }
+            await Promise.all(moving.map(item => release?.(item.path)));
+          },
+        });
+        const watched = new Set(watchers.roots());
+        const moved = moving.map(({ id, path: from }) => ({ id, from, path: join(renamed.path, relative(moving[0].path, from)) }));
+        /* Rebind all open pages before waiting on a plugin. */
+        for (const item of moved) {
+          watchers.move(item.from, item.path);
+          pages.moved(item);
+        }
+        for (const { id, from, path } of moved) {
+          await tellPlugins('moved', [id, path]);
+          if (!watched.has(from)) continue;
+          const snapshot = id === renamed.id ? { project: renamed } : await projectSnapshot(id);
+          watchers.emit(path, { type: 'project', ...snapshot });
+          /* Reload changes waiting to settle when the old watcher closed. */
+          for (const f of follows) watchers.emit(path, /** @type {import('./watch.mjs').FolderEvent} */ ({ type: 'followed', file: f.file, rev: '' }));
+          watchers.emit(path, { type: 'files' });
+          watchers.emit(path, { type: 'history' });
         }
         return json(res, 200, { project: renamed });
       }
@@ -2269,10 +2291,17 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
           const ids = Array.isArray(g.ids) ? g.ids.filter((id) => typeof id === 'string').slice(0, 200) : [];
           out.push(await saving?.group?.(project.path, ids, { ...g, into, poster: (/** @type {any} */ clip) => clipPoster(project.path, base, clip, 0) }));
         }
+        const saves = [];
         for (const f of /** @type {{ path?: unknown, name?: string, durationMs?: number, w?: number, h?: number }[]} */ (asked(body.files))) {
           const file = String(f.path ?? '');
-          out.push(await saveFile(project.path, file, { ...f, into, poster: () => clipPoster(project.path, base, { src: file }, typeof f.durationMs === 'number' ? f.durationMs : 0) }));
+          // A timeline lists shared assets relative to its own folder (filesFrom).
+          // Rebase only those paths, then use the same project checks as a top-level save.
+          const root = file.startsWith('../') ? outerProject(project.path) : project.path;
+          const part = relative(root, project.path).split(sep).join('/');
+          const rel = part ? posix.join(part, file) : file;
+          saves.push(await prepareSaveFile(root, rel, { ...f, into, poster: () => clipPoster(project.path, base, { src: file }, typeof f.durationMs === 'number' ? f.durationMs : 0) }));
         }
+        for (const save of saves) out.push(await save());
         return out;
       });
       return json(res, 200, { paths });
@@ -2341,6 +2370,11 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
         return res.end(picture);
       }
       if (what === 'probe') return json(res, 200, await probe(project.path, at));
+      if (what === 'scene-cuts') {
+        const from = Number(url.searchParams.get('from') ?? 0);
+        const to = Number(url.searchParams.get('to'));
+        return json(res, 200, await sceneCuts(project.path, at, from, to));
+      }
       /* `track`: which of its sounds (film.html's #track=), the first without one */
       const track = Number(url.searchParams.get('track') ?? 1);
       const stream = Number.isInteger(track) && track > 1 ? track : 1;
@@ -2375,7 +2409,7 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
         : what === 'frame' ? await frame(project.path, at, Number(url.searchParams.get('ms')), Number(url.searchParams.get('w')),
           clipKind(at) === 'video' ? [readyProxy(project.path, at, readPrefs().proxies.height)].find((copy) => copy?.endsWith('.mp4')) ?? null : null)
         : null;
-      if (!jpeg) throw new HttpError(400, 'what: probe, poster, frame, wave or loudness');
+      if (!jpeg) throw new HttpError(400, 'what: probe, poster, frame, wave, scene-cuts or loudness');
       /* a media file's frame: the address names the file's version (the page adds its mtime), so the browser keeps it */
       res.writeHead(200, { 'content-type': pictureType(jpeg), 'cache-control': 'private, max-age=86400', 'content-length': jpeg.length });
       return res.end(jpeg);
@@ -2505,10 +2539,10 @@ export async function startStudio({ port = 4747, key, openBrowser = systemBrowse
         return;
       }
       if (parts.length === 4 && parts[0] === 'api' && parts[1] === 'projects' && parts[3] === 'events') {
-        const project = await projectById(parts[2]).catch(() => null);
-        if (!project || project.missing) return refuse('404 Not Found');
+        const snapshot = await projectSnapshot(parts[2]).catch(() => null);
+        if (!snapshot || snapshot.project.missing) return refuse('404 Not Found');
         const send = acceptWebSocket(req, socket, () => stop());
-        if (send) stop = projectStream(project, send);
+        if (send) stop = projectStream(snapshot, send);
         return;
       }
       refuse('404 Not Found');

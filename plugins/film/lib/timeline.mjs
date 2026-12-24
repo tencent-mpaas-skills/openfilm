@@ -1004,12 +1004,25 @@ function playClip(c, t, play) {
   const pace = v.paused ? speed * play.rate : Math.max(v.playbackRate, speed * play.rate);
   const edge = c.span.lastSeek ?? to;
   const atTrim = (to < c.native || c.span.lastSeek != null) && Math.max(v.currentTime, want) + CUT_GUARD * pace >= edge;
-  if (atTrim && !c.row.reverse && finishRolling(c,edge,want,pace)) return;
+  // Compare consecutive film times. The playback clock trails the requested
+  // picture, and even a one-frame jump back can be the start of a loop.
+  const forward = !c.row.reverse && c.lastPlayT != null && t >= c.lastPlayT;
+  c.lastPlayT = t;
+  if (atTrim && forward && finishRolling(c, edge, want, pace)) return;
   disarmTrim(c);
   if (c.row.reverse || atTrim) {
-    if (!v.paused) v.pause();
+    const rolling = !v.paused;
+    if (rolling) v.pause();
     c.steer = c.off = 0;
-    const frame = cutFrame(c, t);
+    let frame = cutFrame(c, t);
+    if (forward) {
+      // Sample the rolling picture only at handoff. Hold it until the film
+      // catches up, without reusing a late frame callback after a loop.
+      const shown = rolling ? Math.max(c.presented ?? -Infinity, heldAt(v) ?? -Infinity) : c.lastWant;
+      if (shown != null && frame < shown && shown - frame <= ROLL_STEER) {
+        frame = Math.max(frame, Math.min(shown, edge - SEEK_IN - SAME_TIME));
+      }
+    }
     c.lastWant = frame;
     if (!v.seeking && !landed(v, frame) && previewPacket(c, frame) == null) v.currentTime = frame;
   } else if (c.held) step(c, want);
@@ -1017,7 +1030,7 @@ function playClip(c, t, play) {
 }
 
 /** A seek adds SEEK_IN in the host; leave room for it before the exclusive out point. */
-const cutFrame = (c, t) => Math.max(c.span.from, Math.min(sourceAt(c.span, t - c.at, c.row), c.span.to - SEEK_IN - SAME_TIME));
+const cutFrame = (c, t) => Math.max(c.span.from, Math.min(pictureSourceAt(c, t), c.span.to - SEEK_IN - SAME_TIME));
 /**
  * A slow drag or a reverse clip can ask for one source picture many times. Reuse only a paused decoder's own
  * timestamp and duration, never an average frame rate. Skip the metadata probe for large jumps. A nominal frame
@@ -1201,6 +1214,7 @@ function stopRolling() {
   for (const c of videoClips) {
     if (!c.awake) continue;
     disarmTrim(c);
+    c.lastPlayT = undefined;
     if (!c.el.paused) c.el.pause();
     c.steer = 0; c.off = 0;
   }
@@ -1397,6 +1411,33 @@ let cachedSeekOn = null;
 let liveDraws = 0;
 let liveDrawnAt = null;
 
+// Cached preview segments use their own video elements, outside nearOf's decoder budget. Keep room for
+// the picture on screen, a pending seek, the next cut and a short scrub back, even while paused.
+const RENDERS_AWAKE = 4;
+const awakeRenders = new Set();
+function restRender(r) {
+  awakeRenders.delete(r);
+  r.el.pause();
+  r.el.preload = 'none';
+  r.el.removeAttribute('src');
+  r.el.load();
+  r.awake = null;
+  r.lastWant = r.cued = r.quality = undefined;
+  r.steer = r.off = 0;
+}
+function wakeRender(r) {
+  awakeRenders.delete(r);
+  if (awakeRenders.size >= RENDERS_AWAKE) {
+    for (const old of awakeRenders) {
+      if (old.el.style.visibility !== 'hidden') continue;
+      restRender(old);
+      break;
+    }
+  }
+  awakeRenders.add(r);
+  if (!r.awake) { r.el.preload = 'auto'; r.el.src = r.row.src; r.awake = true; }
+}
+
 /** The renders the film has now (each a video clip of its own, kept while it is the same stretch of the same file). */
 function setRenders(list) {
   const kept = new Map(renders.map((r) => [`${r.row.src}\0${r.at}\0${r.end}`, r]));
@@ -1412,7 +1453,8 @@ function setRenders(list) {
     next.push({ kind: 'video', id: `render ${a}-${b}`, el, at: a, end: b, span: { from: 0, to: b - a, speed: 1, length: b - a }, row: { src }, awake: null });
   }
   for (const r of kept.values()) {
-    r.el.pause(); r.el.removeAttribute('src'); r.el.load(); r.el.remove();
+    if (r.awake) restRender(r);
+    r.el.remove();
     if (renderOn === r) renderOn = null;
     if (cachedSeekOn?.render === r) cachedSeekOn = null;
   }
@@ -1430,7 +1472,7 @@ function showCachedSeek(t, isCurrent) {
     if (!current()) return false;
     const v = r.el;
     if (!v.paused) v.pause();
-    if (!r.awake) { v.preload = 'auto'; v.src = r.row.src; r.awake = true; }
+    wakeRender(r);
     const when = t - r.at;
     if (Math.abs(v.currentTime - when) >= CACHE_SEEK_SLOP) v.currentTime = when;
     if (!await sought(v, CACHE_SEEK_MS) || v.error || Math.abs(v.currentTime - when) >= CACHE_SEEK_SLOP || !current()) return false;
@@ -1447,23 +1489,26 @@ function showCachedSeek(t, isCurrent) {
  */
 function playRenders(t, play) {
   const on = play ? renders.find((r) => play.now >= r.at && play.now < r.end) ?? null : null;
+  // Preloading every short segment within WAKE_AHEAD would continually evict the next cut.
+  let next = null;
+  if (play) for (const r of renders) if (r.at > play.now && (!next || r.at < next.at)) next = r;
+  if (on) wakeRender(on);
   for (const r of renders) {
     if (r.w !== stage.w || r.h !== stage.h || r.tracks !== doc.tracks.length) {
       r.w = stage.w; r.h = stage.h; r.tracks = doc.tracks.length;
       Object.assign(r.el.style, { width: r.w + 'px', height: r.h + 'px', zIndex: String(r.tracks + 1) });
     }
     if (r === on) continue;
-    if (play && r.at > play.now && r.at - play.now < WAKE_AHEAD * play.rate) {
-      if (!r.awake) { r.el.preload = 'auto'; r.el.src = r.row.src; r.awake = true; }
+    if (play && r === next && r.at - play.now < WAKE_AHEAD * play.rate) {
+      wakeRender(r);
       if (r.at - play.now < CUE_AHEAD * play.rate) getReady(r, r.at - play.now, play.rate);
       continue;
     }
     if (!r.el.paused) r.el.pause();
     /* far from where the film plays: its file let go, as a video clip's (see near) */
-    if (r !== cachedSeekOn?.render && r.awake && play && (r.at - play.now > KEEP || play.now - r.end > KEEP)) { r.el.removeAttribute('src'); r.el.load(); r.awake = null; }
+    if (r !== cachedSeekOn?.render && r.awake && play && (r.at - play.now > KEEP || play.now - r.end > KEEP)) restRender(r);
   }
   if (!on) { renderOn = null; return false; }
-  if (!on.awake) { on.el.preload = 'auto'; on.el.src = on.row.src; on.awake = true; }
   roll(on, play.now - on.at, play.rate);
   if (on.el.readyState < 2) { renderOn = null; return false; }
   // Page scripts still get warm-up draws. Direct muted video layers can
@@ -1636,7 +1681,7 @@ function rest(c) {
   if (!v.paused) v.pause();
   v.preload = 'none';
   if (v.hasAttribute('src')) { v.removeAttribute('src'); v.load(); }
-  c.lastWant = c.cued = c.presented = undefined;
+  c.lastPlayT = c.lastWant = c.cued = c.presented = undefined;
   c.held = false;
 }
 
@@ -1703,11 +1748,15 @@ const EXACT_HOST = Boolean(/** @type {any} */ (window).__filmExact);
 const frozenMain = EXACT_HOST && window === window.top && typeof window.filmHost?.frozenTimeline === 'string';
 const pageFacts = frozenMain && window.__filmPageFacts ? new Map(window.__filmPageFacts.map(f => [f.id, f])) : null;
 const RECOVER_PREVIEW = SKIP_MISSING && !EXACT_HOST;
+// A GPU budget is shared with other tabs and previews. Once Chrome has evicted a
+// context, leave room for just the current and adjacent heavy scenes in this preview.
+let previewLostGL = false;
 const PICTURE_ONLY = Boolean(/** @type {any} */ (window).__filmPictureOnly || window.filmHost?.pictureOnly);
 const pixelsOver1080 = () => (EXACT_HOST ? Math.max(1, (innerWidth * innerHeight * (devicePixelRatio || 1) ** 2) / (1920 * 1080)) : 1);
 /** Whether `n` pages of `weight` in all are more than may stay open: PAGES_AWAKE always may (two at least, at a size
     past 1080p as many times fewer), more only while light. */
 const pagesTooMany = (n, weight) => {
+  if (previewLostGL) return n > 2 && weight > 2 * PAGE_HEAVY;
   const k = pixelsOver1080();
   return n > Math.max(2, Math.floor(PAGES_AWAKE / k)) && (weight > PAGES_ROOM / k || n > PAGES_MOST);
 };
@@ -1722,6 +1771,32 @@ function pagesOver() {
 const pageLimited = gate(Math.max(1, Math.floor(4 / pixelsOver1080())));
 /** the pages open now (or opening) */
 const pagesAwake = new Set();
+
+// A lost WebGL canvas can keep accepting frame() calls while showing nothing.
+// Give the page a chance to restore it, then discard that document so the next
+// draw opens a fresh one. Never reload a page in the middle of measuring it.
+function watchPageGL(c, mine, doc) {
+  const lost = new Set();
+  doc.addEventListener('webglcontextlost', ({ target }) => {
+    if (c.waking !== mine || target?.localName !== 'canvas' || !target.isConnected) return;
+    previewLostGL = true;
+    lost.add(target);
+    void c.awake.then(() => {
+      setTimeout(() => {
+        if (c.waking !== mine || !lost.has(target) || !target.isConnected) return;
+        // A page which always loses its context must not trigger an endless redraw loop.
+        if (c.shown && c.retriedGL) return;
+        if (c.shown) c.retriedGL = true;
+        restPage(c, true);
+        if (c.shown) window.__filmEditor.redraw?.();
+      }, 200);
+    }, () => {});
+  }, true);
+  doc.addEventListener('webglcontextrestored', ({ target }) => {
+    if (c.waking !== mine || !lost.delete(target) || lost.size) return;
+    if (c.shown) window.__filmEditor.redraw?.();
+  }, true);
+}
 
 /* A packaged page may have arrived without its shared scripts. Only use a real, same-origin 404
    from this document. A slow script or an exception in the page is not a missing file. */
@@ -1784,10 +1859,15 @@ function wakePage(c) {
           return;
         }
       }
-      if (realNow() - t0 > 10000) throw new Error(`${c.row.src}: window.film with a frame() function did not appear`);
+      // Rebuilding 3D scenes on the same thread can delay another document's scripts.
+      // Allow a bounded grace period only while that preview document is still loading.
+      const loadingPage = el.contentDocument === before || el.contentDocument?.readyState !== 'complete';
+      const limit = previewLostGL && loadingPage ? 30000 : 10000;
+      if (realNow() - t0 > limit) throw new Error(`${c.row.src}: window.film with a frame() function did not appear`);
       await new Promise((r) => setTimeout(r, 20));
     }
     const win = el.contentWindow;
+    if (RECOVER_PREVIEW) watchPageGL(c, mine, win.document);
     try {
       await Promise.race([ready(win.film), mine.promise]);
     } catch (reason) {
@@ -1945,7 +2025,7 @@ function near(t, { only = false, playing = false, scrub = false, exact = false }
     /* A video coming on (out of sight a frame ago) is woken without seeking: it is made visible and waits two
        frames before it is sought (see drawClip), so a frame presented as it turns visible is not taken for the one
        asked for. One already in sight, or a strip sample, is woken at its time as before. */
-    for (const c of active) wake(c, window.filmHost?.stillFrames || c.seen ? sourceAt(c.span, t - c.at, c.row) : undefined);
+    for (const c of active) wake(c, window.filmHost?.stillFrames || c.seen ? pictureSourceAt(c, t) : undefined);
   } else {
     // The export queue is already preparing future files. Speculative video requests would occupy every
     // connection while those copies are made, keeping even the first frame from reading its own bytes.
@@ -2006,7 +2086,7 @@ async function warm() {
        begins once it stands again */
     for (;;) {
       const t = shownT;
-      const off = (c) => (t < c.at ? c.at - t : t >= c.end ? t - c.end : 0);
+      const off = (c) => (t < c.pictureAt ? c.pictureAt - t : t >= c.pictureEnd ? t - c.pictureEnd : 0);
       /* one open and never drawn (opened here, or ahead of the playhead) is drawn once first */
       let undrawn = null;
       let weight = 0, n = 0;
@@ -2015,7 +2095,7 @@ async function warm() {
         if (c.child && !c.drawn && !c.shown && c.primed !== c.child && (!undrawn || off(c) < off(undrawn))) undrawn = c;
       }
       let next = null;
-      if (!undrawn) for (const c of pageClips) {
+      if (!undrawn && !previewLostGL) for (const c of pageClips) {
         if (c.awake || c.hidden || c.disabled || c.missing || c.warmFailed) continue;
         if (!next || off(c) < off(next)) next = c;
       }
@@ -2050,7 +2130,7 @@ async function prime(c, t) {
 }
 
 function nearOf(kind, max, t, only, ahead = WAKE_AHEAD, exact = false) {
-  const off = (c) => (t < c.at ? c.at - t : t >= c.end ? t - c.end : 0);
+  const off = (c) => (t < c.pictureAt ? c.pictureAt - t : t >= c.pictureEnd ? t - c.pictureEnd : 0);
   const all = kind === 'video' ? videoClips : pageClips;
   if (!all.length) return;
   const room = kind === 'video' && !exact ? decoderRoom() : Infinity;
@@ -2061,8 +2141,8 @@ function nearOf(kind, max, t, only, ahead = WAKE_AHEAD, exact = false) {
     // A cut belongs to the incoming clip. Distance alone is zero on both sides of it. A preview jump should
     // neither open the outgoing page nor decode a discarded frame at its exclusive out point. Once the pointer
     // rests, keep recently used neighbours for a short scrub back without starting any cold ones behind it.
-    if (!exact && t >= c.end && (only || !c.awake)) continue;
-    if (only ? off(c) === 0 : t < c.at ? c.at - t <= ahead : t - c.end <= WAKE_BEHIND) wanted.push(c);
+    if (!exact && t >= c.pictureEnd && (only || !c.awake)) continue;
+    if (only ? off(c) === 0 : t < c.pictureAt ? c.pictureAt - t <= ahead : t - c.pictureEnd <= WAKE_BEHIND) wanted.push(c);
   }
   wanted.sort((a, b) => off(a) - off(b));
   const on = wanted.filter((c) => off(c) === 0).length;
@@ -2135,7 +2215,8 @@ function nearOf(kind, max, t, only, ahead = WAKE_AHEAD, exact = false) {
 
 /** Open the pages a still seek needs before it takes the renderer's drawing slot. */
 const PAGE_PREPARE_MS = 400;
-const activeAt = (c, t) => !c.hidden && !c.disabled && !c.missing && t >= c.at && t < c.end;
+const activeAt = (c, t) => !c.hidden && !c.disabled && !c.missing && t >= c.pictureAt && t < c.pictureEnd;
+const pictureSourceAt = (c, t) => sourceAt(c.span, Math.max(0, t - c.at), c.row);
 // While the previous drag frame is still decoding, only the bridge knows
 // the next requested cut. Open its cold videos without moving any decoder
 // already in use. Do not prime pages, apply effects or make a picture visible.
@@ -2170,7 +2251,7 @@ function prepareScrub(t) {
     room -= cost;
     slots--;
     preparingVideos.add(c);
-    void wake(c, sourceAt(c.span, t - c.at, c.row)).catch(() => {
+    void wake(c, pictureSourceAt(c, t)).catch(() => {
       if (preparingVideos.has(c)) rest(c);
     });
   }
@@ -2187,7 +2268,7 @@ function prepareSeekPages(t) {
   /* the videos on there are given their files and sought meanwhile, not once the pages are open: the frame drawn then
      finds them on their frame already */
   nearOf('video', AWAKE_MAX, t, true);
-  for (const c of videoClips) if (activeAt(c, t)) void glance(c, sourceAt(c.span, t - c.at, c.row)).catch(() => {});
+  for (const c of videoClips) if (activeAt(c, t)) void glance(c, pictureSourceAt(c, t)).catch(() => {});
   nearOf('page', PAGES_AWAKE, t, true);
   const opening = Promise.allSettled(cold.map((c) => { c.seekLoading = true; return wake(c); }));
   // Keep warming in the background when a document takes longer than an interactive seek can wait.
@@ -2565,6 +2646,31 @@ const sounds = [];
 // Kind and file order change only when the clip list is replaced. Keep live references
 // so loading, missing files and edits to a clip's timing are visible immediately.
 let videoClips = [], pageClips = [];
+// An exact source out point (e.g. 32/30 s) and the next clip's millisecond placement (1.067 s)
+// can be the same cut on the timeline. Show the incoming first picture at that boundary. Keep the
+// authored placements, audio clock, and gaps between distinct timeline milliseconds intact.
+function alignPictureCuts(records) {
+  const ends = new Map();
+  const videoStarts = new Map();
+  for (const c of records) {
+    if (c.kind === 'sound' || c.hidden || c.disabled || c.missing) continue;
+    const rounded = Math.round(c.end * 1000) / 1000;
+    if (rounded > c.end) ends.set(c.ti + ':' + rounded, c.end);
+    // Records are in track order, so the last video at a time is the lowest one.
+    if (c.kind === 'video') videoStarts.set(c.at, c.ti);
+  }
+  for (const c of records) {
+    if (c.kind === 'sound') continue;
+    if (ends.size) c.pictureAt = ends.get(c.ti + ':' + c.at) ?? c.at;
+    // The opposite rounding direction can leave the previous shot on top of a new
+    // one for a frame. Only release it for a lower video starting at that exact
+    // timeline millisecond. A real overlap or an unrelated layer stays untouched.
+    if (c.kind !== 'video') continue;
+    const cut = Math.round(c.end * 1000) / 1000;
+    if (cut > c.at && cut < c.end && videoStarts.get(cut) > c.ti) c.pictureEnd = cut;
+  }
+}
+
 function replaceClips(records) {
   clips.splice(0, clips.length, ...records);
   videoClips = records.filter((c) => c.kind === 'video');
@@ -2589,6 +2695,7 @@ function settle(c, row, track, ti) {
   c.ti = ti;
   c.track = ti;
   c.at = row.at ?? 0;
+  c.pictureAt = c.at;
   /* a hidden track's clips are loaded (an editor shows them, grayed) but neither drawn nor heard */
   c.hidden = Boolean(track.hidden);
   // A file can be present while neither the browser nor the host can read its length.
@@ -2610,6 +2717,7 @@ function settle(c, row, track, ti) {
   }
   c.volume = track.muted || c.hidden || c.disabled || c.missing ? 0 : (row.volume ?? 1);
   c.end = clipEnd(row, c.span.length);
+  c.pictureEnd = c.end;
   lengthNow = null;
   c.fade = fittedFade(clipFade(row), c.span.length);
   /* its volume over its time, at seconds into the clip (a video's or a sound's) */
@@ -2840,6 +2948,7 @@ let lengthNow = null;
 const loading = (async () => {
   const captionsRead = syncCaptions(doc);
   replaceClips(await loadAll(doc.tracks.flatMap((track, ti) => track.clips.map((row, ci) => ({ row, track, ti, el: elements[ti][ci] })))));
+  alignPictureCuts(clips);
   await captionsRead;
   hear();
   camera();
@@ -2899,7 +3008,7 @@ async function draw(t, live, play = null, how = null, sampling = PREVIEW) {
       for (const c of videoClips) {
         if (!activeAt(c,t) || !c.seen || c.glancing || cueing.has(c) || c.graded || clipLut(c) ||
             previewSurface(c).videoWidth*previewSurface(c).videoHeight < 3840*2160 || fillsBlurred(c) || videoEffectsOn(c)) continue;
-        targets.set(c,sourceAt(c.span,t-c.at,c.row));
+        targets.set(c, pictureSourceAt(c, t));
       }
       if (targets.size) {
         surfaces = await seekPreviews(targets,()=>turn===watched,window.filmHost.seekNudge ?? 0);
@@ -2911,7 +3020,7 @@ async function draw(t, live, play = null, how = null, sampling = PREVIEW) {
       const pending = [];
       for (const c of videoClips) if (activeAt(c, t) && !soundOnly(c.el)) {
         if (surfaces?.has(c)) continue;
-        const want = sourceAt(c.span, t - c.at, c.row);
+        const want = pictureSourceAt(c, t);
         (prepared ??= new Map()).set(c, want);
         pending.push(glance(c, want, true));
       }
@@ -2982,18 +3091,20 @@ function pageDrawError(c, reason, message) {
 async function drawClip(c, t, live, play, turn, coming, going, scrub = false, sampling = PREVIEW, prepared = undefined, surfaceTime = undefined) {
   if (c.kind === 'sound') return;
   let on = activeAt(c, t);
+  if (on && t < c.at) t = c.at;
   let clock;
   if (on && !live && c.kind === 'video' && window.filmHost?.pictureClock) {
     clock = await frameOf(c);
     const first = firstPictures.get(url(c.row.src).pathname);
     // Chromium can hold its first decoded picture during an empty leading edit. Keep the underlying track visible.
-    if (first && sourceAt(c.span, t - c.at, c.row) < first - 1e-6) on = false;
+    if (first && pictureSourceAt(c, t) < first - 1e-6) on = false;
   }
   const serial = draws;
   /* a page whose own videos are followed (see videoShown): in the picture as the last frame was drawn, an exact one,
      read before this frame shows, hides or fades it */
   const steady = !live && on && c.follows && c.exactAt === serial - 1 && c.el.style.visibility === 'visible' && inPicture(c.el);
   c.shown = on;
+  if (!on && c.kind === 'page') c.retriedGL = false;
   const appears = on && !c.seen;
   if (c.seen !== on) c.visibilityDraw = serial;
   if (c.kind === 'video' && surfaceTime === undefined) {
@@ -3037,6 +3148,7 @@ async function drawClip(c, t, live, play, turn, coming, going, scrub = false, sa
   if (on && !live && c.gradePending) await c.gradePending;
   if (!on) {
     disarmTrim(c);
+    c.lastPlayT = undefined;
     hideVideoEffects(c);
     hideFill(c);
     if (c.kind !== 'video') return;
@@ -3063,7 +3175,7 @@ async function drawClip(c, t, live, play, turn, coming, going, scrub = false, sa
       drawFill(c, stage);
       return;
     }
-    const want = sourceAt(c.span, t - c.at, c.row);
+    const want = pictureSourceAt(c, t);
     c.held = false;
     if (live) {
       if (surfaceTime === want) {
@@ -3552,6 +3664,9 @@ window.__filmCuts = () => clips.filter((c) => c.kind !== 'sound' && !c.hidden &&
    no size of its own (`reflows`: laid out at its clip's size, else the stage's), and how a picture looks */
 window.__filmSpans = () => clips.map((c) => ({
   id: c.id, src: c.src, track: c.track, at: c.at, end: c.end, native: Number.isFinite(c.native) ? c.native : null,
+  // Exporters draw from pictureAt but still sample the source against at.
+  ...(c.pictureAt < c.at ? { pictureAt: c.pictureAt } : {}),
+  ...(c.pictureEnd < c.end ? { pictureEnd: c.pictureEnd } : {}),
   ...(c.kind !== 'sound' && c.nw > 0 && c.nh > 0 ? { w: c.nw, h: c.nh } : {}),
   ...(c.kind === 'page' && !c.own ? { reflows: true } : {}),
   ...(c.missingScript ? { missingScript: c.missingScript } : {}),
@@ -3658,12 +3773,13 @@ async function change(value, look) {
   }
   try { reshape(next.stage); doc = next; rows.forEach(({ row, track, ti }, i) => settle(records[i], row, track, ti)); await syncCaptions(next); }
   catch { return false; }
+  alignPictureCuts(records);
   if (shownT != null) drawCaptions(shownT);
   /* what the change put on at the moment shown and made ready shows now, with the clips it took away going: the
      picture changes at once, not first without them until that moment is drawn again */
   if (shownT != null) {
     for (const c of records) {
-      const on = c.el && !c.hidden && !c.disabled && !c.missing && shownT >= c.at && shownT < c.end;
+      const on = c.el && activeAt(c, shownT);
       const ready = c.kind === 'still' || (c.kind === 'video' && c.el.readyState >= 2) || (c.kind === 'page' && made.has(c.id) && c.drawn);
       if (on && !c.shown && ready) { c.shown = true; show(c, true); fadeAt(c, shownT); }
     }

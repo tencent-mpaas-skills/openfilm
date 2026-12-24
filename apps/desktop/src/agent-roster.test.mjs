@@ -596,6 +596,23 @@ test('a kept path for something that is not one of the agents is dropped', () =>
   assert.deepEqual(readChoices(dir).paths, { codex: '/opt/codex' });
 });
 
+test('reconnecting a ready agent publishes a new revision even when both accounts use ChatGPT', async () => {
+  const codex = { id: 'codex', cli: { path: '/bin/codex' }, signedIn: true, account: { method: 'chatgpt' } };
+  let published;
+  const r = roster(mkdtempSync(join(tmpdir(), 'of-reconnect-')), undefined, {
+    localAgents: async () => [codex],
+    localAgent: async () => codex,
+    onChange: (list) => { published = list.find((a) => a.id === 'codex'); },
+  });
+  await r.refresh();
+  assert.equal(published.status, 'ready');
+  assert.deepEqual(await r.connect('codex'), { ok: true });
+  assert.equal(published.status, 'ready');
+  assert.equal(published.configurationRevision, 1);
+  await r.refresh();
+  assert.equal(published.configurationRevision, 1, 'a background scan does not invalidate the account again');
+});
+
 test('disconnecting only stops OpenFilm using an agent; connecting again uses the account signed in then', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'of-roster-'));
   let account = { method: 'claude.ai', email: 'a@b.test' };
@@ -907,4 +924,33 @@ test("an agent found only as its maker's app: the app said, and its installer ru
   await failed.refresh();
   assert.deepEqual(await failed.install('cursor'), { ok: false, error: 'Terminal did not open.' });
   assert.equal(failed.list().find((a) => a.id === 'cursor').error, 'Terminal did not open.');
+});
+
+test('Muse installation stops waiting on failure, closed terminal, missing CLI, timeout and manual stop', async () => {
+  const missing = { id: 'muse', cli: null, signedIn: null };
+  let completion, installed = false;
+  const r = roster(mkdtempSync(join(tmpdir(), 'of-muse-install-')), undefined, {
+    localAgents: async () => [missing],
+    localAgent: async () => installed ? { ...missing, cli: { path: '/bin/muse' } } : missing,
+    openInstaller: async () => ({ ok: true, completion: async () => completion }),
+    signInWait: { ms: 100, pollMs: 5 },
+  });
+  const muse = () => r.list().find(a => a.id === 'muse');
+  await r.refresh();
+  for (const [exit, issue] of [[{ code: 1 }, 'failed'], [{ code: null }, 'closed'], [{ code: 0 }, 'notFound'], [null, 'timeout']]) {
+    completion = exit;
+    await r.install('muse');
+    for (let n = 0; n < 80 && muse().installing; n++) await new Promise(resolve => setTimeout(resolve, 5));
+    assert.equal(muse().installing, undefined);
+    assert.equal(muse().installIssue, issue);
+  }
+  await r.install('muse');
+  r.stopInstallCheck('muse');
+  assert.equal(muse().installing, undefined);
+  assert.equal(muse().installIssue, undefined);
+  installed = true;
+  await r.install('muse');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(muse().status, 'off');
+  assert.equal(muse().installIssue, undefined);
 });

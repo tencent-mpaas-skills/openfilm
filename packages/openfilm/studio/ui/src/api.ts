@@ -288,6 +288,9 @@ export const api = {
   loudness: (id: string, path: string, from: number, to: number, stream?: number) => call<{ lufs: number | null; peak: number | null }>(
     `${p(id)}/media?what=loudness&path=${encodeURIComponent(path)}&from=${from}&to=${to}${stream && stream > 1 ? `&track=${stream}` : ''}`,
   ),
+  sceneCuts: (id: string, path: string, from: number, to: number) => call<number[]>(
+    `${p(id)}/media?what=scene-cuts&path=${encodeURIComponent(path)}&from=${from}&to=${to}`,
+  ),
   /** a video's frame (`ms` of its own time) made a still beside it; answers its path */
   freezeFrame: (id: string, path: string, ms: number) => call<{ path: string }>(`${p(id)}/files/still`, { method: 'POST', json: { path, ms } }).then((r) => r.path),
   /** The project's own cover for its card (studio/server/cover.mjs): a picture from this computer, or a picture of the
@@ -354,7 +357,7 @@ export type StudioNotice = { id: string; kind: 'balance'; provider: string; prov
 export type FolderEvent = { type: 'followed'; file: string | null; rev?: string; missing?: true } | { type: 'files'; paths?: string[]; reconnected?: number; made?: boolean } | { type: 'history' } | { type: 'open'; to: string }
   | { type: 'project-cover'; projectId: string }
   | { type: 'history-progress'; op: string; phase: string; done: number; total: number }
-  | { type: 'ask'; ask: SpendAsk } | { type: 'asked'; id: string } | { type: 'notice'; notice: StudioNotice } | { type: 'project'; project: Project }
+  | { type: 'ask'; ask: SpendAsk } | { type: 'asked'; id: string } | { type: 'notice'; notice: StudioNotice } | { type: 'project'; project: Project; parent?: Project }
   /* files in Studio's folder put back (an agent's turn undone), which the workbenches that show them read again */
   | { type: 'restored'; paths: string[] }
   /* files an agent's turns wrote while they ran, each by the turns that wrote it (studio/server turn-journal.mjs) */
@@ -473,7 +476,10 @@ export function projectEvents(id: string, on: (event: FolderEvent) => void): () 
   if (!stream) {
     const listeners = new Set<(event: FolderEvent) => void>();
     const tell = (event: FolderEvent) => {
-      if (listeners.size && event.type === 'project') studioHost?.projectChanged?.(event.project);
+      if (listeners.size && event.type === 'project') {
+        if (event.parent) studioHost?.projectChanged?.(event.parent);
+        studioHost?.projectChanged?.(event.project);
+      }
       for (const fn of [...listeners]) fn(event);
     };
     /* back after Studio was away: the film, the files and the history may all have changed meanwhile */

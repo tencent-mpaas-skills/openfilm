@@ -5,8 +5,8 @@
 <p align="center">开源的 AI 视频智能体。</p>
 <p align="center">
   <a href="https://www.npmjs.com/package/openfilm"><img alt="npm" src="https://img.shields.io/npm/v/openfilm?style=flat-square" /></a>
-  <a href="https://github.com/openfilm/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/openfilm/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/openfilm/openfilm?style=flat-square" /></a>
+  <a href="https://github.com/tencent-mpaas-skills/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/tencent-mpaas-skills/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/tencent-mpaas-skills/openfilm?style=flat-square" /></a>
 </p>
 
 <p align="center">
@@ -64,7 +64,7 @@ OpenFilm 让任何编程智能体都能做视频，再配上编辑器，它做�
 **你自己的编程智能体。** 安装技能（需要 Node 22.2+ 和 ffmpeg），然后让它做一部片子：
 
 ```bash
-npx skills add openfilm/openfilm
+npx skills add tencent-mpaas-skills/openfilm
 ```
 
 > 给我的命令行工具做一个 20 秒的发布视频，配上音乐。
@@ -121,13 +121,13 @@ window.film = {
 
 ### 参与贡献
 
-想从源码运行 OpenFilm 或提交 PR，请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。Bug 提到 [Issues](https://github.com/openfilm/openfilm/issues)，附上 设置 → 开发者 → 复制报告 里的报告；安全问题按 [SECURITY.md](SECURITY.md) 的说明报告。
+想从源码运行 OpenFilm 或提交 PR，请先读 [CONTRIBUTING.md](CONTRIBUTING.md)。Bug 提到 [Issues](https://github.com/tencent-mpaas-skills/openfilm/issues)，附上 设置 → 开发者 → 复制报告 里的报告；安全问题按 [SECURITY.md](SECURITY.md) 的说明报告。
 
 ### Star History
 
-<a href="https://www.star-history.com/#openfilm/openfilm&Date">
+<a href="https://www.star-history.com/#tencent-mpaas-skills/openfilm&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date&theme=dark">
-    <img alt="Star History of openfilm/openfilm" src="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date&theme=dark">
+    <img alt="Star History of tencent-mpaas-skills/openfilm" src="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date">
   </picture>
 </a>

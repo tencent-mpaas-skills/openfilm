@@ -9,7 +9,7 @@ You need Node 22.18 or later (the tests run TypeScript directly), pnpm 9 (`corep
 this repository names in package.json), ffmpeg on the PATH, and git.
 
 ```sh
-git clone https://github.com/openfilm/openfilm && cd openfilm
+git clone https://github.com/tencent-mpaas-skills/openfilm && cd openfilm
 pnpm install                 # also builds Studio's editor (packages/openfilm: build:ui)
 pnpm --filter openfilm exec playwright-core install chromium-headless-shell
 pnpm dev                     # Studio from this checkout, with a sample film
@@ -203,7 +203,7 @@ summary and the kinds of change it brings, but no highlights.
 Issues labeled `good first issue` are small and say what is needed; `help wanted` ones are bigger. To take one, say so
 on the issue and start once a maintainer assigns it to you: an issue with an assignee is taken, so nobody does it
 twice. For a large change, open an issue first and take it the same way. Questions go to
-[Discussions](https://github.com/openfilm/openfilm/discussions).
+[Discussions](https://github.com/tencent-mpaas-skills/openfilm/discussions).
 
 ## What we keep small
 

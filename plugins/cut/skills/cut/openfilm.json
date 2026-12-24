@@ -1,5 +1,5 @@
 {
-  "repository": "https://github.com/openfilm/openfilm/tree/main/plugins/cut/skills/cut",
+  "repository": "https://github.com/tencent-mpaas-skills/openfilm/tree/main/plugins/cut/skills/cut",
   "order": 2,
   "icon": "rows",
   "requires": [

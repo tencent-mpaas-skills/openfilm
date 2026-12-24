@@ -5,8 +5,8 @@
 <p align="center">AI-videoagenten med åpen kildekode.</p>
 <p align="center">
   <a href="https://www.npmjs.com/package/openfilm"><img alt="npm" src="https://img.shields.io/npm/v/openfilm?style=flat-square" /></a>
-  <a href="https://github.com/openfilm/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/openfilm/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/openfilm/openfilm?style=flat-square" /></a>
+  <a href="https://github.com/tencent-mpaas-skills/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/tencent-mpaas-skills/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/tencent-mpaas-skills/openfilm?style=flat-square" /></a>
 </p>
 
 <p align="center">
@@ -61,7 +61,7 @@ Du og agenten jobber med den samme filmen, sammen og i sanntid. Alt agenten endr
 **Din egen kodeagent.** Legg til ferdigheten (krever Node 22.2+ og ffmpeg), og be så om en film:
 
 ```bash
-npx skills add openfilm/openfilm
+npx skills add tencent-mpaas-skills/openfilm
 ```
 
 > Lag en 20 sekunder lang lanseringsvideo for CLI-verktøyet mitt, med musikk.
@@ -118,13 +118,13 @@ window.film = {
 
 ### Bidra
 
-For å kjøre OpenFilm fra kildekoden eller sende en pull request, les [CONTRIBUTING.md](CONTRIBUTING.md). Rapporter feil i [Issues](https://github.com/openfilm/openfilm/issues) med rapporten fra Settings → Developer → Copy report, og sikkerhetsproblemer slik [SECURITY.md](SECURITY.md) beskriver.
+For å kjøre OpenFilm fra kildekoden eller sende en pull request, les [CONTRIBUTING.md](CONTRIBUTING.md). Rapporter feil i [Issues](https://github.com/tencent-mpaas-skills/openfilm/issues) med rapporten fra Settings → Developer → Copy report, og sikkerhetsproblemer slik [SECURITY.md](SECURITY.md) beskriver.
 
 ### Star History
 
-<a href="https://www.star-history.com/#openfilm/openfilm&Date">
+<a href="https://www.star-history.com/#tencent-mpaas-skills/openfilm&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date&theme=dark">
-    <img alt="Star History of openfilm/openfilm" src="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date&theme=dark">
+    <img alt="Star History of tencent-mpaas-skills/openfilm" src="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date">
   </picture>
 </a>

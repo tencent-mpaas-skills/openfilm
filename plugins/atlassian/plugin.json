@@ -7,7 +7,7 @@
     "url": "https://openfilm.dev"
   },
   "homepage": "https://openfilm.dev",
-  "repository": "https://github.com/openfilm/openfilm/tree/main/plugins/atlassian",
+  "repository": "https://github.com/tencent-mpaas-skills/openfilm/tree/main/plugins/atlassian",
   "license": "MIT",
   "extensions": {
     "dev.openfilm": {

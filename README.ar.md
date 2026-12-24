@@ -5,8 +5,8 @@
 <p align="center">وكيل فيديو بالذكاء الاصطناعي، مفتوح المصدر.</p>
 <p align="center">
   <a href="https://www.npmjs.com/package/openfilm"><img alt="npm" src="https://img.shields.io/npm/v/openfilm?style=flat-square" /></a>
-  <a href="https://github.com/openfilm/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/openfilm/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/openfilm/openfilm?style=flat-square" /></a>
+  <a href="https://github.com/tencent-mpaas-skills/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/tencent-mpaas-skills/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/tencent-mpaas-skills/openfilm?style=flat-square" /></a>
 </p>
 
 <p align="center">
@@ -61,7 +61,7 @@
 **وكيل البرمجة الخاص بك.** أضِف المهارة (تتطلب Node 22.2+ و ffmpeg)، ثم اطلب فيلمًا:
 
 ```bash
-npx skills add openfilm/openfilm
+npx skills add tencent-mpaas-skills/openfilm
 ```
 
 > اصنع فيديو إطلاق مدته 20 ثانية لأداة سطر الأوامر الخاصة بي، مع موسيقى.
@@ -118,13 +118,13 @@ window.film = {
 
 ### المساهمة
 
-لتشغيل OpenFilm من الشيفرة المصدرية أو إرسال pull request، اقرأ [CONTRIBUTING.md](CONTRIBUTING.md). أبلِغ عن الأخطاء في [Issues](https://github.com/openfilm/openfilm/issues) مرفقًا التقرير من Settings → Developer → Copy report، وعن المشكلات الأمنية كما يوضّح [SECURITY.md](SECURITY.md).
+لتشغيل OpenFilm من الشيفرة المصدرية أو إرسال pull request، اقرأ [CONTRIBUTING.md](CONTRIBUTING.md). أبلِغ عن الأخطاء في [Issues](https://github.com/tencent-mpaas-skills/openfilm/issues) مرفقًا التقرير من Settings → Developer → Copy report، وعن المشكلات الأمنية كما يوضّح [SECURITY.md](SECURITY.md).
 
 ### Star History
 
-<a href="https://www.star-history.com/#openfilm/openfilm&Date">
+<a href="https://www.star-history.com/#tencent-mpaas-skills/openfilm&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date&theme=dark">
-    <img alt="Star History of openfilm/openfilm" src="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date&theme=dark">
+    <img alt="Star History of tencent-mpaas-skills/openfilm" src="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date">
   </picture>
 </a>

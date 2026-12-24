@@ -104,7 +104,7 @@ export function manifestOf(p, order, has, words) {
     description: has?.description ?? summary.en,
     author: { name: 'OpenFilm', url: 'https://openfilm.dev' },
     homepage: 'https://openfilm.dev',
-    repository: `https://github.com/openfilm/openfilm/tree/main/plugins/${p.id}`,
+    repository: `https://github.com/tencent-mpaas-skills/openfilm/tree/main/plugins/${p.id}`,
     license: 'MIT',
     extensions: {
       'dev.openfilm': {

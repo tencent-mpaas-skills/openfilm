@@ -5,8 +5,8 @@
 <p align="center">The open source AI video agent.</p>
 <p align="center">
   <a href="https://www.npmjs.com/package/openfilm"><img alt="npm" src="https://img.shields.io/npm/v/openfilm?style=flat-square" /></a>
-  <a href="https://github.com/openfilm/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/openfilm/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/openfilm/openfilm?style=flat-square" /></a>
+  <a href="https://github.com/tencent-mpaas-skills/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/tencent-mpaas-skills/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/tencent-mpaas-skills/openfilm?style=flat-square" /></a>
 </p>
 
 <p align="center">
@@ -69,7 +69,7 @@ you need comes with it, down to a built-in agent, and it works with Claude Code 
 **Your own coding agent.** Add the skill (needs Node 22.2+ and ffmpeg), then ask for a film:
 
 ```bash
-npx skills add openfilm/openfilm
+npx skills add tencent-mpaas-skills/openfilm
 ```
 
 > Make a 20-second launch video for my CLI, with music.
@@ -79,11 +79,11 @@ npx skills add openfilm/openfilm
 From [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) (OpenFilm skills):
 
 ```bash
-codex plugin marketplace add openfilm/openfilm
+codex plugin marketplace add tencent-mpaas-skills/openfilm
 codex plugin add openfilm@openfilm
 ```
 
-Claude Code: `/plugin marketplace add openfilm/openfilm`, then `/plugin install openfilm`.
+Claude Code: `/plugin marketplace add tencent-mpaas-skills/openfilm`, then `/plugin install openfilm`.
 
 ### Editors
 
@@ -154,14 +154,14 @@ your changes still apply. The full format is in [SPEC.md](plugins/film/SPEC.md).
 ### Contributing
 
 To run OpenFilm from source or send a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs in
-[Issues](https://github.com/openfilm/openfilm/issues) with the report from Settings → Developer → Copy report, and
+[Issues](https://github.com/tencent-mpaas-skills/openfilm/issues) with the report from Settings → Developer → Copy report, and
 security issues as [SECURITY.md](SECURITY.md) describes.
 
 ### Star History
 
-<a href="https://www.star-history.com/#openfilm/openfilm&Date">
+<a href="https://www.star-history.com/#tencent-mpaas-skills/openfilm&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date&theme=dark">
-    <img alt="Star History of openfilm/openfilm" src="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date&theme=dark">
+    <img alt="Star History of tencent-mpaas-skills/openfilm" src="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date">
   </picture>
 </a>

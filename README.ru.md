@@ -5,8 +5,8 @@
 <p align="center">AI-агент для видео с открытым исходным кодом.</p>
 <p align="center">
   <a href="https://www.npmjs.com/package/openfilm"><img alt="npm" src="https://img.shields.io/npm/v/openfilm?style=flat-square" /></a>
-  <a href="https://github.com/openfilm/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/openfilm/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/openfilm/openfilm?style=flat-square" /></a>
+  <a href="https://github.com/tencent-mpaas-skills/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/tencent-mpaas-skills/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/tencent-mpaas-skills/openfilm?style=flat-square" /></a>
 </p>
 
 <p align="center">
@@ -61,7 +61,7 @@ OpenFilm превращает любого агента для программ�
 **Ваш собственный агент для программирования.** Добавьте навык (нужны Node 22.2+ и ffmpeg), а затем попросите сделать фильм:
 
 ```bash
-npx skills add openfilm/openfilm
+npx skills add tencent-mpaas-skills/openfilm
 ```
 
 > Сделай 20-секундное видео к запуску моего CLI, с музыкой.
@@ -118,13 +118,13 @@ window.film = {
 
 ### Участие в разработке
 
-Чтобы запустить OpenFilm из исходников или отправить pull request, прочитайте [CONTRIBUTING.md](CONTRIBUTING.md). Об ошибках сообщайте в [Issues](https://github.com/openfilm/openfilm/issues), приложив отчёт из Settings → Developer → Copy report, а о проблемах безопасности — как описано в [SECURITY.md](SECURITY.md).
+Чтобы запустить OpenFilm из исходников или отправить pull request, прочитайте [CONTRIBUTING.md](CONTRIBUTING.md). Об ошибках сообщайте в [Issues](https://github.com/tencent-mpaas-skills/openfilm/issues), приложив отчёт из Settings → Developer → Copy report, а о проблемах безопасности — как описано в [SECURITY.md](SECURITY.md).
 
 ### Star History
 
-<a href="https://www.star-history.com/#openfilm/openfilm&Date">
+<a href="https://www.star-history.com/#tencent-mpaas-skills/openfilm&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date&theme=dark">
-    <img alt="Star History of openfilm/openfilm" src="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date&theme=dark">
+    <img alt="Star History of tencent-mpaas-skills/openfilm" src="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date">
   </picture>
 </a>

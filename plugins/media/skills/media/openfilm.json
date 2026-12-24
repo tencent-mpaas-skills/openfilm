@@ -1,5 +1,5 @@
 {
-  "repository": "https://github.com/openfilm/openfilm/tree/main/plugins/media/skills/media",
+  "repository": "https://github.com/tencent-mpaas-skills/openfilm/tree/main/plugins/media/skills/media",
   "order": 2,
   "icon": "music",
   "title": {

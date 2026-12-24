@@ -10,10 +10,11 @@ import { createPortal } from 'react-dom';
 import { ArrowUpRight, Sparkles, Wrench, Zap, X } from 'lucide-react';
 import { api } from '@/api';
 import { useLanguage, useT } from '@/i18n';
+import { SOURCE_REPO } from '@/lib/product-links';
 import { RELEASE, WHATS_NEW_EVENT, compareVersions, releaseNotes, type NoteKind, type ReleaseNotes } from '@/lib/whats-new';
 
 /* every version's notes: the changelog, as releases are no longer GitHub's */
-const CHANGELOG = 'https://github.com/openfilm/openfilm/blob/main/packages/openfilm/CHANGELOG.md';
+const CHANGELOG = `${SOURCE_REPO}/blob/main/packages/openfilm/CHANGELOG.md`;
 const KINDS: readonly NoteKind[] = ['new', 'improved', 'fixed'];
 const KIND_ICON: Record<NoteKind, React.ReactNode> = {
   new: <Sparkles size={14} aria-hidden />,

@@ -7,7 +7,7 @@
     "url": "https://openfilm.dev"
   },
   "homepage": "https://openfilm.dev",
-  "repository": "https://github.com/openfilm/openfilm/tree/main/plugins/azure",
+  "repository": "https://github.com/tencent-mpaas-skills/openfilm/tree/main/plugins/azure",
   "license": "MIT",
   "extensions": {
     "dev.openfilm": {

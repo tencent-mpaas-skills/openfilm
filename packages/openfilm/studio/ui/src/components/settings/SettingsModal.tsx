@@ -6,7 +6,8 @@
  * foot of the nav, links to OpenFilm's code and website.
  */
 import React from 'react';
-import { Settings2, Sun, Moon, Monitor, Boxes, Bot, SquareTerminal, Loader2, ChevronLeft } from 'lucide-react';
+import { Settings2, Sun, Moon, Monitor, Boxes, Bot, SquareTerminal, Loader2, ChevronLeft, ArrowUpRight } from 'lucide-react';
+import { SOURCE_REPO } from '@/lib/product-links';
 import { LANGUAGES, phrasesUnder, useLanguage, useLanguageChoice, useT, type LanguageChoice } from '@/i18n';
 import { studioHost, type HostDeveloper, type HostUpdateState } from '@/lib/host';
 import { showWhatsNew } from '@/lib/whats-new';
@@ -45,7 +46,7 @@ const ownNav = (): Array<{ group: 'settings' | 'help'; sections: OwnSection[] }>
 
 /** where OpenFilm lives, linked at the foot of the nav */
 const LINKS = [
-  { label: 'settings.links.github', href: 'https://github.com/openfilm/openfilm' },
+  { label: 'settings.links.github', href: SOURCE_REPO },
   { label: 'settings.links.site', href: 'https://openfilm.dev' },
 ];
 
@@ -396,6 +397,13 @@ function AppAboutGroup() {
         control={control}
       >
         {hasNotes(s?.version) ? <WhatsNewLink /> : null}
+        {/* a build of its own source never updates: where that source is, to pull and build again */}
+        {s?.status === 'off' ? (
+          <a href={SOURCE_REPO} target="_blank" rel="noreferrer"
+            className="mb-2 ml-4 inline-flex items-center gap-1 text-[13.5px] text-[var(--text-muted)] underline underline-offset-2 transition hover:text-[var(--text)]">
+            {t('settings.about.sourceRepo')}<ArrowUpRight size={13} aria-hidden />
+          </a>
+        ) : null}
         {s?.status === 'downloading' ? (
           <div className="h-1 overflow-hidden rounded-full bg-[var(--bg-field)]" role="progressbar" aria-valuenow={Math.round(s.progress)} aria-valuemin={0} aria-valuemax={100}>
             <div className="h-full rounded-full bg-[var(--accent)] transition-[width]" style={{ width: `${Math.max(2, s.progress)}%` }} />

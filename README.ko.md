@@ -5,8 +5,8 @@
 <p align="center">오픈소스 AI 영상 에이전트.</p>
 <p align="center">
   <a href="https://www.npmjs.com/package/openfilm"><img alt="npm" src="https://img.shields.io/npm/v/openfilm?style=flat-square" /></a>
-  <a href="https://github.com/openfilm/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/openfilm/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/openfilm/openfilm?style=flat-square" /></a>
+  <a href="https://github.com/tencent-mpaas-skills/openfilm/actions/workflows/ci.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/tencent-mpaas-skills/openfilm/ci.yml?style=flat-square&branch=main&label=build" /></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/tencent-mpaas-skills/openfilm?style=flat-square" /></a>
 </p>
 
 <p align="center">
@@ -61,7 +61,7 @@ OpenFilm은 어떤 코딩 에이전트든 영상 에이전트로 바꿔 주고, 
 **직접 쓰는 코딩 에이전트.** 스킬을 추가한 뒤(Node 22.2+와 ffmpeg 필요), 영상을 만들어 달라고 요청하세요.
 
 ```bash
-npx skills add openfilm/openfilm
+npx skills add tencent-mpaas-skills/openfilm
 ```
 
 > 내 CLI 출시 영상을 음악을 넣어 20초 분량으로 만들어 줘.
@@ -118,13 +118,13 @@ window.film = {
 
 ### 기여하기
 
-소스에서 OpenFilm을 실행하거나 풀 리퀘스트를 보내려면 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽어 주세요. 버그는 설정 → 개발자 → 보고서 복사로 얻은 보고서와 함께 [Issues](https://github.com/openfilm/openfilm/issues)에 올려 주시고, 보안 문제는 [SECURITY.md](SECURITY.md)에 안내된 대로 알려 주세요.
+소스에서 OpenFilm을 실행하거나 풀 리퀘스트를 보내려면 [CONTRIBUTING.md](CONTRIBUTING.md)를 읽어 주세요. 버그는 설정 → 개발자 → 보고서 복사로 얻은 보고서와 함께 [Issues](https://github.com/tencent-mpaas-skills/openfilm/issues)에 올려 주시고, 보안 문제는 [SECURITY.md](SECURITY.md)에 안내된 대로 알려 주세요.
 
 ### Star History
 
-<a href="https://www.star-history.com/#openfilm/openfilm&Date">
+<a href="https://www.star-history.com/#tencent-mpaas-skills/openfilm&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date&theme=dark">
-    <img alt="Star History of openfilm/openfilm" src="https://api.star-history.com/svg?repos=openfilm/openfilm&type=Date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date&theme=dark">
+    <img alt="Star History of tencent-mpaas-skills/openfilm" src="https://api.star-history.com/svg?repos=tencent-mpaas-skills/openfilm&type=Date">
   </picture>
 </a>

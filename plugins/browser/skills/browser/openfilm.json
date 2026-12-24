@@ -1,5 +1,5 @@
 {
-  "repository": "https://github.com/openfilm/openfilm/tree/main/plugins/browser/skills/browser",
+  "repository": "https://github.com/tencent-mpaas-skills/openfilm/tree/main/plugins/browser/skills/browser",
   "order": 4,
   "icon": "globe",
   "title": {

@@ -1,5 +1,5 @@
 {
-  "repository": "https://github.com/openfilm/openfilm/tree/main/plugins/blender/skills/blender",
+  "repository": "https://github.com/tencent-mpaas-skills/openfilm/tree/main/plugins/blender/skills/blender",
   "order": 6,
   "icon": "box",
   "title": {

@@ -16,6 +16,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { AudioLines, AudioWaveform, Captions, ChevronRight, Clapperboard, createLucideIcon, Eraser, ExternalLink, Globe, Image, Languages, Mic, Music, Plus, ScanSearch, Scissors, Speech, Wand2 } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
+import { SOURCE_REPO } from '@/lib/product-links';
 import { AZURE_SERVICES, SERVICE_VERBS, providerAbout, siteOf, azureKey, dashscopeKey, foldGroups, membersOf, providerOrder, type OwnProvider, type ProviderVerb, type ProvidersHook } from '@/lib/providers';
 import { customProblem } from './CustomServices';
 import { ProviderMark } from './ProviderMark';
@@ -23,7 +24,7 @@ import { DialogClose, DialogIdentity } from './DialogIdentity';
 import { SettingsButton, SettingsField, SettingsLinkButton, settingsError, settingsLink } from './ui';
 
 /** Where a new built-in provider is proposed, and what it needs. */
-const ADDING_PROVIDERS = 'https://github.com/openfilm/openfilm/blob/main/CONTRIBUTING.md#adding-a-media-provider';
+const ADDING_PROVIDERS = `${SOURCE_REPO}/blob/main/CONTRIBUTING.md#adding-a-media-provider`;
 
 /** Video search: a clip's frame with its play mark, found with a magnifier (as image search finds a picture). */
 const VideoSearch = createLucideIcon('video-search', [

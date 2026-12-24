@@ -8,4 +8,4 @@ import { buildPromptDisplay, type Turn } from '@openfilm/shared';
 import { scanMarkdownBlocks } from '@openfilm/shared/markdown';
 ```
 
-Part of [OpenFilm](https://github.com/openfilm/openfilm). MIT licensed.
+Part of [OpenFilm](https://github.com/tencent-mpaas-skills/openfilm). MIT licensed.

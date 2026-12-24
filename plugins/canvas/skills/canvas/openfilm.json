@@ -1,5 +1,5 @@
 {
-  "repository": "https://github.com/openfilm/openfilm/tree/main/plugins/canvas/skills/canvas",
+  "repository": "https://github.com/tencent-mpaas-skills/openfilm/tree/main/plugins/canvas/skills/canvas",
   "order": 3,
   "icon": "layers",
   "requires": [

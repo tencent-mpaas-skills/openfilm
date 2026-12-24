@@ -88,7 +88,7 @@ export async function testRepositoryProxy(value, env, timeout = 8000) {
     };
     const results = await Promise.all([
       check('https://api.github.com/'),
-      check('https://raw.githubusercontent.com/openfilm/openfilm/main/README.md'),
+      check('https://raw.githubusercontent.com/tencent-mpaas-skills/openfilm/main/README.md'),
     ]);
     return results.every(Boolean) ? 'ok' : 'failed';
   } catch {

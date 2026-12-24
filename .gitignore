@@ -17,6 +17,8 @@ packages/openfilm/src/native-grade/openfilm-grade.exe
 
 # local settings and secrets
 .env*
+# local upload tool and its keys (never committed)
+/tools/
 
 # OS and editors
 .DS_Store

@@ -48,7 +48,7 @@ import { noteMade } from './media-made.mjs';
 import { addedDir } from './providers/added.mjs';
 import { fitPcm, isOutputName, mediaSeconds, STS_SPEECH_RATE, translatedLines, translationAsk, wav } from './providers/common.mjs';
 import { CALL_TIMEOUT_SEC, callService, servicesHelp } from './custom-services.mjs';
-import { privateVoiceForSpeech, SAMPLE_INPUT } from './voices.mjs';
+import { privateVoiceForSpeech, saveClonedVoice, SAMPLE_INPUT } from './voices.mjs';
 import { voiceAssets, voiceFolder } from './voice-store.mjs';
 import { libraryVoices } from './library.mjs';
 import { privateVoiceAlias, routeVoice } from './voice-route.mjs';
@@ -116,6 +116,18 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
     options: { out, src: { value: 'path', required: true, path: 'speech' }, voice: { value: 'voiceId', required: true },
       from: { value: 'seconds', min: 0, max: 86400 }, to: { value: 'seconds', min: 0.1, max: 86400 }, track: { value: 'n', min: 1, max: 64, integer: true } },
   },
+  clone: {
+    help: 'Clone a voice from a recording in the project (mp3, m4a or wav, at most 20 MB; 10 s to 5 min of speech works best): the new voice speaks the preview line given with --text (at most 1000 characters), returned as the recording at --out, and is kept in My voices as `my:<uid>` to speak any voice-over in (--voice my:<uid>). Returns voice (`my:<uid>`), voice_id (the service id), demo_audio (the preview at --out), dur and what the service answered (extra_info, usage, base_resp, trace_id, request_id). The preview line is billed as speech synthesis; the clone itself is billed when the voice is first spoken. A cloned voice is removed by the service after 7 days unused. If it fails, tell the person before trying again.',
+    dir: 'assets/audio/clone', timeoutSec: 300,
+    options: { src: { value: 'path', required: true, path: 'speech' }, text: { value: 'text', required: true }, out,
+      name: { value: 'name' }, language: { value: 'code' } },
+  },
+  design: {
+    help: 'Design a new voice from words alone, no recording needed: describe the voice with --prompt (gender, age, timbre, feeling, scene) and give a short preview line with --text (at most 500 characters). The new voice speaks the preview line, returned as the recording at --out, and is kept in My voices as `my:<uid>` to speak any voice-over in (--voice my:<uid>). Returns voice (`my:<uid>`), voice_id (the service id), trial_audio (the preview at --out), dur and what the service answered (extra_info, usage, base_resp, trace_id, request_id). The preview line is billed as speech synthesis; the design itself is billed when the voice first speaks. A designed voice is removed by the service after 7 days unused. If it fails, tell the person before trying again.',
+    dir: 'assets/audio/design', timeoutSec: 300,
+    options: { prompt: { value: 'text', required: true }, text: { value: 'text', required: true }, out,
+      name: { value: 'name' }, language: { value: 'code' } },
+  },
   sfx: {
     help: 'A sound effect. Returns src, its measured dur and, when measured, attack (seconds into the file where the hit is) and peakDb. --sec is a request: the dur returned is what it is. May use credits from the selected service. If it fails, tell the person before trying again or switching services.',
     dir: 'assets/audio/sfx', timeoutSec: 300,
@@ -135,6 +147,16 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
     help: 'Take the background out of a picture in the project: the same picture as a PNG, what it is of kept and the rest transparent. Returns its path and size.',
     dir: 'assets/image', timeoutSec: 300,
     options: { src: { value: 'path', required: true, path: 'picture' }, out },
+  },
+  erase: {
+    help: 'Erase what is laid over a video clip in the project (burned-in subtitles; a watermark or logo too, with a model that says so): the same clip, its frames filled in where it was, as long as the clip. Found by the model, no position needed. Returns its path and size. May use credits from the selected service and take many minutes.',
+    dir: 'assets/video', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'clip' }, out },
+  },
+  dub: {
+    help: 'Dub a video clip in the project into another language (--lang zh or en): its speech is recognised, translated and spoken again in the original speaker\'s cloned voice, over the same picture, as long as the clip. The source language is found for you. Takes a clip of the project, with sound; returns the dubbed clip\'s path and size. May use credits from the selected service and take many minutes (an hour at most). If it fails, tell the person before trying again or switching services.',
+    dir: 'assets/video', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'clip' }, out, lang: { value: 'code', required: true, choices: ['zh', 'en'] } },
   },
   'image-search': {
     help: 'Find pictures on the web and download them (1 to 8). Returns their paths and sizes.',
@@ -200,7 +222,7 @@ const makers = (verb) => {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0] ?? 'no service here makes it yet';
 };
 /* Starting another paid take while a matching request is pending is an explicit choice. */
-for (const kind of ['tts', 'sts', 'sfx', 'music', 'image', 'video', 'cutout', 'asr']) VERBS[kind].options.fresh = {};
+for (const kind of ['tts', 'sts', 'clone', 'design', 'sfx', 'music', 'image', 'video', 'cutout', 'erase', 'dub', 'asr']) VERBS[kind].options.fresh = {};
 
 /** What is not connected here, which services make each, and where the person connects one. @param {string[]} verbs */
 const notConnected = (verbs) => `Not connected here: ${verbs.map((v) => `${v} (${makers(v)})`).join(', ')}. `
@@ -219,7 +241,7 @@ const NO_OWN_SERVICES = 'The person has added no services of their own. In Studi
 
 /** Each kind of media, in words (finding voices is part of voice-over). */
 const WORDS = /** @type {Record<string, string>} */ ({
-  tts: 'voice-over', sts: 'voice changing', music: 'music', sfx: 'sound effects', asr: 'transcripts', cutout: 'backgrounds taken out', image: 'images', 'image-search': 'image search', 'video-search': 'video search',
+  tts: 'voice-over', sts: 'voice changing', clone: 'voice cloning', design: 'voice design', music: 'music', sfx: 'sound effects', asr: 'transcripts', cutout: 'backgrounds taken out', erase: 'subtitles and watermarks erased', dub: 'video dubbing and translation', image: 'images', 'image-search': 'image search', 'video-search': 'video search',
   video: 'video', translate: 'subtitle translation', 'web-search': 'web search',
 });
 /**
@@ -441,15 +463,23 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
     else args.voice = voice.voiceId;
     args.language = voice.language;
   }
-  /* a voice changed into one of the person's own: its recording goes with the run (SAMPLE_INPUT), cloned by the
-     service that changes it, with their own key or OpenFilm's; --voice keeps its name */
+  /* a voice changed into one of the person's own: OpenFilm's is its recording, sent with the run (SAMPLE_INPUT) and
+     cloned by the service that changes it, with their own key or OpenFilm's; one a service cloned or designed is that
+     service's voice id, changed with the key that made it; --voice keeps its name */
   if (verb === 'sts' && typeof args.voice === 'string' && args.voice.startsWith('my:')) {
     const uid = args.voice.slice(3);
-    const voice = voiceAssets().find((v) => v.uid === uid);
-    if (!voice || voice.status !== 'ready') throw usage('This private voice no longer exists or is not ready: choose another voice in the library.');
-    args['voice-sample'] = SAMPLE_INPUT;
-    sampleOf = join(voiceFolder(voice.uid), 'sample.wav');
-    if (voice.language) args.language = voice.language;
+    const found = voiceAssets().find((v) => v.uid === uid);
+    if (!found || found.status !== 'ready') throw usage('This private voice no longer exists or is not ready: choose another voice in the library.');
+    if (found.provider === 'openfilm') {
+      args['voice-sample'] = SAMPLE_INPUT;
+      sampleOf = join(voiceFolder(found.uid), 'sample.wav');
+    } else {
+      const voice = await privateVoiceForSpeech(args.voice, settings);
+      if (via && via !== voice.provider) throw usage('This private voice must use the service connection it belongs to.');
+      via = voice.provider;
+      args.voice = voice.voiceId;
+    }
+    if (found.language) args.language = found.language;
   }
   /* a model named by its key with no --via (`elevenlabs/eleven_v4`, as Studio's model tags name them): its first ready
      way, the person's own key before their credits (providers/catalog.mjs) */
@@ -576,6 +606,23 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
   let submittedAudio = false;
   /** @type {RunResult | undefined} */
   let result;
+  /* a voice the service clones or designs is made (and may be charged) once it answers its id: kept whatever follows */
+  const madeVoice = verb === 'clone' || verb === 'design';
+  const madeWord = verb === 'design' ? 'designed' : 'cloned';
+  /** @param {Record<string, unknown>} made the receipt, or the voice an error carried (`voiceMade`) @param {Uint8Array | null} preview */
+  const keepMadeVoice = (made, preview) => {
+    /* a voice is spoken by a speech model: the clone's own model list for cloning, voice-over's for design */
+    const speech = verb === 'design' ? (provider.models?.tts ?? []) : offered;
+    const speak = speech.find((m) => !/** @type {{ dialogue?: boolean, clones?: string }} */ (m).dialogue && /** @type {{ clones?: string }} */ (m).clones !== 'only')?.id;
+    const line = verb === 'design' ? { model: 'minimax-voice-design', prompt: args.prompt, preview_text: args.text, output_format: 'url' }
+      : { model: 'minimax-voice-clone', tts_model: runModel, text: args.text, output_format: 'url', src: args.src };
+    return saveClonedVoice({ provider: provider.id, key: keyValue, voiceId: String(made.voice_id ?? ''), kind: verb === 'design' ? 'design' : 'clone',
+      name: typeof args.name === 'string' && args.name ? args.name : String(args.out), language: typeof args.language === 'string' ? args.language : '',
+      models: Array.isArray(speech) && speech.length ? [verb === 'design' ? (speak ?? speech[0].id) : (runModel ?? speech[0].id)] : [runModel ?? ''],
+      engine: provider.id === 'tokenhub' ? 'minimax' : provider.id,
+      preview, request: line,
+      response: Object.fromEntries(Object.entries(made).filter(([name]) => name !== 'provider' && name !== 'model')) });
+  };
   try {
     /* one made on the person's own computer spends nothing: nothing to confirm */
     if (verb === 'video' && !yes && !provider.ready) {
@@ -616,6 +663,18 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
     result = await provider.run(/** @type {Verb} */ (verb), args, ctx);
     const files = await land(root, verb, args, result);
     if (verb === 'sts') await partTranscript(root, args, files);
+    /* a voice cloned or designed by the service: kept in My voices as `my:<uid>`, its connection the key that made it */
+    if (madeVoice && typeof result.receipt === 'object' && result.receipt) {
+      const made = /** @type {Record<string, unknown>} */ (result.receipt);
+      /* the preview audio landed by `land` above: its bytes are read back for its own copy with the voice */
+      const preview = files[0] && landable(files[0]) ? new Uint8Array(await readFile(join(root, files[0]))) : null;
+      const voiceId = String(made.voice_id ?? '');
+      const asset = await keepMadeVoice(made, preview).catch((e) => {
+        throw Object.assign(new GetError(`The service ${madeWord} the voice (${voiceId}) and may have charged for it, but it could not be saved in My voices: `
+          + `${e instanceof Error ? e.message : String(e)}. The service still has the voice. Do not make it again without the person's approval.`), { voiceTold: true });
+      });
+      result.receipt = { ...made, voice: `my:${asset.uid}`, voiceUid: asset.uid, name: asset.name, text: args.text };
+    }
     /* how each was made, kept with the project (media-made.mjs): a generated file's name says nothing of it */
     const noted = await noteMade(root, { verb, args, paths: Object.keys(spec.options).filter((name) => spec.options[name].path), via: provider.id, by: provider.name,
       model: runModel, files, index: result.index });
@@ -634,6 +693,20 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
     const uncertainAudio = submittedAudio && (unknown || result !== undefined ||
       (!refusal?.rejected && refusal?.code !== 'balance' && (!status || status === 408 || status >= 500)));
     if (journal && !unknown && !previousAudio && !uncertainAudio) await journal.finish().catch(() => {});
+    /* the voice was made: its preview never came (kept without it), or what followed failed. Not made again unasked */
+    if (madeVoice && !/** @type {{ voiceTold?: boolean }} */ (e)?.voiceTold) {
+      const reason = e instanceof Error && e.message ? e.message : String(e);
+      const carried = /** @type {{ voiceMade?: unknown }} */ (e)?.voiceMade;
+      if (carried && typeof carried === 'object') {
+        const asset = await keepMadeVoice(/** @type {Record<string, unknown>} */ (carried), null).catch(() => null);
+        throw new GetError(`${reason}${asset ? ` The voice was kept in My voices as my:${asset.uid}, without its preview.` : ' It could not be kept in My voices either.'}`
+          + ' It may have been charged. Do not make it again without the person\'s approval.');
+      }
+      if (result !== undefined) {
+        const id = typeof result.receipt === 'object' && result.receipt ? String(/** @type {Record<string, unknown>} */ (result.receipt).voice_id ?? '') : '';
+        throw new GetError(`${reason} The service already ${madeWord} the voice${id ? ` (${id})` : ''} and may have charged for it. Do not make it again without the person's approval.`);
+      }
+    }
     if (clock.timedOut() && !audio) throw new GetError(provider.id === 'openfilm'
       ? `OpenFilm did not deliver this within ${waitSec} s. The task may already be complete and paid. Run the same command to recover its original result; use --fresh only when the person intentionally wants another paid take.`
       : `${provider.name} did not finish within ${waitSec} s, so Studio stopped waiting. Nothing landed in the project; try again later.`);
@@ -700,10 +773,11 @@ export async function recoverRuns(root, { made, signal } = {}) {
 
 /**
  * The providers that take a job on the person's own key and can be given it back (`resume`) after a restart: every
- * run of theirs, or only those named (Google runs only a video in the background, Alibaba Cloud a long transcription).
+ * run of theirs, or only those named (Google runs only a video in the background, Alibaba Cloud a long transcription,
+ * TokenHub a clip's subtitles erased or a clip dubbed).
  * @type {Map<string, string[] | null>}
  */
-const RESUMABLE = new Map([['fal', null], ['openrouter', null], ['volcengine', null], ['google', ['video']], ['dashscope', ['asr', 'music', 'sfx']]]);
+const RESUMABLE = new Map([['fal', null], ['openrouter', null], ['volcengine', null], ['google', ['video']], ['dashscope', ['asr', 'music', 'sfx']], ['tokenhub', ['erase', 'dub']]]);
 const resumable = (/** @type {string} */ id, /** @type {string} */ verb) => RESUMABLE.has(id) && (RESUMABLE.get(id)?.includes(verb) ?? true);
 
 /** A key's short, one-way tag: a record is the key's, without the key written anywhere. @param {string} key */

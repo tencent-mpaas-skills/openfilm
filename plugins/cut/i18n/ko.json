@@ -895,7 +895,8 @@
     "stepUnmuted": "{track} 음소거 해제",
     "stepVoiceChanged": "{clip}의 목소리 바꾸기",
     "stepVolume": "볼륨",
-    "undo": "실행 취소"
+    "undo": "실행 취소",
+    "stepVideoErased": "{clip}의 자막 지우기"
   },
   "host": {
     "rangeDrag": "채팅으로 드래그 · I와 O로 양 끝 설정 · X로 해제",
@@ -2005,5 +2006,24 @@
     "writing": "AI가 이 타임라인을 수정 중",
     "writingBy": "{agent}이(가) 이 타임라인을 편집 중",
     "writingFor": "대화 {title} · {time} 경과"
+  },
+  "videoErase": {
+    "title": "자막 지우기",
+    "menu": "자막 지우기…",
+    "menuHint": "클립이 재생하는 동영상 파일만 가능",
+    "model": "모델",
+    "lite": "자막만: 빠르고 비용이 가장 적음",
+    "premium": "자막과 워터마크: 더 깔끔하지만 느리고 비용이 더 듦",
+    "note": "클립이 재생하는 동영상 파일 전체에서 위치 지정 없이 모델이 찾아 지우고 화면을 채웁니다. 타임라인은 움직이지 않고 원본 파일은 프로젝트에 남습니다. 몇 분이 걸릴 수 있습니다.",
+    "paid": "{service}에서 내 키로 청구됩니다.",
+    "credits": "OpenFilm 크레딧으로 결제합니다.",
+    "needService": "자막을 지우려면 이를 지원하는 서비스(예: TokenHub)가 필요합니다: 설정 › 서비스에서 키를 연결하세요.",
+    "connect": "TokenHub 연결",
+    "go": "지우기",
+    "making": "지우는 중… 시간이 걸릴 수 있습니다",
+    "result": "지운 결과",
+    "use": "클립에 사용",
+    "done": "자막을 지웠습니다. 실행 취소하면 원본으로 돌아갑니다.",
+    "failed": "자막을 지우지 못했습니다."
   }
 }

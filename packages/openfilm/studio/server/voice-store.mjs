@@ -18,10 +18,13 @@ export const voiceFolder = (/** @type {string} */ uid) => {
 
 /** @typedef {{ uid: string, provider: string, voiceId: string, connection: string, name: string,
  * language: string | null, status: 'creating' | 'training' | 'ready' | 'verification' | 'failed' | 'uncertain',
- * models: string[], created: number, updated: number, kind: 'clone' | 'import',
- * preview?: string, problem?: string, consentAt?: number, engine?: string }} VoiceAsset
+ * models: string[], created: number, updated: number, kind: 'clone' | 'import' | 'design',
+ * preview?: string, problem?: string, consentAt?: number, engine?: string,
+ * clone?: { request: Record<string, unknown>, response: Record<string, unknown> } }} VoiceAsset
  * A voice of OpenFilm's service (`provider: 'openfilm'`) has no remote ID: its recording, `sample.wav` in its folder,
- * goes with each run, and `engine` is the maker the service clones it at (inworld, elevenlabs). */
+ * goes with each run, and `engine` is the maker the service clones it at (inworld, elevenlabs). A voice of another
+ * service (`provider: 'tokenhub'`) is a clone that service made: its remote `voiceId`, the hash of the connection
+ * that made it, and `clone`: what was asked and what the service answered, kept with it. */
 
 export const voiceConnection = (/** @type {string} */ provider, /** @type {string} */ key) => createHash('sha256').update(`${provider}\0${key}`).digest('hex');
 

@@ -337,6 +337,9 @@ const failedOf = (e) => ({
     const v = e?.[k];
     return v === undefined || (typeof v === 'object' && v !== null) || typeof v === 'function' ? [] : [[k, v]];
   })),
+  /* a voice the service made before the run failed (its preview never came): kept by Studio all the same */
+  ...(e?.voiceMade && typeof e.voiceMade === 'object' && typeof e.voiceMade.voice_id === 'string' && e.voiceMade.voice_id
+    ? { voiceMade: JSON.parse(JSON.stringify(e.voiceMade)) } : {}),
 });
 
 /**

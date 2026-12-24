@@ -105,8 +105,9 @@ export interface Project {
   save(what: Parameters<typeof api.save>[1]): Promise<string[]>;
   /**
    * One of its clips worked on, on this computer (studio/server/clip-tools.mjs): trimmed (`trim`), its sound taken out
-   * (`audio`), cropped (`crop`), cut at its shots (`shots`), joined to the clip that continues it (`join`); resolves
-   * with the files made (and, for its shots, where each starts).
+   * (`audio`), cropped (`crop`), cut at its shots (`shots`), joined to the clip that continues it (`join`), or its
+   * words written down (`transcribe`: the text of the speech and where its transcript landed); resolves with the files
+   * made (and, for its shots, where each starts).
    */
   clipTool(body: ClipToolAsk): ReturnType<typeof api.clipTool>;
 }

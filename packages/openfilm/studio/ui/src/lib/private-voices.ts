@@ -12,7 +12,7 @@ export interface PrivateVoice extends LibraryVoice {
   models: string[];
   previewUrl: string | null;
   problem: string | null;
-  kind: 'clone' | 'import';
+  kind: 'clone' | 'import' | 'design';
   updated: number;
   /** a voice of OpenFilm's service: the maker it is cloned at there (inworld, elevenlabs) */
   engine?: string;

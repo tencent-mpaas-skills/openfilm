@@ -896,7 +896,8 @@
     "stepUnmuted": "Unmuted {track}",
     "stepVoiceChanged": "Change the voice of {clip}",
     "stepVolume": "Volume",
-    "undo": "Undo"
+    "undo": "Undo",
+    "stepVideoErased": "Erase the subtitles of {clip}"
   },
   "host": {
     "rangeDrag": "Drag into the chat · I and O set the ends · X clears",
@@ -2006,5 +2007,24 @@
     "writing": "The AI is editing this timeline",
     "writingBy": "{agent} is editing this timeline",
     "writingFor": "Conversation {title} · for {time}"
+  },
+  "videoErase": {
+    "title": "Erase subtitles",
+    "menu": "Erase subtitles…",
+    "menuHint": "Only a video file played by a clip",
+    "model": "Model",
+    "lite": "Subtitles only: quick, costs least",
+    "premium": "Subtitles and watermarks too: finer, slower, costs more",
+    "note": "Erases the whole video file the clip plays, found by the model with no position needed, and fills in the frames: nothing on the timeline moves, and the original file stays in the project. It can take many minutes.",
+    "paid": "Billed by {service} to your key.",
+    "credits": "Paid with your OpenFilm credits.",
+    "needService": "Erasing subtitles uses a service that does it, such as TokenHub: connect your key in Settings › Services.",
+    "connect": "Connect TokenHub",
+    "go": "Erase",
+    "making": "Erasing… this can take a while",
+    "result": "Erased",
+    "use": "Use it in the clip",
+    "done": "Subtitles erased. Undo puts the original back.",
+    "failed": "The subtitles could not be erased."
   }
 }

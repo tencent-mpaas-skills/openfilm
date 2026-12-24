@@ -45,3 +45,18 @@ export function clipModels(tool: ClipTool, choices: readonly ClipChoice[]): Clip
     && (!tool.pictures || (c.spec.refs ?? 0) > 0) && (!tool.audio || Boolean(c.spec.voice)));
   return [...own, ...referenced];
 }
+
+/** A time in a recording, as a transcript card shows it: `m:ss.d`, or `h:mm:ss.d` past an hour. */
+export function stampOf(ms: number): string {
+  const tenths = Math.max(0, Math.floor(ms / 100));
+  const h = Math.floor(tenths / 36000), m = Math.floor(tenths / 600) % 60, s = Math.floor(tenths / 10) % 60, d = tenths % 10;
+  const ss = `${String(s).padStart(2, '0')}.${d}`;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${String(m).padStart(2, '0')}:${ss}`;
+}
+
+/** A transcript written on a card: each line after when it is said in the recording (`[00:01.2 – 00:03.4] …`); plain words without times. */
+export function transcriptText(lines: readonly { text: string; startMs: number; endMs: number }[] | undefined, plain = ''): string {
+  const timed = (lines ?? []).filter((l) => l.text.trim() && Number.isFinite(l.startMs) && Number.isFinite(l.endMs));
+  if (!timed.length) return plain;
+  return timed.map((l) => `[${stampOf(l.startMs)} – ${stampOf(l.endMs)}] ${l.text.trim()}`).join('\n');
+}

@@ -5,15 +5,15 @@
  * and a cut its own (onto the timeline). Floating, they keep their size however far the board is zoomed.
  */
 import { GENERATION_PANEL, GENERATION_PROMPT, GENERATION_SEND as SEND, ModelMenu, Popover, ProviderMark, Tooltip } from 'openfilm/studio/ui';
-import { useLanguage, useLibraryVoices, useT } from 'openfilm/studio/react';
+import { useLanguage, useLibraryVoices, usePrivateVoices, useT } from 'openfilm/studio/react';
 import { connectService, voiceLook, WRITING_ATTACHMENT_ACCEPT, WRITING_ATTACHMENT_LIMIT, writingAttachmentKind, writingModel, type ProjectFile as WorkspaceResource } from 'openfilm/studio';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { NodeToolbar, Position, useStore } from '@xyflow/react';
 import {
-  ArrowUp, ArrowUpRight, Camera, ChevronLeft, ChevronRight, FileText, AudioLines, Brush, Palette, UserRound, Film, Grid2x2, LayoutDashboard, Orbit, Check, ChevronDown, Clapperboard, CopyPlus, Download, FolderSearch, Group, Images, LayoutGrid, Maximize2, Mic, Minimize2, Music, Plus, Sparkles, Square, Trash2, Ungroup, Video, X, Type as TypeIcon, MessageSquareQuote, Shapes, ChevronUp, AtSign, Scissors, Upload, Image as ImageIcon, SunMedium, Expand, Layers, Repeat, Wand2, Crop, SlidersHorizontal, MessageSquareText, Lightbulb, GalleryHorizontal, Settings2, SkipBack, SkipForward, ScissorsLineDashed, RectangleHorizontal, ChevronsRight, PersonStanding, GripVertical, RotateCcw, Replace,
+  ArrowUp, ArrowUpRight, Camera, ChevronLeft, ChevronRight, FileText, AudioLines, Brush, Palette, UserRound, Film, Grid2x2, LayoutDashboard, Orbit, Check, ChevronDown, Clapperboard, CopyPlus, Download, FolderSearch, Group, Images, LayoutGrid, Maximize2, Mic, Minimize2, Music, Plus, Sparkles, Square, Trash2, Ungroup, Video, X, Type as TypeIcon, MessageSquareQuote, Shapes, ChevronUp, AtSign, Scissors, Upload, Image as ImageIcon, SunMedium, Expand, Layers, Repeat, Wand2, Crop, SlidersHorizontal, MessageSquareText, Lightbulb, GalleryHorizontal, Settings2, SkipBack, SkipForward, ScissorsLineDashed, RectangleHorizontal, ChevronsRight, PersonStanding, GripVertical, RotateCcw, Replace, Eraser, Languages,
 } from 'lucide-react';
-import { GIF_FRAMES, GIF_FRAME_MS, IMAGE_RATIOS, MAKE_COUNTS, MAKE_MEDIA, VIDEO_RATIOS, frameRatio, lengthOf, lengthRange, modeOf, modesFor, ratioOf, type VideoMode } from '../lib/canvas';
+import { GIF_FRAMES, GIF_FRAME_MS, IMAGE_RATIOS, MAKE_COUNTS, MAKE_MEDIA, VIDEO_RATIOS, frameRatio, lengthOf, lengthRange, modeOf, modesFor, ratioOf, wiredVoice, isCloneSample, spokenText, switchSound, type SoundKind, type VideoMode } from '../lib/canvas';
 import { PRESETS, PRESET_GROUPS, presetOf, type CanvasPreset, type PresetGroup } from '../lib/canvas-presets';
 
 /** each preset's picture of what it makes (made for OpenFilm), by its id */
@@ -22,13 +22,13 @@ const PRESET_PICTURES: Record<string, string> = Object.fromEntries(Object.entrie
 import { frameOf } from './pixels';
 import { CLIP_TOOLS, clipModels, type ClipToolKey } from '../lib/canvas-clip';
 import { MENU } from './menu-style';
-import { isPick, keepLastModel, lastModel, useBoard, type MakeData } from './board';
+import { isPick, keepLastModel, lastModel, useBoard, type InputView, type MakeData } from './board';
 import { useDraft } from './words';
 import { DocSheet } from './doc';
 import { MoveClip, coverOf, stylePicture, useSubjects } from './libraries';
 import { GROUP, cameraLook } from './camera';
 import { cameraOf, picksAnything } from '../lib/canvas-camera';
-import { VoiceId, VoicePicker, defaultVoice, serviceOf, voicesOf } from './voices';
+import { VoiceId, VoicePicker, defaultVoice, serviceOf, speakableVoices } from './voices';
 import { type CanvasCharacter } from '../lib/canvas-api';
 
 const MOD = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform) ? '⌘' : 'Ctrl+';
@@ -294,11 +294,28 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
     menu('crop', t('plugin.canvas.canvas.clipTools.crop'), Crop, t('plugin.canvas.canvas.clipTools.cropAbout'), 'blue', ['9:16', '16:9', '1:1', '4:3', '3:4', '21:9'].map((r) => (
       { key: r, icon: RectangleHorizontal, label: r, about: t('plugin.canvas.canvas.clipTools.cropTo').replace('{r}', r), run: () => board.clipTool(id, file.path, 'crop', r) }))),
     tool('audio', t('plugin.canvas.canvas.clipTools.audio'), AudioLines, () => board.clipTool(id, file.path, 'audio')),
+    /* subtitles or a watermark erased by a connected model: one each, a lite one (subtitles) or a premium one (watermarks too) */
+    ...(board.erasers.length ? [menu('erase', t('plugin.canvas.canvas.erase.title'), Eraser, t('plugin.canvas.canvas.erase.caption'), 'blue', board.erasers.map((c) => (
+      { key: c.key, icon: Eraser, label: c.name, about: /premium/i.test(c.model ?? c.key) ? t('plugin.canvas.canvas.erase.premium') : /lite/i.test(c.model ?? c.key) ? t('plugin.canvas.canvas.erase.lite') : c.provider,
+        run: () => { setOpen(null); board.erase(id, file.path, c); } })))] : []),
+    /* the clip's speech translated and spoken again in the speaker's voice, into Chinese or English, by a connected model */
+    ...(board.dubs.length ? [menu('dub', t('plugin.canvas.canvas.dub.title'), Languages, t('plugin.canvas.canvas.dub.caption'), 'blue',
+      board.dubs.flatMap((c) => (['zh', 'en'] as const).map((lang) => (
+        { key: `${c.key}:${lang}`, icon: Languages, label: t(lang === 'zh' ? 'plugin.canvas.canvas.dub.titleZh' : 'plugin.canvas.canvas.dub.titleEn'), about: c.provider,
+          run: () => { setOpen(null); board.dub(id, file.path, c, lang); } }))))] : []),
     tool('shots', t('plugin.canvas.canvas.clipTools.shots'), LayoutGrid, () => board.shots(id, file.path)),
     ...(can.agent ? [menu('agent', t('plugin.canvas.canvas.assist.title'), MessageSquareText, t('plugin.canvas.canvas.create.captions.agent'), 'amber', [
       { key: 'shotList', icon: Clapperboard, label: t('plugin.canvas.canvas.clipTools.shotList'), about: t('plugin.canvas.canvas.clipTools.shotListAbout'), run: () => board.clipAssist(id, file.path, 'shots') },
       { key: 'prompt', icon: FileText, label: t('plugin.canvas.canvas.clipTools.prompt'), about: t('plugin.canvas.canvas.clipTools.promptAbout'), run: () => board.clipAssist(id, file.path, 'prompt') },
     ])] : []),
+    tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file)),
+  ] : file.kind === 'audio' ? [
+    /* the recording's words written down beside it, as a text card, by the speech-to-text service set in Settings */
+    tool('transcribe', t('plugin.canvas.canvas.clipTools.transcribe'), FileText, () => board.transcribe(id, file.path)),
+    /* the recording's voice cloned into a private voice, saying a line written here first */
+    ...(board.cloners.length ? [menu('clone', t('plugin.canvas.canvas.clone.title'), AudioLines, t('plugin.canvas.canvas.clone.caption'), 'blue',
+      board.cloners.map((c) => ({ key: c.key, icon: AudioLines, label: c.name, about: c.provider,
+        more: <CloneAsk provider={c.provider} onGo={(text) => { setOpen(null); board.clone(id, file.path, c, text); }} /> })))] : []),
     tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file)),
   ] : file.kind !== 'other' ? [tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file))] : [];
   const kind: BarKind | null = file.kind === 'image' ? 'image' : video ? 'video' : null;
@@ -723,6 +740,27 @@ function ToolTiles({ label, caption, tone, icon: Icon, items, open = true, onDon
   );
 }
 
+/** What cloning a voice asks first: the preview line it says (written here, required), then Clone. */
+function CloneAsk({ provider, onGo }: { provider: string; onGo: (text: string) => void }) {
+  const t = useT();
+  const [draft, setDraft] = React.useState('');
+  const text = draft.trim();
+  return (
+    <form onSubmit={(event) => { event.preventDefault(); if (text) onGo(text); }}>
+      <div className="mb-1.5 text-[12px] leading-[17px] text-[var(--cv-ink-2)]">{t('plugin.canvas.canvas.clone.preview')}</div>
+      <textarea autoFocus rows={2} value={draft} onChange={(event) => setDraft(event.target.value)} required
+        placeholder={t('plugin.canvas.canvas.clone.placeholder')}
+        className="w-full resize-none rounded-[8px] bg-[var(--cv-chip)] px-2.5 py-1.5 text-[13px] leading-5 text-[var(--cv-ink)] outline-none placeholder:text-[var(--cv-label)]" />
+      <div className="mt-1.5 text-[11px] leading-4 text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.clone.billing').replace('{provider}', provider)}</div>
+      <div className="mt-1 text-[11px] leading-4 text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.clone.consent')}</div>
+      <div className="mt-2 flex justify-end">
+        <button type="submit" disabled={!text}
+          className="h-7 rounded-[8px] bg-[var(--cv-invert)] px-3 text-[12.5px] font-medium text-[var(--cv-on-invert)] transition disabled:opacity-40">{t('plugin.canvas.canvas.clone.run')}</button>
+      </div>
+    </form>
+  );
+}
+
 /** each clip tool done by a model, as a mark */
 const CLIP_ICONS: Record<ClipToolKey, React.ComponentType<{ size?: number; strokeWidth?: number }>> = { edit: Wand2, extend: ChevronsRight, motion: PersonStanding, restyle: Brush, recast: UserRound, lipsync: Mic };
 
@@ -735,7 +773,7 @@ type BarKind = 'image' | 'video';
 /** what each bar shows out of the box, in order; the rest are under More */
 const BAR_DEFAULT: Record<BarKind, string[]> = {
   image: ['redraw', 'expand', 'cutout', 'light', 'create', 'edit', 'video', 'agent', 'addToFilm'],
-  video: ['edit', 'extend', 'motion', 'frames', 'trim', 'audio', 'shots', 'agent', 'addToFilm'],
+  video: ['edit', 'extend', 'motion', 'frames', 'trim', 'audio', 'erase', 'dub', 'shots', 'agent', 'addToFilm'],
 };
 const BAR_KEY = 'openfilm.canvas.toolbar';
 const barListeners = new Set<() => void>();
@@ -922,6 +960,270 @@ function GridPicker({ onPick }: { onPick: (rows: number, cols: number) => void }
  * how; Make (⌘↵), or Stop while it is at it.
  */
 export function MakePanel({ id, data }: { id: string; data: MakeData }) {
+  if (data.preset === 'clone') return <ClonePanel id={id} data={data} />;
+  if (data.preset === 'design') return <DesignPanel id={id} data={data} />;
+  return <MakePanelInner id={id} data={data} />;
+}
+
+/** The kind bar of a sound node: a voice-over, music, a sound effect, a cloned voice or a designed one. */
+/**
+ * The words wired into a sound, shown where its own are written: a voice-over's as they will be read (without their
+ * Markdown marks or a transcript's times), music's and a sound effect's as written; each from its note, which a click
+ * finds on the board (its words are changed there), and its wire taken out here.
+ */
+function WiredWords({ make, inputs }: { make: MakeData['make']; inputs: readonly InputView[] }) {
+  const t = useT();
+  const board = useBoard();
+  const words = inputs.filter((i): i is InputView & { text: string } => Boolean(i.text));
+  if (!words.length) return null;
+  return (
+    <div className="mt-2 flex flex-col gap-1.5">
+      {words.map((input) => {
+        const said = (make === 'tts' ? spokenText(input.text) : input.text).replace(/\n\s*\n+/g, '\n');
+        const label = t(make === 'tts' ? 'plugin.canvas.canvas.panel.wiredRead' : 'plugin.canvas.canvas.panel.wiredWords').replace('{name}', board.nameOf(input.from));
+        return (
+          <div key={input.edge} className="group/words relative rounded-[10px] bg-[var(--cv-chip)] px-2.5 py-2">
+            <div className="mb-1 flex items-center gap-1.5 text-[11.5px] leading-[16px] text-[var(--cv-ink-3)]">
+              <TypeIcon size={12} className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{label}</span>
+              <button type="button" aria-label={t('plugin.canvas.canvas.removeWire')} title={t('plugin.canvas.canvas.removeWire')} onClick={() => board.unwire(input.edge)}
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] opacity-0 transition hover:bg-[var(--cv-float-hover)] hover:text-[var(--cv-ink)] group-hover/words:opacity-100"><X size={12} /></button>
+            </div>
+            <button type="button" disabled={!board.locate} onClick={() => board.locate?.(input.from)} title={t('plugin.canvas.canvas.panel.wiredEdit')}
+              className="block w-full text-left text-[12.5px] leading-[18px] text-[var(--cv-ink)] enabled:hover:underline"><span className="line-clamp-4 whitespace-pre-line">{said}</span></button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SoundKinds({ id, data }: { id: string; data: MakeData }) {
+  const t = useT();
+  const board = useBoard();
+  const kind = (data.preset === 'clone' ? 'clone' : data.preset === 'design' ? 'design' : data.make) as SoundKind;
+  /* while it is made, what it is made as stays: its result is written back to this kind */
+  const busy = Boolean(board.run(id));
+  const pick = (k: SoundKind) => {
+    if (k === kind || busy) return;
+    board.willChange();
+    const opts = switchSound(data.opts, kind, k);
+    if (k === 'clone' || k === 'design') board.setData(id, { make: 'tts', preset: k, via: undefined, model: undefined, opts });
+    else board.setData(id, { make: k, preset: undefined, via: undefined, model: undefined, opts });
+  };
+  const tabs: Array<{ k: SoundKind; icon: React.ReactNode }> = [
+    { k: 'tts', icon: <Mic size={12} /> }, { k: 'music', icon: <Music size={12} /> }, { k: 'sfx', icon: <AudioLines size={12} /> },
+    { k: 'clone', icon: <AudioLines size={12} /> }, { k: 'design', icon: <Sparkles size={12} /> },
+  ];
+  return (
+    <div className="mb-2 flex items-center gap-1 pr-20">
+      <div className="flex flex-wrap items-center gap-0.5 rounded-[10px] bg-[var(--cv-chip)] p-0.5">
+        {tabs.map(({ k, icon }) => (
+          <button key={k} type="button" onClick={() => pick(k)} disabled={busy && k !== kind}
+            className={`flex h-6 items-center gap-1 rounded-[8px] px-2.5 text-[12px] transition disabled:opacity-40 ${k === kind ? 'bg-[var(--cv-float-hover)] text-[var(--cv-ink)] shadow-sm' : 'text-[var(--cv-ink-2)] enabled:hover:text-[var(--cv-ink)]'}`}>
+            {icon}{t(`plugin.canvas.canvas.make.${k === 'clone' ? 'clone' : k === 'design' ? 'design' : k}`)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A designed voice's panel: the description of the voice (written here, required), the preview line it says (written
+ * here, required), what it costs, then once made the private voice it was saved as and that it can be wired into a
+ * voice-over to speak in it. No recording is needed.
+ */
+function DesignPanel({ id, data }: { id: string; data: MakeData }) {
+  const t = useT();
+  const board = useBoard();
+  const [expanded, setExpanded] = React.useState(false);
+  const [open, setOpen] = React.useState<string | null>(null);
+  const provider = (board.providers?.providers ?? []).find((p) => p.id === board.designers.find((c) => isPick(c, data.via, data.model))?.via);
+  const promptDraft = useDraft(data.opts?.describe ?? '', (describe) => board.setData(id, { opts: { ...data.opts, describe } }));
+  const draft = useDraft(data.opts?.text ?? '', (text) => board.setData(id, { opts: { ...data.opts, text } }));
+  const prompt = (data.opts?.describe ?? '').trim();
+  const text = (data.opts?.text ?? '').trim();
+  const run = board.run(id);
+  const error = board.error(id);
+  const ready = Boolean(data.opts?.voice && data.path);
+  const choices = board.designers;
+  const picked = choices.find((c) => isPick(c, data.via, data.model)) ?? choices[0];
+  return (
+    <Composer id={id} shown={board.single === id && !board.readOnly} expanded={expanded} setExpanded={setExpanded}>
+      <SoundKinds id={id} data={data} />
+      {ready ? (
+        <div className="mb-2 flex items-center gap-2 rounded-[10px] bg-[var(--cv-chip)] px-2.5 py-2 text-[12.5px] leading-[18px] text-[var(--cv-ink)]">
+          <Sparkles size={14} className="shrink-0 text-[var(--cv-ink-2)]" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{t('plugin.canvas.canvas.design.voiceReady').replace('{name}', data.opts?.voiceName || data.opts?.voice || '')}</span>
+            <span className="block text-[11.5px] text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.design.wireHint')}</span>
+          </span>
+        </div>
+      ) : null}
+      <textarea {...promptDraft.props} rows={expanded ? 4 : 2} required onFocus={board.willChange}
+        onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === 'Escape') event.currentTarget.blur(); else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (prompt && text) board.make(id); } }}
+        placeholder={t('plugin.canvas.canvas.design.promptPlaceholder')}
+        aria-label={t('plugin.canvas.canvas.design.prompt')} className={`${PROMPT} mb-2`} />
+      <textarea {...draft.props} rows={expanded ? 8 : 2} required onFocus={board.willChange}
+        onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === 'Escape') event.currentTarget.blur(); else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (prompt && text) board.make(id); } }}
+        placeholder={t('plugin.canvas.canvas.design.placeholder')}
+        aria-label={t('plugin.canvas.canvas.design.preview')} className={PROMPT} />
+      <div className="mt-2 text-[11.5px] leading-[16px] text-[var(--cv-ink-3)]">
+        {t('plugin.canvas.canvas.design.billing').replace('{provider}', provider?.name ?? 'TokenHub')}
+      </div>
+      <div className={COMPOSER_FOOTER}>
+        {choices.length ? (
+          <Popover open={open === 'model'} onOpenChange={(v) => setOpen(v ? 'model' : null)} placement="top"
+            trigger={(
+              <button type="button" data-model-tag="design" className={PICK} onClick={() => setOpen(open === 'model' ? null : 'model')}>
+                {picked ? <ProviderMark id={picked.via} size={16} /> : <Sparkles size={15} />}
+                <span className="max-w-[200px] truncate">{picked?.name ?? t('plugin.canvas.canvas.design.title')}</span>
+                <ChevronDown size={14} className="shrink-0 text-[var(--cv-ink-2)]" />
+              </button>
+            )}>
+            <div className={`${MENU} p-0`}>
+              <ModelMenu verb="design" state={board.providers ?? null} follow
+                pick={data.via ? { via: data.via, ...(data.model ? { model: data.model } : {}) } : null}
+                onPick={(pick) => { board.willChange(); board.setData(id, { via: pick?.via, model: pick?.model }); setOpen(null); }}
+                onConnect={(p) => { setOpen(null); connectService(p); }}
+                onManage={() => { setOpen(null); board.openSettings(); }} />
+            </div>
+          </Popover>
+        ) : <span className="flex-1" />}
+        {ready ? <span className="truncate text-[11.5px] text-[var(--cv-label)]">{t('plugin.canvas.canvas.design.again')}</span> : <span className="flex-1" />}
+        {run ? (
+          <Tooltip label={t('plugin.canvas.canvas.make.stopTip')} wrap>
+            <button type="button" aria-label={t('plugin.canvas.canvas.make.stop')} onClick={() => board.stop(id)}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] bg-[var(--cv-invert)] text-[var(--cv-on-invert)]"><Square size={11} fill="currentColor" /></button>
+          </Tooltip>
+        ) : (
+          <Tooltip label={!prompt ? t('plugin.canvas.canvas.design.needsPrompt') : !text ? t('plugin.canvas.canvas.design.needsText') : t('plugin.canvas.canvas.design.run')}>
+            <button type="button" aria-label={t('plugin.canvas.canvas.design.run')} disabled={!prompt || !text || !choices.length} onClick={() => board.make(id)}
+              className={SEND}><ArrowUp size={17} /></button>
+          </Tooltip>
+        )}
+      </div>
+      {error ? <div className="mt-2 select-text text-[12px] leading-snug text-red-500">{error}</div> : null}
+    </Composer>
+  );
+}
+
+/**
+ * A cloned voice's panel: the preview line it says (written here, required; empty: it cannot be made), what it costs
+ * and the consent it assumes, then once made the private voice it was saved as and that it can be wired into a
+ * voice-over to speak in it.
+ */
+function ClonePanel({ id, data }: { id: string; data: MakeData }) {
+  const t = useT();
+  const board = useBoard();
+  const [expanded, setExpanded] = React.useState(false);
+  const [open, setOpen] = React.useState<string | null>(null);
+  const provider = (board.providers?.providers ?? []).find((p) => p.id === board.cloners.find((c) => isPick(c, data.via, data.model))?.via);
+  const draft = useDraft(data.opts?.text ?? '', (text) => board.setData(id, { opts: { ...data.opts, text } }));
+  const text = (data.opts?.text ?? '').trim();
+  const run = board.run(id);
+  const error = board.error(id);
+  const ready = Boolean(data.opts?.voice && data.path);
+  const choices = board.cloners;
+  const picked = choices.find((c) => isPick(c, data.via, data.model)) ?? choices[0];
+  /* what is cloned: the recording uploaded here, else one wired in (only an mp3, m4a or wav) */
+  const shown = board.single === id && !board.readOnly;
+  const sample = data.opts?.sample;
+  const wiredSound = shown && !sample ? board.inputs(id).find((i) => i.media === 'audio' && i.path) : undefined;
+  const wiredBad = Boolean(wiredSound?.path && !isCloneSample(wiredSound.path));
+  const source = sample ?? (wiredBad ? undefined : wiredSound?.path);
+  const [uploading, setUploading] = React.useState(false);
+  const upload = () => { setUploading(true); void board.uploadSample(id).finally(() => setUploading(false)); };
+  const fileName = (path: string) => board.fileOf(path)?.name ?? path.split('/').pop() ?? path;
+  return (
+    <Composer id={id} shown={shown} expanded={expanded} setExpanded={setExpanded}>
+      <SoundKinds id={id} data={data} />
+      {/* the original recording of the voice to clone: uploaded here (this node's own), or wired in */}
+      <div className="mb-2">
+        <div className="mb-1 text-[12px] leading-[17px] text-[var(--cv-ink-2)]">{t('plugin.canvas.canvas.clone.sample')}</div>
+        {sample ? (
+          <div className="flex items-center gap-2 rounded-[10px] bg-[var(--cv-chip)] px-2.5 py-1.5 text-[12.5px] leading-[18px] text-[var(--cv-ink)]">
+            <Music size={14} className="shrink-0 text-[var(--cv-ink-2)]" />
+            <button type="button" onClick={() => board.view(sample)} className="min-w-0 flex-1 truncate text-left hover:underline">{fileName(sample)}</button>
+            <Tooltip label={t('plugin.canvas.canvas.clone.replace')}>
+              <button type="button" aria-label={t('plugin.canvas.canvas.clone.replace')} disabled={uploading || Boolean(run)} onClick={upload}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--cv-ink-2)] transition hover:bg-[var(--cv-float-hover)] hover:text-[var(--cv-ink)] disabled:opacity-40"><Replace size={13} /></button>
+            </Tooltip>
+            <Tooltip label={t('plugin.canvas.canvas.clone.removeSample')}>
+              <button type="button" aria-label={t('plugin.canvas.canvas.clone.removeSample')} disabled={Boolean(run)}
+                onClick={() => { board.willChange(); board.setData(id, { opts: { ...data.opts, sample: undefined } }); }}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] text-[var(--cv-ink-2)] transition hover:bg-[var(--cv-float-hover)] hover:text-[var(--cv-ink)] disabled:opacity-40"><X size={13} /></button>
+            </Tooltip>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button type="button" disabled={uploading || Boolean(run)} onClick={upload}
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border border-dashed !border-[var(--cv-line)] px-3 text-[12.5px] text-[var(--cv-ink-2)] transition hover:!border-[var(--cv-ring)] hover:text-[var(--cv-ink)] disabled:opacity-40">
+              <Upload size={14} />{t(uploading ? 'plugin.canvas.canvas.clone.uploading' : 'plugin.canvas.canvas.clone.upload')}
+            </button>
+            <span className={`min-w-0 truncate text-[11.5px] ${wiredBad ? 'text-red-500' : 'text-[var(--cv-ink-3)]'}`}>
+              {wiredBad ? t('plugin.canvas.canvas.clone.sampleKind')
+                : wiredSound?.path ? t('plugin.canvas.canvas.clone.wired').replace('{name}', fileName(wiredSound.path)) : t('plugin.canvas.canvas.clone.sampleHint')}
+            </span>
+          </div>
+        )}
+      </div>
+      {ready ? (
+        <div className="mb-2 flex items-center gap-2 rounded-[10px] bg-[var(--cv-chip)] px-2.5 py-2 text-[12.5px] leading-[18px] text-[var(--cv-ink)]">
+          <AudioLines size={14} className="shrink-0 text-[var(--cv-ink-2)]" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate">{t('plugin.canvas.canvas.clone.voiceReady').replace('{name}', data.opts?.voiceName || data.opts?.voice || '')}</span>
+            <span className="block text-[11.5px] text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.clone.wireHint')}</span>
+          </span>
+        </div>
+      ) : null}
+      <textarea {...draft.props} rows={expanded ? 12 : 3} required onFocus={board.willChange}
+        onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; if (event.key === 'Escape') event.currentTarget.blur(); else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (text) board.make(id); } }}
+        placeholder={t('plugin.canvas.canvas.clone.placeholder')}
+        aria-label={t('plugin.canvas.canvas.clone.preview')} className={PROMPT} />
+      <div className="mt-2 text-[11.5px] leading-[16px] text-[var(--cv-ink-3)]">
+        {t('plugin.canvas.canvas.clone.billing').replace('{provider}', provider?.name ?? 'TokenHub')}
+      </div>
+      <div className="mt-1 text-[11.5px] leading-[16px] text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.clone.consent')}</div>
+      <div className={COMPOSER_FOOTER}>
+        {choices.length ? (
+          <Popover open={open === 'model'} onOpenChange={(v) => setOpen(v ? 'model' : null)} placement="top"
+            trigger={(
+              <button type="button" data-model-tag="clone" className={PICK} onClick={() => setOpen(open === 'model' ? null : 'model')}>
+                {picked ? <ProviderMark id={picked.via} size={16} /> : <AudioLines size={15} />}
+                <span className="max-w-[200px] truncate">{picked?.name ?? t('plugin.canvas.canvas.clone.title')}</span>
+                <ChevronDown size={14} className="shrink-0 text-[var(--cv-ink-2)]" />
+              </button>
+            )}>
+            <div className={`${MENU} p-0`}>
+              <ModelMenu verb="clone" state={board.providers ?? null} follow
+                pick={data.via ? { via: data.via, ...(data.model ? { model: data.model } : {}) } : null}
+                onPick={(pick) => { board.willChange(); board.setData(id, { via: pick?.via, model: pick?.model }); setOpen(null); }}
+                onConnect={(p) => { setOpen(null); connectService(p); }}
+                onManage={() => { setOpen(null); board.openSettings(); }} />
+            </div>
+          </Popover>
+        ) : <span className="flex-1" />}
+        {ready ? <span className="truncate text-[11.5px] text-[var(--cv-label)]">{t('plugin.canvas.canvas.clone.again')}</span> : <span className="flex-1" />}
+        {run ? (
+          <Tooltip label={t('plugin.canvas.canvas.make.stopTip')} wrap>
+            <button type="button" aria-label={t('plugin.canvas.canvas.make.stop')} onClick={() => board.stop(id)}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] bg-[var(--cv-invert)] text-[var(--cv-on-invert)]"><Square size={11} fill="currentColor" /></button>
+          </Tooltip>
+        ) : (
+          <Tooltip label={wiredBad ? t('plugin.canvas.canvas.clone.sampleKind') : !source ? t('plugin.canvas.canvas.clone.needsAudio') : !text ? t('plugin.canvas.canvas.clone.needsText') : t('plugin.canvas.canvas.clone.run')}>
+            <button type="button" aria-label={t('plugin.canvas.canvas.clone.run')} disabled={!source || !text || !board.cloners.length || uploading} onClick={() => board.make(id)}
+              className={SEND}><ArrowUp size={17} /></button>
+          </Tooltip>
+        )}
+      </div>
+      {error ? <div className="mt-2 select-text text-[12px] leading-snug text-red-500">{error}</div> : null}
+    </Composer>
+  );
+}
+
+function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
   const t = useT();
   const board = useBoard();
   const thumb = useThumb();
@@ -945,9 +1247,13 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
   const model = (picked ?? fallback)?.spec;
   /* a voice-over's voice: the library's voices of the service its model is at, or one named by its id */
   const library = useLibraryVoices();
+  const mine = usePrivateVoices();
   const language = useLanguage();
-  const voices = data.make === 'tts' ? voicesOf(library, serviceOf(picked ?? fallback)) : [];
-  const voice = data.make === 'tts' ? (data.opts?.voice ? voices.find((v) => v.id === data.opts?.voice) ?? null : defaultVoice(voices, language)) : null;
+  const wired = data.make === 'tts' ? wiredVoice(inputs) : undefined;
+  /* a cloned voice wired in speaks it, unless another is picked */
+  const voiceId = data.opts?.voice || wired;
+  const voices = data.make === 'tts' ? speakableVoices(library, mine.voices, serviceOf(picked ?? fallback)) : [];
+  const voice = data.make === 'tts' ? (voiceId ? voices.find((v) => v.id === voiceId) ?? null : defaultVoice(voices, language)) : null;
   const run = board.run(id);
   const error = board.error(id);
   const unused = board.unused.get(id) ?? 0;
@@ -1124,17 +1430,12 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
         </div>
       ) : null}>
         {!takesPictures ? (
-          /* a sound is a voice-over, music or a sound effect: each made by its own models */
-          <div className="flex items-center gap-1 pr-20">
-            <div className="flex items-center gap-0.5 rounded-[10px] bg-[var(--cv-chip)] p-0.5">
-              {(['tts', 'music', 'sfx'] as const).map((k) => (
-                <button key={k} type="button" onClick={() => { if (k !== data.make) set({ make: k, via: undefined, model: undefined }); }}
-                  className={`flex h-6 items-center gap-1 rounded-[8px] px-2.5 text-[12px] transition ${k === data.make ? 'bg-[var(--cv-float-hover)] text-[var(--cv-ink)] shadow-sm' : 'text-[var(--cv-ink-2)] hover:text-[var(--cv-ink)]'}`}>
-                  {k === 'tts' ? <Mic size={12} /> : k === 'music' ? <Music size={12} /> : <AudioLines size={12} />}{t(`plugin.canvas.canvas.make.${k}`)}
-                </button>
-              ))}
-            </div>
-          </div>
+          /* a sound is a voice-over, music, a sound effect, a cloned voice or a designed one: each made by its own models;
+             the words wired in shown under it, as they will be read or used */
+          <>
+            <SoundKinds id={id} data={data} />
+            <WiredWords make={data.make} inputs={inputs} />
+          </>
         ) : (
           /* what it is made from, each a tile left of the +: the frames' slots, then what is wired in, numbered */
           <div className="flex min-h-12 flex-wrap items-center gap-2 pr-20">
@@ -1225,7 +1526,7 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
               else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); board.make(id); }
             }}
             onBlur={() => window.setTimeout(() => setMention(null), 150)}
-            placeholder={preset ? t('plugin.canvas.canvas.presets.hint') : t(`plugin.canvas.canvas.panel.placeholder.${data.make}`)}
+            placeholder={preset ? t('plugin.canvas.canvas.presets.hint') : data.make === 'tts' && inputs.some((i) => i.text) ? t('plugin.canvas.canvas.panel.placeholder.ttsMore') : t(`plugin.canvas.canvas.panel.placeholder.${data.make}`)}
             className={PROMPT}
           />
           {mention && takesSubjects ? (
@@ -1297,11 +1598,11 @@ export function MakePanel({ id, data }: { id: string; data: MakeData }) {
               trigger={(
                 <button type="button" className={PICK} onClick={() => setOpen(open === 'voice' ? null : 'voice')}>
                   {voice ? <span className="h-4 w-4 shrink-0 rounded-full" style={voiceLook(voice)} /> : <Mic size={14} />}
-                  <span className="max-w-[160px] truncate">{voice?.name ?? data.opts?.voice ?? t('plugin.canvas.canvas.voice.pick')}</span><ChevronDown size={13} />
+                  <span className="max-w-[160px] truncate">{voice?.name ?? voiceId ?? t('plugin.canvas.canvas.voice.pick')}</span><ChevronDown size={13} />
                 </button>
               )}>
               {voices.length ? <VoicePicker voices={voices} picked={voice?.id} onPick={(v) => { setOpts({ voice: v }); setOpen(null); }} />
-                : <VoiceId value={data.opts?.voice} onPick={(v) => { setOpts({ voice: v }); setOpen(null); }} />}
+                : <VoiceId value={voiceId} onPick={(v) => { setOpts({ voice: v }); setOpen(null); }} />}
             </Popover>
           ) : null}
           {mode && ways.length > 1 ? (

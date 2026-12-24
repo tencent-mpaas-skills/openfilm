@@ -17,7 +17,7 @@ import { useT } from 'openfilm/studio/react';
 import type { ProjectFile as WorkspaceResource } from 'openfilm/studio';
 import { Tooltip } from 'openfilm/studio/ui';
 import { CARD_H, MAKE_MEDIA, type CanvasNode, type GroupColor } from '../lib/canvas';
-import { fileCardWidth, modelTime, numberOf, useBoard, type BoardNode, type CutNode, type FileNode, type FrameNode, type MakeNode, type NoteNode, type UploadStatus } from './board';
+import { fileCardWidth, makeTitle, modelTime, numberOf, useBoard, type BoardNode, type CutNode, type FileNode, type FrameNode, type MakeNode, type NoteNode, type UploadStatus } from './board';
 import { ActionBar, CutPanel, MakePanel, NotePanel } from './panels';
 import { DocSheet, DocView, FormatBar, saveText, useDoc } from './doc';
 import { MENU, MENU_ROW } from './menu-style';
@@ -500,7 +500,7 @@ function NoteVersions({ id, text, earlier, open, onOpen, readOnly }: { id: strin
 const SWATCH = 'h-7 w-7 rounded-[7px] transition hover:scale-105';
 const SWATCH_ON = 'ring-2 ring-white ring-offset-2 ring-offset-[var(--menu-bg)]';
 
-/** The bar over a selected note: its color (none: the card's own), the note opened large, its words saved as a Markdown file. */
+/** The bar over a selected note: its color (none: the card's own), its words read aloud, the note opened large, its words saved as a Markdown file. */
 function NoteBar({ id, color, text, name, onExpand }: { id: string; color?: GroupColor; text: string; name: string; onExpand: () => void }) {
   const t = useT();
   const board = useBoard();
@@ -536,6 +536,12 @@ function NoteBar({ id, color, text, name, onExpand }: { id: string; color?: Grou
           </span>
         ) : null}
       </span>
+      <span className="mx-1 h-4 w-px bg-[var(--cv-float-line)]" />
+      {/* its words read aloud: a voice-over wired from it, in a voice picked there */}
+      <button type="button" disabled={!text.trim()} title={t('plugin.canvas.canvas.noteBar.speakHint')} onClick={() => board.speak(id)}
+        className="cv-tool flex h-9 items-center gap-1.5 rounded-[8px] px-2.5 text-[14px] text-[var(--cv-ink)] transition hover:bg-[var(--cv-float-hover)] disabled:opacity-40">
+        <Mic size={16} />{t('plugin.canvas.canvas.noteBar.speak')}
+      </button>
       <span className="mx-1 h-4 w-px bg-[var(--cv-float-line)]" />
       <Tooltip label={t('plugin.canvas.canvas.words.expand')}>
         <button type="button" aria-label={t('plugin.canvas.canvas.words.expand')} onClick={onExpand} className={icon}><Maximize2 size={17} /></button>
@@ -666,7 +672,7 @@ export function MakeNodeView({ id, data, selected }: NodeProps<MakeNode>) {
     <div className="h-full w-full">
       <ActionBar id={id} file={file} empty={media === 'audio' ? undefined : media} />
       <MakePanel id={id} data={data} />
-      <Frame id={id} selected={selected} icon={Icon} title={data.title ?? (data.preset ? t(`plugin.canvas.canvas.presets.names.${data.preset}`) : t(`plugin.canvas.canvas.titles.${data.make}`).replace('{n}', String(n)))} meta={meta} by={data.by} onRename={rename}
+      <Frame id={id} selected={selected} icon={Icon} title={data.title ?? makeTitle(t, data, String(n))} meta={meta} by={data.by} onRename={rename}
         aspect={file ? aspectOf(file) : media === 'audio' ? undefined : ratioAspect(ratio)}
         ins={media !== 'audio'}
         note={board.stale.has(id) ? <span className="pointer-events-auto shrink-0 text-amber-500/90" title={t('plugin.canvas.canvas.make.staleTip')}>{t('plugin.canvas.canvas.make.stale')}</span> : null}

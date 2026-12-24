@@ -896,7 +896,8 @@
     "stepUnmuted": "取消静音 {track}",
     "stepVoiceChanged": "换 {clip} 的音色",
     "stepVolume": "音量",
-    "undo": "撤销"
+    "undo": "撤销",
+    "stepVideoErased": "擦除 {clip} 的字幕"
   },
   "host": {
     "rangeDrag": "拖进对话 · I 和 O 设置起止 · X 清除",
@@ -2006,5 +2007,24 @@
     "writing": "AI 正在改这条",
     "writingBy": "{agent} 正在改这条",
     "writingFor": "对话{title} · 已改 {time}"
+  },
+  "videoErase": {
+    "title": "擦除字幕",
+    "menu": "擦除字幕…",
+    "menuHint": "仅适用于片段播放的视频文件",
+    "model": "模型",
+    "lite": "仅擦除字幕：速度快、费用低",
+    "premium": "字幕和水印都能擦：效果更好，耗时更长、费用更高",
+    "note": "擦除该片段所用的整个视频文件，由模型自动识别位置并补全画面：时间线上的内容不会移动，原文件保留在项目中。可能需要好几分钟。",
+    "paid": "由 {service} 按你的密钥计费。",
+    "credits": "使用你的 OpenFilm 点数支付。",
+    "needService": "擦除字幕需要支持该功能的服务（例如 TokenHub）：请在 设置 › 服务 中连接你的密钥。",
+    "connect": "连接 TokenHub",
+    "go": "擦除",
+    "making": "正在擦除…可能需要一段时间",
+    "result": "擦除后",
+    "use": "用到片段中",
+    "done": "字幕已擦除。撤销可恢复原视频。",
+    "failed": "字幕擦除失败。"
   }
 }

@@ -107,6 +107,8 @@ const FILE_FLAGS = /** @type {Partial<Record<Verb, string[]>>} */ ({
   sts: ['src', 'voice-sample'],
   asr: ['src'],
   cutout: ['src'],
+  erase: ['src'],
+  dub: ['src'],
   image: ['ref', 'mask', 'markup'],
   video: ['first-frame', 'last-frame', 'input-reference', 'video', 'audio', 'voice'],
 });

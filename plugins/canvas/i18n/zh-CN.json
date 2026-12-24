@@ -270,6 +270,12 @@
       "shotList": "镜头分析",
       "shotListAbout": "逐个镜头写出景别、角度、运镜和内容",
       "shots": "拉片",
+      "transcribe": "转为文字",
+      "transcribeDone": "文字已写在录音旁",
+      "transcribeEmpty": "这段录音里没有识别到语音",
+      "transcribeSkip": "已有转写（源文件未变），直接显示原文",
+      "transcribeUnavailable": "请先在 设置 → 服务 里连接语音转文字服务",
+      "transcribing": "正在转写录音…",
       "trim": "片段截取",
       "trimApply": "截取",
       "trimHint": "拖动两端选出要保留的部分 · 空格播放 · I / O 设入点出点 · 回车截取",
@@ -380,6 +386,64 @@
     "empty": {
       "after": "创建节点",
       "before": "双击画布"
+    },
+    "erase": {
+      "title": "擦除字幕",
+      "caption": "擦掉字幕或水印，并补全被遮挡的画面",
+      "lite": "仅擦除字幕：速度快、费用低",
+      "premium": "字幕和水印都能擦：效果更好，耗时更长、费用更高",
+      "needsClip": "先连入要擦除的视频",
+      "none": "请先在 设置 → 服务 中连接能擦除字幕的服务"
+    },
+    "dub": {
+      "title": "译制配音",
+      "caption": "把视频里的话翻译成另一种语言，用原说话人的音色重新配音，画面不变",
+      "titleZh": "配音成中文",
+      "titleEn": "配音成英文",
+      "needsClip": "先连入要配音的视频",
+      "none": "请先在 设置 → 服务 中连接能配音翻译的服务"
+    },
+    "clone": {
+      "title": "音色复刻",
+      "caption": "用一段录音克隆音色，先说一句试听台词，保存为你的私有音色，可说任何台词",
+      "needsAudio": "先上传或连入要克隆音色的原始录音",
+      "needsText": "先写下试听台词",
+      "none": "请先在 设置 → 服务 中连接能复刻音色的服务",
+      "preview": "试听台词",
+      "placeholder": "写下想让克隆音色说的一句试听台词…",
+      "billing": "{provider} 每复刻一次都会计费，费用见下方说明。",
+      "consent": "只能克隆你自己的声音，或已获得对方许可的声音。",
+      "run": "克隆音色",
+      "again": "已克隆：重新生成会替换这个音色",
+      "voiceReady": "已克隆：{name}",
+      "wireHint": "把它连入配音节点，就能用这个音色说话",
+      "sample": "原始音色",
+      "upload": "上传原始音色",
+      "uploading": "上传中…",
+      "replace": "换一个文件",
+      "removeSample": "移除",
+      "wired": "使用连入的录音：{name}",
+      "sampleHint": "mp3 / m4a / wav，不超过 20 MB，10 秒到 5 分钟效果最好",
+      "sampleKind": "只支持 mp3、m4a 或 wav 格式的录音",
+      "sampleEmpty": "这个文件是空的",
+      "sampleTooBig": "录音不能超过 20 MB",
+      "sampleFailed": "录音没能加入项目，请重试"
+    },
+    "design": {
+      "title": "音色设计",
+      "caption": "用文字描述创造一个新音色，先说一句试听台词，保存为你的私有音色，可说任何台词",
+      "needsPrompt": "先写下音色描述",
+      "needsText": "先写下试听台词",
+      "none": "请先在 设置 → 服务 中连接能设计音色的服务",
+      "prompt": "音色描述",
+      "promptPlaceholder": "描述想要的音色：性别、年龄、音色、感觉、场景…",
+      "preview": "试听台词",
+      "placeholder": "写下想让设计音色说的一句试听台词…",
+      "billing": "{provider} 每设计一次都会计费，费用见下方说明。",
+      "run": "设计音色",
+      "again": "已设计：重新生成会替换这个音色",
+      "voiceReady": "已设计：{name}",
+      "wireHint": "把它连入配音节点，就能用这个音色说话"
     },
     "exampleCopied": "示例的画布已放在你的画布下方，它的文件在 {folder}",
     "expand": {
@@ -598,6 +662,8 @@
       "stop": "停止",
       "stopTip": "停止等待。已开始的生成仍会完成并计费，结果会保存到本项目的素材里。",
       "tts": "配音",
+      "clone": "克隆音色",
+      "design": "音色设计",
       "unmadeInput": "先把连进来的节点生成出来",
       "unused": "{n} 个输入在这里用不上",
       "version": "第 {n} 版，共 {total} 版",
@@ -668,7 +734,10 @@
     "noteBar": {
       "fill": "背景色",
       "none": "无",
-      "toChat": "引用到对话"
+      "toChat": "引用到对话",
+      "speak": "转为语音",
+      "speakHint": "用选定的音色朗读这段文字：在旁边新建一个配音节点，选好音色后生成",
+      "speakTitle": "语音"
     },
     "noteEmpty": "双击编辑文本",
     "noteFor": {
@@ -726,12 +795,16 @@
         "music": "描述音乐，如：舒缓的钢琴，带一点忧伤，60 BPM",
         "sfx": "描述声音，如：海浪拍打礁石，远处有海鸥",
         "tts": "写下要说的台词，如：这座灯塔，已经在这里守了一百年。",
-        "video": "描述镜头怎么动、画面里发生什么，如：镜头缓缓推近，灯塔的光扫过海面"
+        "video": "描述镜头怎么动、画面里发生什么，如：镜头缓缓推近，灯塔的光扫过海面",
+        "ttsMore": "补充台词（可选），会接在上面的文字后朗读"
       },
       "tools": {
         "title": "工具"
       },
-      "upload": "上传"
+      "upload": "上传",
+      "wiredRead": "将朗读 · 来自「{name}」",
+      "wiredWords": "连入的文字 · 来自「{name}」",
+      "wiredEdit": "在画布上找到这段文字，去那里修改"
     },
     "paste": "粘贴",
     "pick": {
@@ -768,6 +841,7 @@
         "cutout": "抠图",
         "earlier5": "画面推演 - 5秒前",
         "editText": "编辑文字",
+        "erase": "已擦除",
         "expand": "扩图",
         "exploded": "产品爆炸图",
         "expression": "表情调节",
@@ -808,7 +882,10 @@
         "turnaround": "角色三视图",
         "turnaround16": "转面板",
         "upscale": "高清化",
-        "whiteShot": "白底主图"
+        "whiteShot": "白底主图",
+        "clone": "音色复刻",
+        "design": "音色设计",
+        "dub": "译制配音"
       },
       "needsPicture": "先连入一张图片",
       "title": "预设"

@@ -6,7 +6,7 @@
 import React from 'react';
 import type { Edge, Node } from '@xyflow/react';
 import type { RedrawStart } from './redraw';
-import { AUDIO_W, CARD_H, CUT_W, FILE_W, MAKE_MEDIA, NOTE_H, NOTE_W, cardWidth, makeSize, readCanvasDoc, withVersion, type CanvasDoc, type CanvasNode, type GroupColor, type MakeKind, type MediaOf, type ModelSpec, receiptOf } from '../lib/canvas';
+import { AUDIO_W, CARD_H, CUT_W, FILE_W, MAKE_MEDIA, NOTE_H, NOTE_W, cardWidth, makeSize, readCanvasDoc, withVersion, type CanvasDoc, type CanvasNode, type GroupColor, type MakeKind, type MakeOptions, type MediaOf, type ModelSpec, receiptOf, madePath, madeFits } from '../lib/canvas';
 import type { CatalogModel, MediaSources, Pays, ProjectFile as WorkspaceResource, ProvidersState, Way } from 'openfilm/studio';
 import { keyOf, makerName, madeWithOf, modelsOf, resolvePick, wayOf } from 'openfilm/studio';
 import { pendingCanvasMedia } from '../lib/canvas-media-recovery';
@@ -248,6 +248,17 @@ export function allChoicesFor(state: ProvidersState | null, kind: MakeKind): Cho
   return [...models.filter((e) => wayOf(e)), ...models.filter((e) => !wayOf(e))].map((e) => choiceFrom(state, kind, e, wayOf(e)));
 }
 
+/** The models that erase what is laid over a clip (`get erase`), connected now: not a kind a node makes, so asked by its verb. */
+export const eraseChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'erase' as MakeKind);
+/** The models that dub a clip into another language (`get dub`), connected now: asked by its verb, as erase is. */
+export const dubChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'dub' as MakeKind);
+/** The models that clone a voice from a recording (`get clone`), connected now: asked by its verb, as erase is. */
+export const cloneChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'clone' as MakeKind);
+/** The models that design a voice from words (`get design`), connected now: asked by its verb, as erase is. */
+export const designChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'design' as MakeKind);
+/** The models that write speech down (`get asr`), connected now: asked by its verb, as erase is. */
+export const asrChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'asr' as MakeKind);
+
 /** The models of a kind that can run now. */
 export function choicesFor(state: ProvidersState | null, kind: MakeKind): Choice[] {
   return allChoicesFor(state, kind).filter((c) => c.connected);
@@ -286,7 +297,7 @@ export const madeWith = (state: ProvidersState | null, kind: MakeKind) => madeWi
 
 /** a run: when it started; `left` once the person stopped waiting for it (what it makes still lands in the project) */
 export interface Run { started: number; abort: AbortController; left?: boolean }
-type Made = { path: string; made: string };
+type Made = { path: string; made: string; opts?: Partial<MakeOptions>; verb: string };
 /** by `project/node` */
 export const runs = new Map<string, Run>();
 export const runErrors = new Map<string, string>();
@@ -331,7 +342,8 @@ export const useRuns = () => React.useSyncExternalStore((watch) => { runWatchers
 
 /** Whether it made one (false: it failed, was stopped, or was being made already). */
 export async function startRun(project: string, folder: string, node: string, request: { verb: string; args: Record<string, string | string[]> }, pick: { via?: string; model?: string }, key: string,
-  say: { nothing: string; balance: string }, board = 'main', recovery?: {scope:string;onResumed?:()=>void}): Promise<boolean> {
+  say: { nothing: string; balance: string }, board = 'main', recovery?: {scope:string;onResumed?:()=>void},
+  also?: (receipt: Record<string, unknown>, path: string) => { opts?: Partial<MakeOptions>; made?: string } | undefined): Promise<boolean> {
   const id = `${project}/${node}`;
   if (runs.has(id)) return false;
   const abort = new AbortController();
@@ -344,18 +356,19 @@ export async function startRun(project: string, folder: string, node: string, re
     if (pending?.resumed) recovery?.onResumed?.();
     /* the person pressed Make on it: what it costs is not asked again, as an agent's would be */
     const asked = pending?.request ?? request;
-    const receipt = receiptOf<{ src?: string; images?: Array<{ src?: string }> }>(await makeMedia(folder, asked.verb, asked.args, { ...pick, yes: true }, abort.signal));
-    const path = receipt.src ?? receipt.images?.[0]?.src;
+    const receipt = receiptOf<Record<string, unknown>>(await makeMedia(folder, asked.verb, asked.args, { ...pick, yes: true }, abort.signal));
+    const path = madePath(receipt);
     if (!path) throw new Error(say.nothing);
     /* stopped: it was paid for once it started, so it is kept in the project (and its history), not on the node */
     if (run.left) { pending?.finish(); return false; }
-    const made = { path, made: key };
+    const extra = also?.(receipt, path);
+    const made: Made = { path, made: extra?.made ?? key, ...(extra?.opts ? { opts: extra.opts } : {}), verb: asked.verb };
     const shown = shownBoards.get(project);
     if (shown?.board === board) shown.take(node, made);
     else {
       /* the board closed, or another shown, meanwhile: written into it as kept */
       const doc = readCanvasDoc(await canvasApi.canvas(project, board));
-      await canvasApi.putCanvas(project, { ...doc, nodes: doc.nodes.map((n) => (n.id === node ? withVersion(n, made) : n)) }, board);
+      await canvasApi.putCanvas(project, { ...doc, nodes: doc.nodes.map((n) => (n.id === node && n.make && madeFits(n, made.verb) ? { ...n, ...withVersion(n, made) } : n)) }, board);
     }
     pending?.finish();
     return true;
@@ -385,8 +398,18 @@ export function leaveRun(project: string, node: string) {
 
 /* ── what the nodes need of the board around them ── */
 
+/**
+ * A making node's name when it is given none: its preset's name, else its kind's, numbered. A preset this version has
+ * no name for is named by its kind, never by the key its name would be under.
+ */
+export function makeTitle(t: (key: string) => string, data: { preset?: string; make: MakeKind }, n: string): string {
+  const key = data.preset ? `plugin.canvas.canvas.presets.names.${data.preset}` : '';
+  const named = key ? t(key) : '';
+  return named && named !== key ? named : t(`plugin.canvas.canvas.titles.${data.make}`).replace('{n}', n);
+}
+
 /** What is wired into a node, in its order, as its panel shows it. */
-export interface InputView { edge: string; from: string; text?: string; path?: string; media?: 'image' | 'video' | 'audio' }
+export interface InputView { edge: string; from: string; text?: string; path?: string; media?: 'image' | 'video' | 'audio'; voice?: string }
 
 /** What is wired into `id`, in its wires' order (then as they were drawn), with the wire each comes by. */
 export function inputViews(nodes: readonly BoardNode[], edges: readonly Edge[], id: string, mediaOf: MediaOf): InputView[] {
@@ -397,7 +420,8 @@ export function inputViews(nodes: readonly BoardNode[], edges: readonly Edge[], 
     if (!n) return [];
     if (n.type === 'note') return [{ edge: e.id, from: n.id, text: n.data.text.trim() }];
     if (n.type === 'file') { const media = mediaOf(n.data.path); return [{ edge: e.id, from: n.id, path: n.data.path, ...(media ? { media } : {}) }]; }
-    if (n.type === 'make') return [{ edge: e.id, from: n.id, ...(n.data.path ? { path: n.data.path, media: MAKE_MEDIA[n.data.make] } : {}) }];
+    if (n.type === 'make') return [{ edge: e.id, from: n.id, ...(n.data.path ? { path: n.data.path, media: MAKE_MEDIA[n.data.make],
+      ...((n.data.preset === 'clone' || n.data.preset === 'design') && n.data.opts?.voice ? { voice: n.data.opts.voice } : {}) } : {}) }];
     return [];
   });
 }
@@ -419,6 +443,8 @@ export interface Board {
   /** a node of a kind made from this one: beside it on the right, wired from it (with what it starts with) */
   /** a node made from this one, wired from it: its id */
   spawn: (id: string, kind: SpawnKind, data?: Partial<MakeData>) => string;
+  /** a note read aloud: a voice-over beside it, wired from it, its voice to pick before it is made */
+  speak: (id: string) => void;
   /** a picture's own tool opened over the board: widen, crop and turn, color, light */
   openTool: (id: string, path: string, tool: PictureTool) => void;
   /** a picture made again at each of these shapes, in a group beside it, made at once */
@@ -437,6 +463,25 @@ export interface Board {
   reportError?: (error: string) => void;
   /** a picture's background taken out by the person's service: a new picture beside it */
   cutout: (id: string, path: string) => void;
+  /** the models that erase subtitles or a watermark from a clip, connected now; one erases a clip into a new one beside it */
+  erasers: Choice[];
+  erase: (id: string, path: string, choice: Choice) => void;
+  /** the models that dub a clip into another language, connected now; one dubs a clip into a new one beside it, in `lang` */
+  dubs: Choice[];
+  dub: (id: string, path: string, choice: Choice, lang: 'zh' | 'en') => void;
+  /** the models that clone a voice from a recording (`get clone`), connected now; one clones it into a private voice */
+  cloners: Choice[];
+  clone: (id: string, path: string, choice: Choice, text: string) => void;
+  /** the recording a clone node clones, picked on this computer and kept on the node (`opts.sample`); false: none taken */
+  uploadSample: (id: string) => Promise<boolean>;
+  /** the models that design a voice from words (`get design`), connected now; one designs it into a private voice */
+  designers: Choice[];
+  /** a new voice designed from words alone, made at once beside the node (no recording is taken) */
+  design: (id: string, choice: Choice, prompt: string, text: string) => void;
+  /** the models that write speech down (`get asr`), connected now: asked by its verb, as erase and dub are */
+  transcribers: Choice[];
+  /** a recording's words written down beside it as a text card; the transcript itself stays beside the recording */
+  transcribe: (id: string, path: string, force?: boolean) => void;
   /** a clip worked on this computer: a part of it (asks where), its sound, cropped to a shape; beside it, wired from it */
   clipTool: (id: string, path: string, op: 'trim' | 'audio' | 'crop', ratio?: string) => void;
   /** a clip tool done by a model opened for a clip: what it asks, then the clip made beside it */

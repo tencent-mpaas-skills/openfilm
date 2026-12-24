@@ -24,21 +24,21 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { Clapperboard, Download, FolderSearch, LayoutTemplate, Maximize2, MousePointerClick, Play, Plus, Replace, Scissors, Sparkles, Square, Upload, UserRound } from 'lucide-react';
-import { useLanguage, useLibraryVoices, useProviders, useT, useThemeChanges } from 'openfilm/studio/react';
+import { useLanguage, useLibraryVoices, usePrivateVoices, useProviders, useT, useThemeChanges } from 'openfilm/studio/react';
 import { agentWriteStream, ApiError, inApp, isComputerFileDrag, keyOf, makeMedia, project, readResourceDragData, RESOURCE_DRAG_TYPE, resourceKindOf, WRITING_ATTACHMENT_LIMIT, writingModel, type ClipToolAsk, type ImportProgress, type MediaSources, type ProjectFile as WorkspaceResource } from 'openfilm/studio';
 import type { NodeRef } from '../lib/node-reference';
 import { ContextMenu, type ContextMenuEntry } from 'openfilm/studio/ui';
 import { BoardSwitcher, boardName, nextBoardName } from './boards';
 import {
-  askedNode, CARD_H, CUT_W, FILE_W, GROUP_COLORS, MAKE_MEDIA, MAKE_W, NOTE_H, NOTE_W, canvasId, cardWidth, makeSize, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, modeOf, frameRatio, lengthOf, ratioOf, receiptOf,
-  mergeCanvasDocs, nextOrder, readCanvasDoc, redo, remember, reorder, undo, withVersion,
+  askedNode, repairNames, wiredVoice, CLONE_SAMPLE_ACCEPT, CLONE_SAMPLE_MAX, isCloneSample, CARD_H, CUT_W, FILE_W, GROUP_COLORS, MAKE_MEDIA, MAKE_W, NOTE_H, NOTE_W, canvasId, cardWidth, makeSize, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, modeOf, frameRatio, lengthOf, ratioOf, receiptOf,
+  mergeCanvasDocs, nextOrder, readCanvasDoc, redo, remember, reorder, undo, withVersion, madeFits,
   type CanvasDoc, type CanvasHistory, type MakeInput, type MediaOf,
 } from '../lib/canvas';
-import { defaultVoice, serviceOf, voicesOf } from './voices';
+import { defaultVoice, serviceOf, speakableVoices } from './voices';
 import { builtInTemplates, type CanvasTemplate } from '../lib/canvas-templates';
 import {
-  BoardContext, allChoicesFor, boxOf, choiceOf, choicesFor, defaultChoice, isPick, pickFor, GROUP_HELD, fileCardWidth, fitGroups, fromFlow, tidyGroup, unstack, inputViews, keepLastModel, keepModelTime, lastModel, leaveRun, nextCardLayer, raiseCards, runErrors, runs, runsChanged, shownBoards, startRun, toFlow, useRuns,
-  numberOf, type AssistKind, type Board, type Choice, type BoardNode, type FileNode, type PictureTool, type FrameData, type FrameNode, type MakeData, type MakingNode, type NoteData, type Side, type SpawnKind, type UploadStatus,
+  BoardContext, allChoicesFor, asrChoices, boxOf, choiceOf, choicesFor, cloneChoices, defaultChoice, designChoices, dubChoices, eraseChoices, isPick, pickFor, GROUP_HELD, fileCardWidth, fitGroups, fromFlow, tidyGroup, unstack, inputViews, keepLastModel, keepModelTime, lastModel, leaveRun, nextCardLayer, raiseCards, runErrors, runs, runsChanged, shownBoards, startRun, toFlow, useRuns,
+  makeTitle, numberOf, type AssistKind, type Board, type Choice, type BoardNode, type FileNode, type PictureTool, type FrameData, type FrameNode, type MakeData, type MakingNode, type NoteData, type Side, type SpawnKind, type UploadStatus,
 } from './board';
 import { BottomToolbar, CornerBar, Dots, EmptyBoard, Outline, Ripples, ToolCorner, Viewer } from './chrome';
 import { AddMenu, type MenuAt } from './menus';
@@ -48,7 +48,7 @@ import { CutoutSetup } from './cutout';
 import { CameraPicker } from './camera';
 import { TrimEditor } from './trim';
 import { ClipToolEditor, type ClipMade } from './clip-tools';
-import { CLIP_TOOLS, clipModels, isOwn, type ClipTool, type ClipToolKey } from '../lib/canvas-clip';
+import { CLIP_TOOLS, clipModels, isOwn, transcriptText, type ClipTool, type ClipToolKey } from '../lib/canvas-clip';
 import { cameraOf, cameraText, picksAnything } from '../lib/canvas-camera';
 import { RedrawEditor, type RedrawJob, type RedrawStart } from './redraw';
 import { EXPAND_ASK, ExpandEditor, expandName, expandPlan, framedPicture, type Expanded } from './expand';
@@ -355,9 +355,12 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     }
     void pendingBoard.current.promise.then((raw) => {
       if (!live) return;
-      const doc = readCanvasDoc(raw);
-      base.current = { board: boardId, doc, ...(raw.rev === undefined ? {} : { rev: raw.rev }) };
-      saved.current = canvasKey(doc);
+      /* names saved untranslated by an earlier version, said in words again: shown so, and kept so when it is next
+         saved; the board as saved stays the base it is merged from */
+      const stored = readCanvasDoc(raw);
+      const doc = repairNames(stored, t);
+      base.current = { board: boardId, doc: stored, ...(raw.rev === undefined ? {} : { rev: raw.rev }) };
+      saved.current = canvasKey(stored);
       history.current = emptyHistory();
       show(doc);
       setReady(true);
@@ -414,8 +417,9 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       const had = base.current?.board === board ? base.current : null;
       base.current = { board, doc: theirs, ...(raw.rev === undefined ? {} : { rev: raw.rev }) };
       saved.current = canvasKey(theirs);
-      /* the person's own since: kept over it (written once shown, the save below finding it is not what is there) */
-      const doc = reset || !had ? theirs : mergeCanvasDocs(had.doc, docNow(), theirs);
+      /* the person's own since: kept over it (written once shown, the save below finding it is not what is there). The
+         names shown were repaired when loaded: both sides are read so too, else a repair reads as the person's change */
+      const doc = reset || !had ? repairNames(theirs, t) : mergeCanvasDocs(repairNames(had.doc, t), docNow(), repairNames(theirs, t));
       if (canvasKey(doc) === canvasKey(docNow())) return;
       if (!reset) willChange();
       const before = new Set(now.current.nodes.map((n) => n.id));
@@ -653,7 +657,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const nameOfNode = (n: BoardNode): string => {
     const nth = () => String(numberOf(now.current.nodes, n.id));
     if (n.type === 'note') return n.data.title ?? t('plugin.canvas.canvas.titles.note').replace('{n}', nth());
-    if (n.type === 'make') return n.data.title ?? (n.data.preset ? t(`plugin.canvas.canvas.presets.names.${n.data.preset}`) : t(`plugin.canvas.canvas.titles.${n.data.make}`).replace('{n}', nth()));
+    if (n.type === 'make') return n.data.title ?? makeTitle(t, n.data, nth());
     if (n.type === 'file') return n.data.title ?? (byPath.get(n.data.path)?.name ?? n.data.path.split('/').pop() ?? n.data.path).replace(/\.[^.]+$/, '');
     if (n.type === 'frame') return n.data.label || t('plugin.canvas.canvas.group');
     return t('plugin.canvas.canvas.titles.cut').replace('{n}', nth());
@@ -824,6 +828,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const providersHook = useProviders();
   const providers = providersHook.state;
   const libraryVoices = useLibraryVoices();
+  const privateVoices = usePrivateVoices();
   const language = useLanguage();
   const runsSeen = useRuns();
   /** the making nodes whose inputs changed since they last made one (said on them), and what is wired into each that it cannot use */
@@ -836,6 +841,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       if (!n.make) continue;
       const inputs = inputsOf(doc, n.id, mediaOf);
       if (inputsChanged(n, inputs)) stale.add(n.id);
+      if (n.preset === 'clone' || n.preset === 'design') continue;
       const request = makeRequest(n as MakingNode, inputs, '', choiceOf(providers, n.make, n.via, n.model)?.spec);
       if (request.unused) unused.set(n.id, request.unused);
     }
@@ -848,8 +854,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       nameOf: (from) => { const n = now.current.nodes.find((x) => x.id === from); return n ? nameOfNode(n) : ''; },
       sizeOf: (path) => byPath.get(path),
       spec: choice?.spec,
-      /* in its service's first voice in the person's language */
-      voice: node.make === 'tts' ? defaultVoice(voicesOf(libraryVoices, serviceOf(choice)), language)?.id : undefined,
+      /* in the voice its panel shows when none is picked (the same list: the library's, then the person's own), unless a cloned voice is wired in */
+      voice: node.make === 'tts' && !wiredVoice(inputs) ? defaultVoice(speakableVoices(libraryVoices, privateVoices.voices, serviceOf(choice)), language)?.id : undefined,
     });
   };
   const makeNow = (id: string): Promise<boolean> => {
@@ -870,6 +876,69 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       if (!providers?.use.cutout) { setCutoutThen({ run: () => { void makeNow(id); } }); return Promise.resolve(false); }
       return startRun(projectId, folder, id, { verb: 'cutout', args: { src: picture.path, out: makeName(node as MakingNode) } }, {}, inputsKey(node, inputs),
         { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId);
+    }
+    /* erased: the first clip wired in, its subtitles (or a watermark) erased by the model the node names, else the first connected */
+    if (node.preset === 'erase') {
+      const clip = inputs.find((i) => 'media' in i && i.media === 'video');
+      if (!clip || !('path' in clip)) return fail('plugin.canvas.canvas.erase.needsClip');
+      const erasers = eraseChoices(providers);
+      const named = erasers.find((c) => c.via === node.via && (c.model ?? '') === (node.model ?? '')) ?? erasers.find((c) => isPick(c, node.via, node.model)) ?? erasers[0];
+      if (!named) return fail('plugin.canvas.canvas.erase.none');
+      return startRun(projectId, folder, id, { verb: 'erase', args: { src: clip.path, out: makeName(node as MakingNode) } },
+        { via: named.via, ...(named.model ? { model: named.model } : {}) }, inputsKey(node, inputs),
+        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId);
+    }
+    /* dubbed: the first clip wired in, its speech translated and spoken again in the speaker's voice, in the language the node names */
+    if (node.preset === 'dub') {
+      const clip = inputs.find((i) => 'media' in i && i.media === 'video');
+      if (!clip || !('path' in clip)) return fail('plugin.canvas.canvas.dub.needsClip');
+      const lang = node.opts?.lang === 'zh' ? 'zh' : 'en';
+      const dubs = dubChoices(providers);
+      const named = dubs.find((c) => c.via === node.via && (c.model ?? '') === (node.model ?? '')) ?? dubs.find((c) => isPick(c, node.via, node.model)) ?? dubs[0];
+      if (!named) return fail('plugin.canvas.canvas.dub.none');
+      return startRun(projectId, folder, id, { verb: 'dub', args: { src: clip.path, out: makeName(node as MakingNode), lang } },
+        { via: named.via, ...(named.model ? { model: named.model } : {}) }, inputsKey(node, inputs),
+        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId);
+    }
+    /* cloned: the first recording wired in, said in a preview line written on the node, by a connected clone model;
+       the voice it makes is saved as a private voice (`my:<uid>`) and kept on the node, for a voice-over wired from it */
+    if (node.preset === 'clone') {
+      /* the recording uploaded on the node first, else one wired in; only an mp3, m4a or wav is cloned */
+      const clip = node.opts?.sample ? { path: node.opts.sample } : inputs.find((i) => 'media' in i && i.media === 'audio');
+      if (!clip || !('path' in clip)) return fail('plugin.canvas.canvas.clone.needsAudio');
+      if (!isCloneSample(clip.path)) return fail('plugin.canvas.canvas.clone.sampleKind');
+      const text = (node.opts?.text ?? '').trim();
+      if (!text) return fail('plugin.canvas.canvas.clone.needsText');
+      const named = cloneChoices(providers).find((c) => isPick(c, node.via, node.model)) ?? cloneChoices(providers)[0];
+      if (!named) return fail('plugin.canvas.canvas.clone.none');
+      return startRun(projectId, folder, id, { verb: 'clone', args: { src: clip.path, out: makeName(node as MakingNode), text } },
+        { via: named.via, ...(named.model ? { model: named.model } : {}) }, inputsKey(node, inputs),
+        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId, undefined,
+        (receipt, path) => {
+          const voice = typeof receipt.voice === 'string' && receipt.voice ? receipt.voice : undefined;
+          if (!voice) return undefined;
+          const opts = { voice, voiceName: typeof receipt.name === 'string' && receipt.name ? receipt.name : undefined };
+          return { opts, made: inputsKey({ ...node, opts: { ...node.opts, ...opts }, path, made: '' }, inputs) };
+        });
+    }
+    /* designed: a new voice from words alone (a description and a preview line written on the node, no recording),
+       by a connected design model; the voice it makes is saved as a private voice (`my:<uid>`) and kept on the node */
+    if (node.preset === 'design') {
+      const describe = (node.opts?.describe ?? '').trim();
+      if (!describe) return fail('plugin.canvas.canvas.design.needsPrompt');
+      const text = (node.opts?.text ?? '').trim();
+      if (!text) return fail('plugin.canvas.canvas.design.needsText');
+      const named = designChoices(providers).find((c) => isPick(c, node.via, node.model)) ?? designChoices(providers)[0];
+      if (!named) return fail('plugin.canvas.canvas.design.none');
+      return startRun(projectId, folder, id, { verb: 'design', args: { prompt: describe, out: makeName(node as MakingNode), text } },
+        { via: named.via, ...(named.model ? { model: named.model } : {}) }, inputsKey(node, inputs),
+        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId, undefined,
+        (receipt, path) => {
+          const voice = typeof receipt.voice === 'string' && receipt.voice ? receipt.voice : undefined;
+          if (!voice) return undefined;
+          const opts = { voice, voiceName: typeof receipt.name === 'string' && receipt.name ? receipt.name : undefined };
+          return { opts, made: inputsKey({ ...node, opts: { ...node.opts, ...opts }, path, made: '' }, inputs) };
+        });
     }
     const choice = choiceOf(providers, node.make, node.via, node.model);
     const spec = choice?.spec;
@@ -1317,6 +1386,25 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       return false;
     }
   };
+  /** a recording's words written down beside it, as a text card wired from it (the transcript stays beside the file) */
+  const transcribe = async (sourceId: string, path: string, force = false) => {
+    if (!asrChoices(providers).length) { onError(t('plugin.canvas.canvas.clipTools.transcribeUnavailable')); return; }
+    onNotice(t('plugin.canvas.canvas.clipTools.transcribing'));
+    try {
+      const made = await project(projectId).clipTool({ op: 'transcribe', path, ...(force ? { force: true } : {}) });
+      /* each line after its time in the recording, as its WebVTT has it */
+      const text = transcriptText(made.lines, made.text ?? '');
+      if (!text) { onError(t('plugin.canvas.canvas.clipTools.transcribeEmpty')); return; }
+      const title = nameFrom(sourceId, t('plugin.canvas.canvas.clipTools.transcribe'));
+      place({ id: canvasId('n'), type: 'note', position: spotBeside(sourceId, 'source', NOTE_W), width: NOTE_W,
+        height: Math.min(600, Math.max(NOTE_H, 70 + text.split('\n').length * 22 + Math.ceil(text.length / 40) * 22)),
+        data: { text, title } }, { node: sourceId, side: 'source' });
+      onNotice(made.skip ? t('plugin.canvas.canvas.clipTools.transcribeSkip') : t('plugin.canvas.canvas.clipTools.transcribeDone'));
+    } catch (e) {
+      const code = e instanceof ApiError ? e.body.code : undefined;
+      onError(code === 'not-connected' ? t('plugin.canvas.canvas.clipTools.transcribeUnavailable') : e instanceof Error ? e.message : String(e));
+    }
+  };
   /**
    * A clip made from a clip by a model, made at once: beside it, wired from it and from what the tool was given (a
    * picture or a recording already on the board wired from where it is, else put beside the new clip), named for the tool.
@@ -1555,7 +1643,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     if (!ready) return undefined;
     shownBoards.set(projectId, { board: boardId, take: (id, made) => {
       willChange();
-      setNodes((list) => list.map((n) => (n.id === id && n.type === 'make' ? { ...n, data: withVersion(n.data, made) } : n)));
+      setNodes((list) => list.map((n) => (n.id === id && n.type === 'make' && madeFits(n.data, made.verb) ? { ...n, data: withVersion(n.data, made) } : n)));
     } });
     return () => { shownBoards.delete(projectId); };
   }, [projectId, boardId, ready]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1623,11 +1711,18 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     resize: (id, size) => setNodes((list) => unstack(list.map((n) => (n.id === id ? { ...n, width: size.w, height: size.h } : n)), [id])),
     spawn: (id, kind, data) => {
       /* named from where it came: the picture's name and the preset, or a clip */
-      const tool = data?.title ? null : data?.preset ? t(`plugin.canvas.canvas.presets.names.${data.preset}`) : kind === 'video' ? t('plugin.canvas.canvas.names.clip') : null;
+      const presetName = data?.preset ? t(`plugin.canvas.canvas.presets.names.${data.preset}`) : '';
+      const tool = data?.title ? null : presetName && presetName !== `plugin.canvas.canvas.presets.names.${data?.preset}` ? presetName : kind === 'video' ? t('plugin.canvas.canvas.names.clip') : null;
       const named = tool ? { ...data, title: nameFrom(id, tool) } : data;
       const made = addKind(kind, { at: spotBeside(id, 'source', WIDE[kind]), from: { node: id, side: 'source' }, corner: true });
       if (named) setNodes((list) => list.map((n) => (n.id === made ? { ...n, data: { ...n.data, ...named } } as BoardNode : n)));
       return made;
+    },
+    speak: (id) => {
+      /* the note's words wired into a voice-over beside it, selected so its voice is picked there; made when the person says */
+      const title = nameFrom(id, t('plugin.canvas.canvas.noteBar.speakTitle'));
+      const made = addKind('tts', { at: spotBeside(id, 'source', WIDE.tts), from: { node: id, side: 'source' }, corner: true });
+      setNodes((list) => list.map((n) => (n.id === made ? { ...n, data: { ...n.data, title } } as BoardNode : n)));
     },
     openTool: (id, path, which) => setPictureTool({ id, path, tool: which }),
     sizes: (id, ratios) => makeGroupFrom(id, t('plugin.canvas.canvas.presets.names.multiSize'), ratios.map((ratio) => ({ preset: 'multiSize', ratio }))),
@@ -1654,6 +1749,69 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         data: { make: 'image', prompt: '', preset: 'cutout', title: nameFrom(id, t('plugin.canvas.canvas.actions.cutout')), opts: { ratio } } }, { node: id, side: 'source' });
       requestAnimationFrame(() => requestAnimationFrame(() => { void makeNow(made); }));
     },
+    erasers: eraseChoices(providers),
+    erase: (id, path, choice) => {
+      /* a card beside it, wired from it, its shape, erased at once by the model picked (as anything being made is) */
+      const clip = byPath.get(path);
+      const ratio = frameRatio(clip?.w, clip?.h) ?? '16:9';
+      const size = makeSize('video', ratio);
+      const made = canvasId('n');
+      place({ id: made, type: 'make', position: spotBeside(id, 'source', size.w), width: size.w, height: size.h,
+        data: { make: 'video', prompt: '', preset: 'erase', via: choice.via, ...(choice.model ? { model: choice.model } : {}),
+          title: nameFrom(id, t('plugin.canvas.canvas.erase.title')), opts: { ratio } } }, { node: id, side: 'source' });
+      requestAnimationFrame(() => requestAnimationFrame(() => { void makeNow(made); }));
+    },
+    dubs: dubChoices(providers),
+    dub: (id, path, choice, lang) => {
+      /* a card beside it, wired from it, its shape (the picture is unchanged), dubbed at once into the language picked */
+      const clip = byPath.get(path);
+      const ratio = frameRatio(clip?.w, clip?.h) ?? '16:9';
+      const size = makeSize('video', ratio);
+      const made = canvasId('n');
+      place({ id: made, type: 'make', position: spotBeside(id, 'source', size.w), width: size.w, height: size.h,
+        data: { make: 'video', prompt: '', preset: 'dub', via: choice.via, ...(choice.model ? { model: choice.model } : {}),
+          title: nameFrom(id, t(lang === 'zh' ? 'plugin.canvas.canvas.dub.titleZh' : 'plugin.canvas.canvas.dub.titleEn')), opts: { ratio, lang } } }, { node: id, side: 'source' });
+      requestAnimationFrame(() => requestAnimationFrame(() => { void makeNow(made); }));
+    },
+    cloners: cloneChoices(providers),
+    clone: (id, _path, choice, text) => {
+      /* a sound beside it, wired from it, that clones the voice in the recording, saying the preview line written: made at once */
+      const size = makeSize('tts');
+      const made = canvasId('n');
+      place({ id: made, type: 'make', position: spotBeside(id, 'source', size.w), width: size.w, height: size.h,
+        data: { make: 'tts', prompt: '', preset: 'clone', via: choice.via, ...(choice.model ? { model: choice.model } : {}),
+          title: nameFrom(id, t('plugin.canvas.canvas.clone.title')), opts: { text } } }, { node: id, side: 'source' });
+      requestAnimationFrame(() => requestAnimationFrame(() => { void makeNow(made); }));
+    },
+    uploadSample: async (id) => {
+      const [file] = await pickLocalFiles(CLONE_SAMPLE_ACCEPT, false);
+      if (!file) return false;
+      if (!isCloneSample(file.name)) { onError(t('plugin.canvas.canvas.clone.sampleKind')); return false; }
+      if (!file.size) { onError(t('plugin.canvas.canvas.clone.sampleEmpty')); return false; }
+      if (file.size > CLONE_SAMPLE_MAX) { onError(t('plugin.canvas.canvas.clone.sampleTooBig')); return false; }
+      try {
+        const [path] = await onImportFiles([file]);
+        if (!path) { onError(t('plugin.canvas.canvas.clone.sampleFailed')); return false; }
+        /* the recording goes only on a node that still clones (its kind may have been switched while it uploaded) */
+        if (!docNow().nodes.some((n) => n.id === id && n.preset === 'clone')) return false;
+        willChange();
+        setNodes((list) => list.map((n) => (n.id === id && n.type === 'make' && n.data.preset === 'clone' ? { ...n, data: { ...n.data, opts: { ...n.data.opts, sample: path } } } as BoardNode : n)));
+        return true;
+      } catch (error) { onError(error instanceof Error ? error.message : String(error)); return false; }
+    },
+    designers: designChoices(providers),
+    design: (id, choice, prompt, text) => {
+      /* a new design node beside the one asked from (no wire: it takes no recording), made at once from the words given */
+      const size = makeSize('tts');
+      const made = canvasId('n');
+      const at = id ? spotBeside(id, 'source', size.w) : { x: 0, y: 0 };
+      place({ id: made, type: 'make', position: at, width: size.w, height: size.h,
+        data: { make: 'tts', prompt: '', preset: 'design', via: choice.via, ...(choice.model ? { model: choice.model } : {}),
+          title: nameFrom(id, t('plugin.canvas.canvas.design.title')), opts: { describe: prompt, text } } });
+      requestAnimationFrame(() => requestAnimationFrame(() => { void makeNow(made); }));
+    },
+    transcribers: asrChoices(providers),
+    transcribe: (id, path, force) => { void transcribe(id, path, force); },
     split: (id, path, rows, cols) => {
       const picture = byPath.get(path);
       if (!picture) return;
@@ -1815,7 +1973,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       return { kind: 'node', id: n.id, nodeKind: 'file', label: short(n.data.title ?? byPath.get(n.data.path)?.name ?? n.data.path.split('/').pop() ?? n.data.path), path: n.data.path, ...picture(n.data.path) };
     }
     return {
-      kind: 'node', id: n.id, nodeKind: n.data.make, label: short(n.data.title ?? (n.data.preset ? t(`plugin.canvas.canvas.presets.names.${n.data.preset}`) : t(`plugin.canvas.canvas.titles.${n.data.make}`).replace('{n}', number()))), prompt: n.data.prompt ?? '',
+      kind: 'node', id: n.id, nodeKind: n.data.make, label: short(n.data.title ?? makeTitle(t, n.data, number())), prompt: n.data.prompt ?? '',
       ...(n.data.path ? { path: n.data.path } : {}), ...(n.data.versions?.length ? { versions: n.data.versions.length } : {}), ...picture(n.data.path),
       ...makerOf(n.data),
     };
@@ -2421,7 +2579,7 @@ function Preview({ doc, fileUrl }: { doc: CanvasDoc; fileUrl: (path: string) => 
       files: [...files.values()],
       fileOf: (path) => files.get(path) ?? null,
       sources: { file: (file) => fileUrl(file.path), wave: () => '' },
-      addToFilm: nothing, setData: nothing, resize: nothing, spawn: () => '', bring: nothing, cutout: nothing, clipAI: nothing, clipTool: nothing, shots: nothing, clipAssist: nothing, split: nothing, openTool: nothing, sizes: nothing, productSet: nothing, layers: nothing, assist: nothing, remove: nothing, willChange: nothing, editing: null, edit: nothing, single: null,
+      addToFilm: nothing, setData: nothing, resize: nothing, spawn: () => '', speak: nothing, bring: nothing, cutout: nothing, erasers: [], erase: nothing, dubs: [], dub: nothing, cloners: [], clone: nothing, uploadSample: async () => false, designers: [], design: nothing, transcribers: [], transcribe: nothing, clipAI: nothing, clipTool: nothing, shots: nothing, clipAssist: nothing, split: nothing, openTool: nothing, sizes: nothing, productSet: nothing, layers: nothing, assist: nothing, remove: nothing, willChange: nothing, editing: null, edit: nothing, single: null,
       choices: () => [], allChoices: () => [], fallback: () => null, run: () => undefined, error: () => undefined, stale: NOTHING, unused: NONE,
       make: nothing, stop: nothing, inputs: (id) => inputViews(drawn.nodes, drawn.edges, id, mediaOf), nameOf: () => '', reorderInputs: nothing, unwire: nothing, sideMenu: nothing,
       upload: nothing, wireIn: nothing, sendToFilm: nothing, view: nothing,

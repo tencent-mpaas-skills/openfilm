@@ -65,7 +65,9 @@ import { MIXED } from '../lib/mixed';
 import { fadeMsOf, type FadeMs } from '../lib/clip-fade';
 import { hasSoundToDetach, volumeKeysOf, type VolumeKeys } from '../lib/clip-volume';
 import { voiceChangeOps } from '../lib/voice-change';
+import { eraseOps } from '../lib/video-erase';
 import { ChangeVoiceDialog } from './ChangeVoiceDialog';
+import { EraseDialog } from './EraseDialog';
 import { TrackDialog, type TrackSelection } from './TrackDialog';
 import { ReselectDialog } from './ReselectDialog';
 import { planReselect, reselectable, reselectBounds, reselectIds, reselectWindow } from '../lib/clip-reselect';
@@ -2789,6 +2791,20 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
     if (!why) toast.show(t('plugin.cut.voiceChange.done'));
     return why;
   }, [edit, editModel, toast, t]);
+  /* ── Erase subtitles (EraseDialog, lib/video-erase): one clip's file with its subtitles erased, played in its place ── */
+  const [erasing, setErasing] = React.useState<TimelineBlock | null>(null);
+  const eraseClip = React.useCallback((block: TimelineBlock) => {
+    if (tracksRef.current.some((tr) => tr.locked && tr.blocks.some((x) => x.id === block.id))) { toast.show(t('plugin.cut.timeline.trackLocked')); return; }
+    setErasing(block);
+  }, [toast, t]);
+  const putErased = React.useCallback(async (block: TimelineBlock, src: string): Promise<string | null> => {
+    const clip = filmRef.current?.tracks.flatMap((tr) => tr.clips).find((c) => c.id === block.clipId);
+    if (!clip) return t('plugin.cut.timeline.editFail');
+    if (tracksRef.current.some((tr) => tr.locked && tr.blocks.some((x) => x.id === block.id))) return t('plugin.cut.timeline.trackLocked');
+    const why = await edit(eraseOps(clip, src), clipStep('plugin.cut.history.stepVideoErased', [clip.id]));
+    if (!why) toast.show(t('plugin.cut.videoErase.done'));
+    return why;
+  }, [edit, toast, t]);
   /*
    * ── Reselect part (ReselectDialog, lib/clip-reselect; 重选时段): another part of its file played by a clip, its place and
    * length on the film kept. The film stops playing while the dialog plays the part. ──
@@ -2825,7 +2841,7 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
   }, [editModel, editOps, t]);
   const tools = useEditorTools({
     projectId, tracks: timelineTracks, heights: trackHeights, film: film.film, settings, patchSettings, player, timeRef, seek: scrubCommit, edit: editOps, record: film.record,
-    editModel, selectedClipIds: selectedKeys, listing, toast, pickFile: pickReplacement, onChangeVoice: changeVoice, onReselect: reselect,
+    editModel, selectedClipIds: selectedKeys, listing, toast, pickFile: pickReplacement, onChangeVoice: changeVoice, onErase: eraseClip, onReselect: reselect,
   });
   /*
    * ── Change film speed (lib/clip-retime planRetime): every track faster or slower by one factor, picture and sound in
@@ -6203,6 +6219,10 @@ export function ProjectView({ projectId, conversation = null, onProject }: {
       {voiceChanging && loaded ? (
         <ChangeVoiceDialog block={voiceChanging} folder={loaded.project.path} folderUrl={loaded.folder}
           onUse={(made) => putChangedVoice(voiceChanging, made)} onClose={() => setVoiceChanging(null)} />
+      ) : null}
+      {erasing && loaded ? (
+        <EraseDialog block={erasing} folder={loaded.project.path} folderUrl={loaded.folder}
+          onUse={(src) => putErased(erasing, src)} onClose={() => setErasing(null)} />
       ) : null}
       {tracking ? <TrackDialog key={tracking.block.clipId} selection={tracking} projectId={projectId}
         sources={mediaSources} fps={exactRate(projectFps)} onClose={() => setTracking(null)} /> : null}

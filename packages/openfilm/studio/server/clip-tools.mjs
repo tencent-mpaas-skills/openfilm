@@ -5,8 +5,10 @@
  * cropped to a shape (`crop`), its shots, each a still where the picture cuts (`shots`), and
  * another clip joined on after it (`join`: a clip and its continuation, as one).
  * What it makes lands in `assets/`, named after the clip and the tool, never over a file that is there.
+ * A recording's words (`transcribe`) are not made here: the speech service set transcribes it (`get asr`), landing
+ * its transcript beside it; the words come back.
  *
- *   POST /api/projects/:id/clip-tools  { op, path, from?, to?, ratio?, most? }  →  { paths: [...], times?: [...] }
+ *   POST /api/projects/:id/clip-tools  { op, path, from?, to?, ratio?, most?, force? }  →  { paths: [...], times?: [...], text?, lines?, transcript?, skip? }
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -15,6 +17,8 @@ import { basename, dirname, extname, join } from 'node:path';
 import { probe } from './derived.mjs';
 import { inside, readable } from './files.mjs';
 import { HttpError, json, readJson } from './http.mjs';
+import { runGet } from './get.mjs';
+import { readTranscript, transcriptIsCurrent, transcriptPath } from './transcripts.mjs';
 
 /** the most shots taken from one clip */
 const SHOTS_MAX = 24;
@@ -59,8 +63,8 @@ const even = (/** @type {number} */ n) => Math.max(2, Math.floor(n / 2) * 2);
 
 /**
  * @param {string} root the project
- * @param {{ op?: unknown, path?: unknown, from?: unknown, to?: unknown, ratio?: unknown, most?: unknown, work?: unknown, then?: unknown }} body
- * @returns {Promise<{ paths: string[], times?: number[] }>}
+ * @param {{ op?: unknown, path?: unknown, from?: unknown, to?: unknown, ratio?: unknown, most?: unknown, work?: unknown, then?: unknown, force?: unknown }} body
+ * @returns {Promise<ClipMade>}
  */
 export async function clipTool(root, body) {
   /** @type {Set<string>} */
@@ -69,11 +73,36 @@ export async function clipTool(root, body) {
   finally { for (const abs of held) taken.delete(abs); }
 }
 
-/** @param {string} root @param {Parameters<typeof clipTool>[1]} body @param {Set<string>} held @returns {Promise<{ paths: string[], times?: number[] }>} */
+/**
+ * What a tool made: its files; for `transcribe`, the words (`text`, plain) and its transcript's lines with their times
+ * (`lines`, the recording's own milliseconds, as in its WebVTT).
+ * @typedef {{ paths: string[], times?: number[], text?: string, lines?: { text: string, startMs: number, endMs: number }[], transcript?: string, skip?: boolean }} ClipMade
+ */
+/** @param {string} root @param {Parameters<typeof clipTool>[1]} body @param {Set<string>} held @returns {Promise<ClipMade>} */
 async function madeWith(root, body, held) {
   if (typeof body.path !== 'string') throw new HttpError(400, 'path: the clip');
   const rel = body.path;
   const src = readable(root, rel);
+  /* a recording's words: the speech service set transcribes it (`get asr`), the transcript beside it; nothing here
+     needs a picture, so it is answered before the picture is asked for */
+  if (body.op === 'transcribe') {
+    const force = body.force === true;
+    const had = !force && await transcriptIsCurrent(root, rel);
+    try { await runGet(root, 'asr', { src: rel, ...(force ? { force: true } : {}) }, { yes: true }); }
+    catch (e) {
+      /** @type {{ code?: unknown, status?: unknown }} */
+      const err = /** @type {any} */ (e);
+      const message = e instanceof Error ? e.message : String(e);
+      if (err?.code === 'not-connected' || err?.status === 401 || /^Not connected here:/.test(message) || /^Turned off by the person:/.test(message)) {
+        throw new HttpError(409, message, { code: 'not-connected' });
+      }
+      if (err?.code === 2) throw new HttpError(400, message);
+      throw new HttpError(422, message);
+    }
+    const read = await readTranscript(root, rel);
+    const lines = (read?.lines ?? []).map(({ text, startMs, endMs }) => ({ text, startMs, endMs }));
+    return { paths: [], text: lines.map((l) => l.text).join('\n'), lines, transcript: transcriptPath(rel), skip: had };
+  }
   const facts = await probe(root, rel);
   if (!facts.width) throw new HttpError(422, `${rel} has no picture`);
   const length = facts.duration ?? 0;
@@ -148,7 +177,7 @@ async function madeWith(root, body, held) {
       '-map', '[v]', '-map', '[a]', ...H264, ...AAC, inside(root, out)]);
     return { paths: [out] };
   }
-  throw new HttpError(400, 'op: trim, audio, crop, shots or join');
+  throw new HttpError(400, 'op: trim, audio, crop, shots, join or transcribe');
 }
 
 /**

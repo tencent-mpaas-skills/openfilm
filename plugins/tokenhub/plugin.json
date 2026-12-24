@@ -36,9 +36,13 @@
           "video",
           "tts",
           "sts",
+          "clone",
+          "design",
           "music",
           "sfx",
-          "asr"
+          "asr",
+          "erase",
+          "dub"
         ],
         "models": {
           "image": [
@@ -284,6 +288,18 @@
               "name": "MiniMax-Speech-2.8-HD"
             }
           ],
+          "clone": [
+            {
+              "id": "minimax-speech-2.8-hd",
+              "name": "MiniMax-Speech-2.8-HD"
+            }
+          ],
+          "design": [
+            {
+              "id": "minimax-voice-design",
+              "name": "MiniMax-Voice-Design"
+            }
+          ],
           "sts": [
             {
               "id": "wand-dubbing-sts-v1",
@@ -310,6 +326,22 @@
             {
               "id": "wand-asr-v1",
               "name": "WAND-ASR-V1"
+            }
+          ],
+          "erase": [
+            {
+              "id": "wand-video-erase-1.0-lite",
+              "name": "WAND-EraseVibe+ 1.0-Lite"
+            },
+            {
+              "id": "wand-video-erase-1.0-premium",
+              "name": "WAND-EraseVibe+ 1.0-Premium"
+            }
+          ],
+          "dub": [
+            {
+              "id": "wand-video-dubbing",
+              "name": "WAND-Video-Dubbing"
             }
           ]
         },

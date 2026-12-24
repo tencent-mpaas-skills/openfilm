@@ -21,6 +21,17 @@ export interface MakeOptions {
   format?: 'gif' | 'svg'; gifFrames?: number; frameMs?: number; mask?: string; markup?: string;
   /** a voice-over's voice, its id at its service (`openfilm media get tts --voice`) */
   voice?: string;
+  /** the language a clip is dubbed into (`get dub --lang`), its picture unchanged */
+  lang?: 'zh' | 'en';
+  /** a voice cloned from a recording on the canvas (`get clone`): its private voice (`my:<uid>`, once made) and the
+      name it was saved under */
+  voiceUid?: string; voiceName?: string;
+  /** the preview line a cloned or designed voice says when it is made (`get clone --text`, `get design --text`) */
+  text?: string;
+  /** the voice a designed voice is made from, in words (`get design --prompt`) */
+  describe?: string;
+  /** the recording a cloned voice is made from, uploaded on its own node (`get clone --src`); a clone node's only */
+  sample?: string;
   /** a style and a camera move from the canvas's libraries (canvas-library), and a camera (canvas-camera
       `body|lens|focal|aperture`): their words are said after the preset's */
   style?: string; effect?: string; camera?: string;

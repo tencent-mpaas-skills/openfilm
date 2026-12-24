@@ -5,7 +5,7 @@
  * here; the edits go through the page's own edit, one write and one undo step each.
  */
 import * as React from 'react';
-import { AudioLines, GalleryHorizontal, HardDriveUpload, Replace, Rewind, Snowflake, Speech } from 'lucide-react';
+import { AudioLines, Eraser, GalleryHorizontal, HardDriveUpload, Replace, Rewind, Snowflake, Speech } from 'lucide-react';
 
 import { useKeyHint, useT } from 'openfilm/studio/react';
 import { canReplace, familyOfClip, replaceClip, type ReplaceFamily, type ReplaceFile } from '../lib/clip-replace';
@@ -13,6 +13,7 @@ import { reselectable } from '../lib/clip-reselect';
 import { freezeSourceMs, planFreeze } from '../lib/freeze-frame';
 import { LOUDNESS_TARGETS, measuredSpan, normalizeVolume } from '../lib/loudness';
 import { canChangeVoice } from '../lib/voice-change';
+import { canErase } from '../lib/video-erase';
 import {
   addMarker, changeMarker, markerClip, mergeMarkers, nextMarker, parseMarkers, placeMarkers, removeMarker, type Marker,
   type PlacedMarker,
@@ -44,7 +45,7 @@ const sounding = (b: TimelineBlock) => Boolean(b.clipId && b.loc && b.src) && (
 ) && b.volume !== 0;
 
 export function useEditorTools({
-  projectId, tracks, heights, film, settings, patchSettings, player, timeRef, seek, edit, record, editModel, selectedClipIds, listing, toast, pickFile, onChangeVoice, onReselect,
+  projectId, tracks, heights, film, settings, patchSettings, player, timeRef, seek, edit, record, editModel, selectedClipIds, listing, toast, pickFile, onChangeVoice, onErase, onReselect,
 }: {
   projectId: string;
   tracks: readonly TimelineTrack[];
@@ -71,6 +72,8 @@ export function useEditorTools({
   pickFile?: (family: ReplaceFamily) => Promise<string | null>;
   /** A clip's sound spoken in another voice (lib/voice-change): its menu's Change voice opens the dialog for it. */
   onChangeVoice?: (block: TimelineBlock) => void;
+  /** A video clip's file with its subtitles erased (lib/video-erase): its menu's Erase subtitles opens EraseDialog. */
+  onErase?: (block: TimelineBlock) => void;
   /** Another part of its file for a clip, in place (lib/clip-reselect): its menu's Reselect part opens ReselectDialog. */
   onReselect?: (block: TimelineBlock) => void;
 }) {
@@ -422,6 +425,11 @@ export function useEditorTools({
       out.push({ id: 'change-voice', label: t('plugin.cut.voiceChange.menu'), icon: <Speech size={14} />, disabled: !canChangeVoice(one),
         hint: t('plugin.cut.voiceChange.menuHint'), onSelect: () => onChangeVoice(one) });
     }
+    /* one video clip's file with its subtitles (or a watermark) erased, played in its place */
+    if (onErase && one?.kind === 'video') {
+      out.push({ id: 'erase', label: t('plugin.cut.videoErase.menu'), icon: <Eraser size={14} />, disabled: !canErase(one),
+        hint: t('plugin.cut.videoErase.menuHint'), onSelect: () => onErase(one) });
+    }
     if (one?.kind === 'video' && one.clipId && one.src && !/\.(png|jpe?g|gif|webp|avif|svg)$/i.test(one.src)) {
       const inside = freezeSourceMs(one, atMs) != null;
       out.push({ id: 'freeze', label: t('plugin.cut.editorTools.freeze'), icon: <Snowflake size={14} />, disabled: !inside, hint: t('plugin.cut.editorTools.freezeOutside'), onSelect: () => { void freeze(one); } });
@@ -459,7 +467,7 @@ export function useEditorTools({
       out.splice(at >= 0 ? at + 1 : out.length, 0, entry);
     }
     return out;
-  }, [measuring, media, normalize, freeze, reverse, replaceEntries, addMarkerHere, onChangeVoice, onReselect, editModel, timeRef, t, keyHint]);
+  }, [measuring, media, normalize, freeze, reverse, replaceEntries, addMarkerHere, onChangeVoice, onErase, onReselect, editModel, timeRef, t, keyHint]);
 
   /* ── what the timeline draws ── */
   const clipMarkersByTrack = React.useMemo(() => {

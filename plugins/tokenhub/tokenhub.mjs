@@ -54,6 +54,16 @@
  * answers `voice_id`; no preview `text` is sent, so the clone costs nothing until its first speech. The returned
  * `voice_id` is then the `voice_setting.voice_id` of the voice-over above and is what the receipt says.
  *
+ * A voice designed from words is the 音色设计 guide. POST /v1/wand/minimax-tts/sync_design with
+ * `model: "minimax-voice-design"`, `prompt` (the voice described in words: gender, age, timbre, feeling, scene) and
+ * `preview_text` (a line the new voice speaks, at most 500 characters) with `output_format: "url"` answers `voice_id`
+ * and `trial_audio` (a link to the spoken preview, valid 24 hours), billed by the preview's characters. No recording is
+ * sent. The design fee is billed when the voice first speaks a voice-over, and a designed voice unused for 7 days is
+ * removed by the service. It is the clone's own verb, `get design`, and its voice joins My voices as `my:<uid>` too.
+ *
+ * A cloned voice of its own is `get clone`: the same endpoint with `model: "minimax-voice-clone"`, `audio_data`,
+ * `tts_model` and the preview `text`, answering `demo_audio`.
+ *
  * The account's voices are listed by the voice query endpoint. POST /v1/wand/minimax-tts/resource/voice_query
  * (the MiniMax 音色管理 guide, §7.1; not billed) filters by any of `voice_id`, `voice_type` (system / clone / design),
  * `voice_name` (fuzzy), `description`, `gender`, `age`, `languages`, `labels` and `scenes`; an empty body returns them
@@ -76,6 +86,12 @@
  * times sentences, not words: each sentence is passed on as one timed token. Only `wand-asr-v1` is listed here; Hy's and
  * Tenlai's ASR models are not adapted. The asynchronous WAND endpoint takes only a public `input_url`, which a project
  * file does not have, so it is not used.
+ *
+ * Burned-in subtitles (and, with premium, watermarks) are erased from a clip by WAND-EraseVibe+ (the 视频擦除 guide).
+ * POST /v1/wand/tool/video-erase with `video_url` (a public address, or the clip as `data:video/...;base64,` of at most
+ * 20 MB decoded) and `version` (`1.0-lite` or `1.0-premium`) answers a `task_id`; GET
+ * /v1/wand/tool/video-erase/tasks/<task_id> is asked until `status` is `completed`, and `output.file_url` (valid 24
+ * hours) is fetched to `assets/video/<out>.mp4`. The two versions are listed as two models.
  */
 import { billedBy, call, clamp, download, failure, landing, list, mediaSeconds, modelOf, mp3Seconds, mp4Facts, needed, noBalance, notes, number, round, service, serviceUrl, sleep, text } from 'openfilm/service';
 
@@ -123,6 +139,14 @@ export const MODELS = {
   tts: [
     m('minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD'),
   ],
+  /* a voice cloned by MiniMax 音色复刻: the speech model the clone will be spoken with (the clone's `tts_model`) */
+  clone: [
+    m('minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD'),
+  ],
+  /* a voice designed from words by MiniMax 音色设计: the guide's fixed model, not a speech model */
+  design: [
+    m('minimax-voice-design', 'MiniMax-Voice-Design'),
+  ],
   sts: [
     m('wand-dubbing-sts-v1', 'WAND-Dubbing-STS-V1'),
   ],
@@ -136,7 +160,23 @@ export const MODELS = {
   asr: [
     m('wand-asr-v1', 'WAND-ASR-V1'),
   ],
+  erase: [
+    m('wand-video-erase-1.0-lite', 'WAND-EraseVibe+ 1.0-Lite'),
+    m('wand-video-erase-1.0-premium', 'WAND-EraseVibe+ 1.0-Premium'),
+  ],
+  dub: [
+    m('wand-video-dubbing', 'WAND-Video-Dubbing'),
+  ],
 };
+
+/** The 视频擦除 guide's `version` for each erase model: lite takes out subtitles only, premium watermarks too. */
+const ERASE_VERSIONS = /** @type {Record<string, string>} */ ({ 'wand-video-erase-1.0-lite': '1.0-lite', 'wand-video-erase-1.0-premium': '1.0-premium' });
+/** The most a clip sent inline may be, Base64 decoded (the guide's 20 MB). */
+const ERASE_BYTES = 20 * 1024 * 1024;
+/** The `data:video/...` type of a clip, by its extension (MP4 for any other). */
+const ERASE_MIME = /** @type {Record<string, string>} */ ({ mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', avi: 'video/x-msvideo' });
+/** The video AI 翻译配音 guide's languages: the only ones it takes as `dst_language` without a ticket. */
+const DUB_LANGS = ['zh', 'en'];
 
 /** The shapes every WAND-Vega model names. */
 const WAND_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '9:16', '16:9', '21:9'];
@@ -265,7 +305,7 @@ const MUSIC_PROMPT_MAX = 2000;
 const ASR_DATA_BYTES = 75 * 1024 * 1024;
 const ASR_BASE64_BYTES = 100 * 1024 * 1024;
 
-/** @typedef {{ path: string, query: string, kind: 'image' | 'video' | 'tts' | 'sts' | 'music' | 'sfx' | 'asr' }} Route */
+/** @typedef {{ path: string, query: string, kind: 'image' | 'video' | 'tts' | 'clone' | 'design' | 'sts' | 'music' | 'sfx' | 'asr' | 'erase' | 'dub' }} Route */
 /** The guides' addresses: pictures, clips and voice changes are jobs (a submission and a task query); a voice-over, a track, a sound effect and a transcript answer in one request. */
 const WAND_IMAGE = /** @type {Route} */ ({ path: '/v1/wand/vega-images/generations', query: '/v1/wand/vega-images/tasks/', kind: 'image' });
 /** The Hy-Image models' synchronous endpoints (no task query). */
@@ -280,6 +320,9 @@ const MINIMAX_TTS = /** @type {Route} */ ({ path: '/v1/wand/minimax-tts/sync_tts
 const WAND_STS = /** @type {Route} */ ({ path: '/v1/wand/dubbing/async_generation', query: '/v1/wand/dubbing/tasks/', kind: 'sts' });
 /** The voice-clone endpoint (the MiniMax 音色复刻 guide); its model `minimax-voice-clone` is clone-only, not a speech model. */
 const MINIMAX_CLONE_PATH = '/v1/wand/minimax-tts/sync_clone';
+/** The voice-design endpoint (the MiniMax 音色设计 guide); its model `minimax-voice-design` is design-only, not a speech model. */
+const MINIMAX_DESIGN_PATH = '/v1/wand/minimax-tts/sync_design';
+const MINIMAX_DESIGN_ROUTE = /** @type {Route} */ ({ path: MINIMAX_DESIGN_PATH, query: '', kind: 'design' });
 /** The account's voices (the MiniMax 音色管理 guide); free, no model. */
 const MINIMAX_VOICE_QUERY_PATH = '/v1/wand/minimax-tts/resource/voice_query';
 /** The voices a voice-change job takes (the WAND AI 配音 guide, §3 查询可用音色); free, no model, empty body. */
@@ -293,6 +336,10 @@ const DUBBING_AGES = /** @type {Record<string, 'young' | 'middle' | 'old'>} */ (
 const WAND_ASR = /** @type {Route} */ ({ path: '/v1/wand/asrproxy/sync_transcribe', query: '', kind: 'asr' });
 /** The synchronous sound-effect route (the custom-model-ll guide): the task's answer carries its audio at once. */
 const LL_SOUND = /** @type {Route} */ ({ path: '/v1/wand/ll-music/generation', query: '', kind: 'sfx' });
+/** The 视频擦除 guide's job: submitted, then asked about at `<query><task_id>`. */
+const WAND_ERASE = /** @type {Route} */ ({ path: '/v1/wand/tool/video-erase', query: '/v1/wand/tool/video-erase/tasks/', kind: 'erase' });
+/** The 视频 AI 翻译配音 guide's job: submitted, then asked about at `<query><task_id>` (not the voice-change job WAND_STS, which is `/v1/wand/dubbing/...`). */
+const WAND_DUB = /** @type {Route} */ ({ path: '/v1/wand/tool/dubbing', query: '/v1/wand/tool/dubbing/tasks/', kind: 'dub' });
 
 /** The address a TokenHub model answers at. @param {string} model @returns {Route} */
 export function routeOf(model) {
@@ -307,10 +354,13 @@ export function routeOf(model) {
     return MINIMAX_H3;
   }
   if (MODELS.tts.some((entry) => entry.id === model)) return MINIMAX_TTS;
+  if (MODELS.design.some((entry) => entry.id === model)) return MINIMAX_DESIGN_ROUTE;
   if (MODELS.sts.some((entry) => entry.id === model)) return WAND_STS;
   if (MODELS.music.some((entry) => entry.id === model)) return MINIMAX_MUSIC;
   if (MODELS.sfx.some((entry) => entry.id === model)) return LL_SOUND;
   if (MODELS.asr.some((entry) => entry.id === model)) return WAND_ASR;
+  if (MODELS.erase.some((entry) => entry.id === model)) return WAND_ERASE;
+  if (MODELS.dub.some((entry) => entry.id === model)) return WAND_DUB;
   throw new Error(`${NAME} has no model ${model}.`);
 }
 
@@ -1315,6 +1365,192 @@ async function cloneVoice(sample, ttsModel, ctx) {
   return voiceId;
 }
 
+/** The guide's cap for the voice-clone preview line (characters). */
+const CLONE_TEXT_MAX = 1000;
+
+/**
+ * A voice MiniMax already made (and may have charged for) whose preview did not come: the error carries the voice as
+ * the receipt would (`voiceMade`), so Studio still keeps it, and says its voice id and the answer's ids.
+ * @param {any} answer @param {string} voiceId @param {string} model @param {'cloned' | 'designed'} done @param {string} why
+ */
+function voiceWithout(answer, voiceId, model, done, why) {
+  const ids = answerIds(answer);
+  const keep = (/** @type {string} */ name) => answer?.[name] && typeof answer[name] === 'object' ? { [name]: answer[name] } : {};
+  const traceId = text(answer?.trace_id);
+  const requestId = text(answer?.request_id);
+  return Object.assign(new Error(`${NAME} ${done} the voice (voice_id ${voiceId}${ids ? `, ${ids}` : ''}), but ${why}.`), {
+    voiceMade: { provider: 'tokenhub', model, voice_id: voiceId, input_sensitive: false, ...keep('extra_info'), ...keep('usage'), ...keep('base_resp'),
+      ...(traceId ? { trace_id: traceId } : {}), ...(requestId ? { request_id: requestId } : {}) },
+  });
+}
+
+/**
+ * The preview of a voice just made, fetched from its link; one that cannot be fetched loses not the voice (voiceWithout).
+ * @param {any} answer @param {string} voiceId @param {string} model @param {'cloned' | 'designed'} done @param {string} link @param {RunContext} ctx
+ */
+async function previewOf(answer, voiceId, model, done, link, ctx) {
+  try { return await download(NAME, link, ctx); }
+  catch (e) { throw voiceWithout(answer, voiceId, model, done, `its preview audio could not be fetched: ${e instanceof Error ? e.message : String(e)}`); }
+}
+
+/**
+ * A MiniMax voice clone of its own (the 音色复刻 guide): the recording inline as Base64 in `audio_data`, the fixed
+ * `model`, the speech model as `tts_model`, the person's preview line as `text` (spoken in the new voice and returned
+ * as `demo_audio`, billed as speech synthesis) and `output_format: "url"` so the preview is a link to fetch here at
+ * once (a link lasts 24 h). The returned `voice_id`, `demo_audio`, `extra_info`, `usage`, `base_resp` and any ids are
+ * kept: the voice library saves them with the voice. `base_resp.status_code` other than 0 fails even on HTTP 200 (1008
+ * is the account's balance; the rest are refusals, not uncertain charges).
+ * @param {string} ttsModel the preview speech model @param {Record<string, unknown>} args @param {RunContext} ctx
+ */
+async function makeClone(ttsModel, args, ctx) {
+  const sample = needed(args, 'src');
+  const ext = extOfName(sample);
+  if (!CLONE_EXT.includes(ext)) {
+    throw new Error(`--src: MiniMax 音色复刻 takes mp3, m4a or wav recordings; ${sample} is not one.`);
+  }
+  const bytes = await ctx.read(sample);
+  if (!bytes.length) throw new Error(`--src: ${sample} is empty.`);
+  if (bytes.length > CLONE_MAX_BYTES) {
+    throw new Error(`--src: MiniMax 音色复刻 takes recordings of at most 20 MB; ${sample} is ${Math.ceil(bytes.length / 1048576)} MB. Trim it, or use a smaller copy.`);
+  }
+  const said = needed(args, 'text');
+  if (said.length > CLONE_TEXT_MAX) {
+    throw new Error(`--text: a voice-clone preview line is at most ${CLONE_TEXT_MAX} characters; this one has ${said.length}.`);
+  }
+  const path = landing('audio/clone', args.out, 'mp3');
+  const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
+  const response = await call(NAME, `${base}${MINIMAX_CLONE_PATH}`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer {key}', 'content-type': 'application/json' },
+    body: JSON.stringify({ model: CLONE_MODEL, audio_data: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'),
+      tts_model: ttsModel, text: said, output_format: 'url' }),
+  }, ctx, { keep: [400, 422, 429] });
+  if (!response.ok) {
+    const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
+    const bad = number(refused?.base_resp?.status_code);
+    if (bad !== null) {
+      await response.body?.cancel();
+      if (bad === 1008) throw noBalance(NAME);
+      const ids = answerIds(refused);
+      throw Object.assign(new Error(`${NAME} could not clone the voice: ${text(refused?.base_resp?.status_msg) || bad}${ids ? ` (${ids})` : ''}.`), { rejected: true });
+    }
+    throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
+  }
+  const answer = /** @type {any} */ (await response.json().catch(() => null));
+  if (!answer || typeof answer !== 'object') throw new Error(`${NAME} answered without a voice id.`);
+  const code = number(answer?.base_resp?.status_code);
+  if (code !== null && code !== 0) {
+    if (code === 1008) throw noBalance(NAME);
+    const ids = answerIds(answer);
+    throw Object.assign(new Error(`${NAME} could not clone the voice: ${text(answer?.base_resp?.status_msg) || code}${ids ? ` (${ids})` : ''}.`), { rejected: true });
+  }
+  if (answer?.error) {
+    const ids = answerIds(answer);
+    const why = text(answer.error.message ?? answer.error.code ?? answer.error.type) || 'error';
+    throw Object.assign(new Error(`${NAME} could not clone the voice: ${why}${ids ? ` (${ids})` : ''}.`), { rejected: true });
+  }
+  if (answer?.input_sensitive === true) {
+    const ids = answerIds(answer);
+    throw Object.assign(new Error(`${NAME} could not clone the voice: the recording was flagged as sensitive${ids ? ` (${ids})` : ''}.`), { rejected: true });
+  }
+  const voiceId = text(answer?.voice_id) || text(answer?.data?.voice_id);
+  if (!voiceId) throw new Error(`${NAME} answered without a voice id.`);
+  const link = text(answer?.demo_audio);
+  if (link && !/^https?:\/\//i.test(link)) throw voiceWithout(answer, voiceId, ttsModel, 'cloned', 'its preview audio has no web address');
+  if (!link) throw voiceWithout(answer, voiceId, ttsModel, 'cloned', 'it answered without the preview audio it was asked to make');
+  const got = await previewOf(answer, voiceId, ttsModel, 'cloned', link, ctx);
+  const ms = number(answer?.extra_info?.audio_length);
+  const extra = answer?.extra_info && typeof answer.extra_info === 'object' ? answer.extra_info : undefined;
+  const usage = answer?.usage && typeof answer.usage === 'object' ? answer.usage : undefined;
+  const baseResp = answer?.base_resp && typeof answer.base_resp === 'object' ? answer.base_resp : undefined;
+  const traceId = text(answer?.trace_id);
+  const requestId = text(answer?.request_id);
+  return {
+    files: [{ path, bytes: new Uint8Array(got.bytes) }],
+    index: [{ src: path, kind: 'sound', ...(ms !== null ? { dur: round(ms / 1000) } : {}), from: { mode: 'clone', src: sample, provider: 'tokenhub', model: ttsModel } }],
+    receipt: { provider: 'tokenhub', model: ttsModel, voice_id: voiceId, demo_audio: path, ...(ms !== null ? { dur: round(ms / 1000) } : {}),
+      input_sensitive: false, ...(extra ? { extra_info: extra } : {}), ...(usage ? { usage } : {}), ...(baseResp ? { base_resp: baseResp } : {}),
+      ...(traceId ? { trace_id: traceId } : {}), ...(requestId ? { request_id: requestId } : {}) },
+    cost: billedBy(NAME),
+  };
+}
+
+/** The guide's cap for the voice-design preview line (characters). */
+const DESIGN_TEXT_MAX = 500;
+
+/**
+ * A MiniMax voice designed from words (the 音色设计 guide): the voice described in `prompt` (gender, age, timbre,
+ * feeling, scene), a preview line in `preview_text` (at most 500 characters, spoken by the new voice and billed by
+ * its characters) and `output_format: "url"` so the preview is a link to fetch here at once (a link lasts 24 h); no
+ * recording is sent. Answers `voice_id` and `trial_audio`. The design fee is billed when the voice first speaks; a
+ * designed voice unused for 7 days is removed by the service. `base_resp.status_code` other than 0 fails even on
+ * HTTP 200 (1008 is the account's balance; the rest are refusals, not uncertain charges).
+ * @param {string} model the guide's fixed `minimax-voice-design` @param {Record<string, unknown>} args @param {RunContext} ctx
+ */
+async function makeDesign(model, args, ctx) {
+  const said = needed(args, 'prompt');
+  const line = needed(args, 'text');
+  if (line.length > DESIGN_TEXT_MAX) {
+    throw new Error(`--text: a voice-design preview line is at most ${DESIGN_TEXT_MAX} characters; this one has ${line.length}.`);
+  }
+  const path = landing('audio/design', args.out, 'mp3');
+  const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
+  const response = await call(NAME, `${base}${MINIMAX_DESIGN_PATH}`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer {key}', 'content-type': 'application/json' },
+    body: JSON.stringify({ model, prompt: said, preview_text: line, output_format: 'url' }),
+  }, ctx, { keep: [400, 422, 429] });
+  if (!response.ok) {
+    const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
+    const bad = number(refused?.base_resp?.status_code);
+    if (bad !== null) {
+      await response.body?.cancel();
+      if (bad === 1008) throw noBalance(NAME);
+      const ids = answerIds(refused);
+      throw Object.assign(new Error(`${NAME} could not design the voice: ${text(refused?.base_resp?.status_msg) || bad}${ids ? ` (${ids})` : ''}.`), { rejected: true });
+    }
+    throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
+  }
+  const answer = /** @type {any} */ (await response.json().catch(() => null));
+  if (!answer || typeof answer !== 'object') throw new Error(`${NAME} answered without a voice id.`);
+  const code = number(answer?.base_resp?.status_code);
+  if (code !== null && code !== 0) {
+    if (code === 1008) throw noBalance(NAME);
+    const ids = answerIds(answer);
+    throw Object.assign(new Error(`${NAME} could not design the voice: ${text(answer?.base_resp?.status_msg) || code}${ids ? ` (${ids})` : ''}.`), { rejected: true });
+  }
+  if (answer?.error) {
+    const ids = answerIds(answer);
+    const why = text(answer.error.message ?? answer.error.code ?? answer.error.type) || 'error';
+    throw Object.assign(new Error(`${NAME} could not design the voice: ${why}${ids ? ` (${ids})` : ''}.`), { rejected: true });
+  }
+  if (answer?.input_sensitive === true) {
+    const ids = answerIds(answer);
+    throw Object.assign(new Error(`${NAME} could not design the voice: the description was flagged as sensitive${ids ? ` (${ids})` : ''}.`), { rejected: true });
+  }
+  const voiceId = text(answer?.voice_id) || text(answer?.data?.voice_id);
+  if (!voiceId) throw new Error(`${NAME} answered without a voice id.`);
+  const link = text(answer?.trial_audio);
+  if (!link) throw voiceWithout(answer, voiceId, model, 'designed', 'it answered without the preview audio it was asked to make');
+  if (!/^https?:\/\//i.test(link)) throw voiceWithout(answer, voiceId, model, 'designed', 'its preview audio has no web address');
+  const got = await previewOf(answer, voiceId, model, 'designed', link, ctx);
+  const ms = number(answer?.extra_info?.audio_length);
+  const extra = answer?.extra_info && typeof answer.extra_info === 'object' ? answer.extra_info : undefined;
+  const usage = answer?.usage && typeof answer.usage === 'object' ? answer.usage : undefined;
+  const baseResp = answer?.base_resp && typeof answer.base_resp === 'object' ? answer.base_resp : undefined;
+  const traceId = text(answer?.trace_id);
+  const requestId = text(answer?.request_id);
+  return {
+    files: [{ path, bytes: new Uint8Array(got.bytes) }],
+    index: [{ src: path, kind: 'sound', ...(ms !== null ? { dur: round(ms / 1000) } : {}),
+      from: { mode: 'design', prompt: said, provider: 'tokenhub', model } }],
+    receipt: { provider: 'tokenhub', model, voice_id: voiceId, trial_audio: path, ...(ms !== null ? { dur: round(ms / 1000) } : {}),
+      input_sensitive: false, ...(extra ? { extra_info: extra } : {}), ...(usage ? { usage } : {}), ...(baseResp ? { base_resp: baseResp } : {}),
+      ...(traceId ? { trace_id: traceId } : {}), ...(requestId ? { request_id: requestId } : {}) },
+    cost: billedBy(NAME),
+  };
+}
+
 /**
  * A MiniMax-Speech-2.8-HD voice-over: one synchronous request with the line, its voice (`voice_setting.voice_id`, as
  * the guide names it: MiniMax's system, cloned or designed voices) and word-level subtitles asked, `output_format:
@@ -1823,6 +2059,261 @@ async function makeAsr(model, args, ctx) {
   };
 }
 
+/** The ids an erase job can be reconciled with: its task's and the request's. @param {any} answer @returns {string} */
+const eraseIds = (answer) => [...new Set([text(answer?.task_id), text(answer?.request_id), text(answer?.error?.request_id)].filter(Boolean))].join(', ');
+
+/**
+ * The refusal or failure in an erase answer (the guide's 统一错误码, on submitting or in the task), or null.
+ * `InsufficientQuota` is the account's balance; a clip that could not be read, or one too large to send inline, says
+ * what to do; the rest are refusals, not uncertain charges.
+ * @param {any} answer @param {string} src @param {string} what @returns {Error | null}
+ */
+function eraseRefusal(answer, src, what) {
+  const error = answer?.error;
+  const state = text(answer?.status);
+  if (!error && !/^(failed|cancelled|canceled|expired)$/i.test(state)) return null;
+  const code = typeof error === 'string' ? error : text(error?.code);
+  const message = typeof error === 'object' ? text(error?.message) || text(error?.message_zh) : '';
+  if (/^InsufficientQuota$/i.test(code) || /balance is insufficient/i.test(message)) return noBalance(NAME);
+  const ids = eraseIds(answer);
+  const suffix = ids ? ` (${ids})` : '';
+  const why = /^SourceFileError$/i.test(code)
+    ? `it could not download or decode ${src}. Check that the clip plays, or export it again as an MP4, then try again`
+    : /^RequestTooLarge$/i.test(code)
+      ? `${src} is too large to send from this computer (${Math.round(ERASE_BYTES / 1048576)} MB at most). Trim it, or export a smaller copy, then try again`
+      : [code, message].filter(Boolean).join(': ') || state || 'error';
+  return Object.assign(new Error(`${NAME} ${what}: ${why}${suffix}.`), { rejected: true });
+}
+
+/**
+ * The clip as the 视频擦除 guide takes it: an address when the run can give one (`ctx.link`), else
+ * `data:video/<type>;base64,` of at most 20 MB.
+ * @param {string} src @param {RunContext} ctx @returns {Promise<string>}
+ */
+async function eraseInput(src, ctx) {
+  const tooBig = () => new Error(`--src: ${NAME}'s video erase takes a clip of at most ${Math.round(ERASE_BYTES / 1048576)} MB from this computer; ${src} is larger. Trim it, or export a smaller copy.`);
+  if (ctx.link) {
+    const url = text(await ctx.link(src));
+    if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} needs a public http or https web address for ${src}: the run gave none.`);
+    return url;
+  }
+  const size = ctx.inputSize?.(src);
+  if (size !== undefined && size > ERASE_BYTES) throw tooBig();
+  const bytes = await ctx.read(src);
+  if (bytes.length > ERASE_BYTES) throw tooBig();
+  return `data:${ERASE_MIME[extOfName(src)] ?? 'video/mp4'};base64,${Buffer.from(bytes).toString('base64')}`;
+}
+
+/**
+ * WAND-EraseVibe+ video erase (the 视频擦除 guide): POST /v1/wand/tool/video-erase with `video_url` (a public address,
+ * or the clip inline) and `version` (`1.0-lite`, subtitles only; `1.0-premium`, watermarks and other overlays too)
+ * answers a `task_id`; GET /v1/wand/tool/video-erase/tasks/<task_id> is asked every few seconds until `status` is
+ * `completed`, and `output.file_url` (valid 24 hours) is the clip, fetched to `assets/video/<out>.mp4`. What to erase
+ * is found by the model: no position is sent. The job is kept with the run as it is taken (`checkpoint`), so a run
+ * started again (`resume`) waits for it instead of submitting it again.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ */
+async function makeErase(model, args, ctx) {
+  const src = needed(args, 'src');
+  const version = ERASE_VERSIONS[model];
+  if (!version) throw new Error(`${NAME} has no erase model ${model}.`);
+  const path = landing('video', args.out, 'mp4');
+  const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
+  const headers = { authorization: 'Bearer {key}' };
+  const what = 'could not erase the clip';
+  const poll = async (/** @type {string} */ id) => {
+    const got = await call(NAME, `${base}${WAND_ERASE.query}${encodeURIComponent(id)}`, { headers }, ctx);
+    const body = /** @type {any} */ (await got.json().catch(() => null));
+    if (!body || typeof body !== 'object') throw new Error(`${NAME} answered without the erase task.`);
+    return body;
+  };
+  /** @type {any} */
+  let answer;
+  let task = ctx.resume ? text(/** @type {any} */ (ctx.resume).task) : '';
+  if (task) {
+    answer = await poll(task);
+  } else {
+    const response = await call(NAME, `${base}${WAND_ERASE.path}`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ video_url: await eraseInput(src, ctx), version }),
+    }, ctx, { keep: [400, 402, 404, 413, 422, 429] });
+    if (!response.ok) {
+      const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
+      const refusal = refused && typeof refused === 'object' ? eraseRefusal(refused, src, what) : null;
+      if (refusal) { await response.body?.cancel(); throw refusal; }
+      throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
+    }
+    answer = /** @type {any} */ (await response.json().catch(() => null));
+    if (!answer || typeof answer !== 'object') throw new Error(`${NAME} did not take the erase request: no task id was answered.`);
+    const refused = eraseRefusal(answer, src, what);
+    if (refused) throw refused;
+    task = text(answer.task_id) || text(answer.id);
+    if (!task) {
+      const ids = eraseIds(answer);
+      throw new Error(`${NAME} did not take the erase request: no task id${ids ? ` (${ids})` : ''}.`);
+    }
+    await ctx.checkpoint?.({ task });
+  }
+  /* premium takes long: about an hour of asking before it is given up */
+  for (let tries = 0; ; tries++) {
+    if (/^completed$/i.test(text(answer?.status))) break;
+    const failedNow = eraseRefusal(answer, src, what);
+    if (failedNow) throw failedNow;
+    if (tries >= 1200) throw new Error(`${NAME} did not finish erasing the clip.`);
+    await sleep(polling.ms, ctx.signal);
+    answer = await poll(task);
+  }
+  const url = text(answer?.output?.file_url);
+  if (!url) throw new Error(`${NAME} answered without the erased clip.`);
+  if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} answered without an erased clip address.`);
+  const got = ctx.handOff ? null : await download(NAME, url, ctx);
+  const bytes = got ? new Uint8Array(got.bytes) : null;
+  const facts = bytes ? mp4Facts(bytes) : null;
+  const dur = facts?.seconds ?? null;
+  const size = facts?.w && facts.h ? { w: facts.w, h: facts.h } : {};
+  const taskId = text(answer?.task_id) || task;
+  const requestId = text(answer?.request_id);
+  return {
+    files: ctx.handOff ? [{ path, url, type: 'video/mp4' }] : [{ path, bytes: /** @type {Uint8Array} */ (bytes) }],
+    index: [{ src: path, kind: 'video', ...size, ...(dur !== null ? { dur } : {}), from: { mode: 'erase', src, provider: 'tokenhub', model, version } }],
+    receipt: { provider: 'tokenhub', model, src: path, of: src, ...(dur !== null ? { dur } : {}), ...(size.w ? { width: size.w, height: size.h } : {}),
+      version, ...(taskId ? { taskId } : {}), ...(requestId ? { requestId } : {}) },
+    cost: billedBy(NAME),
+  };
+}
+
+/** The ids a dubbing job can be reconciled with: its task's and the request's. @param {any} answer @returns {string} */
+const dubIds = (answer) => [...new Set([text(answer?.task_id), text(answer?.request_id), text(answer?.error?.request_id)].filter(Boolean))].join(', ');
+
+/**
+ * The refusal or failure in a dubbing answer (the guide's 统一错误码, on submitting or in the task), or null.
+ * `InsufficientQuota` is the account's balance; a source that could not be read (or has no sound to translate) and one
+ * too large to send inline say what to do; the rest are refusals, not uncertain charges.
+ * @param {any} answer @param {string} src @param {string} lang @param {string} what @returns {Error | null}
+ */
+function dubRefusal(answer, src, lang, what) {
+  const error = answer?.error;
+  const state = text(answer?.status);
+  if (!error && !/^(failed|cancelled|canceled|expired)$/i.test(state)) return null;
+  const code = typeof error === 'string' ? error : text(error?.code);
+  const message = typeof error === 'object' ? text(error?.message) || text(error?.message_zh) : '';
+  if (/^InsufficientQuota$/i.test(code) || /balance is insufficient/i.test(message)) return noBalance(NAME);
+  const ids = dubIds(answer);
+  const suffix = ids ? ` (${ids})` : '';
+  const why = /^SourceFileError$/i.test(code)
+    ? `it could not download or decode ${src}. Check that the clip plays and has sound to translate, or export it again as an MP4, then try again`
+    : /^RequestTooLarge$/i.test(code)
+      ? `${src} is too large to send from this computer (${Math.round(ERASE_BYTES / 1048576)} MB at most). Trim it, or export a smaller copy, then try again`
+      : /^InvalidParameterValue\.DstLanguage$/i.test(code)
+        ? `${NAME} does not dub into ${lang} (it takes ${DUB_LANGS.join(', ')})`
+        : [code, message].filter(Boolean).join(': ') || state || 'error';
+  return Object.assign(new Error(`${NAME} ${what}: ${why}${suffix}.`), { rejected: true });
+}
+
+/**
+ * The clip as the 视频 AI 翻译配音 guide takes it: an address when the run can give one (`ctx.link`), else
+ * `data:video/<type>;base64,` of at most 20 MB.
+ * @param {string} src @param {RunContext} ctx @returns {Promise<string>}
+ */
+async function dubInput(src, ctx) {
+  const tooBig = () => new Error(`--src: ${NAME}'s video dubbing takes a clip of at most ${Math.round(ERASE_BYTES / 1048576)} MB from this computer; ${src} is larger. Trim it, or export a smaller copy.`);
+  if (ctx.link) {
+    const url = text(await ctx.link(src));
+    if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} needs a public http or https web address for ${src}: the run gave none.`);
+    return url;
+  }
+  const size = ctx.inputSize?.(src);
+  if (size !== undefined && size > ERASE_BYTES) throw tooBig();
+  const bytes = await ctx.read(src);
+  if (bytes.length > ERASE_BYTES) throw tooBig();
+  return `data:${ERASE_MIME[extOfName(src)] ?? 'video/mp4'};base64,${Buffer.from(bytes).toString('base64')}`;
+}
+
+/**
+ * WAND video AI dubbing and translation (the 视频 AI 翻译配音 guide): POST /v1/wand/tool/dubbing with `video_url` (a
+ * public address, or the clip inline) and `dst_language` (`zh` or `en`) answers a `task_id`; GET
+ * /v1/wand/tool/dubbing/tasks/<task_id> is asked every few seconds until `status` is `completed`, and
+ * `output.file_url` (valid 24 hours) is fetched to `assets/video/<out>.mp4`. The source language is found by the
+ * service and the model is its choice: no model is sent. The result keeps the clip's length and picture, only its
+ * sound is spoken in the other language in the speaker's cloned voice. The job is kept with the run as it is taken
+ * (`checkpoint`), so a run started again (`resume`) waits for it instead of submitting it again.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ */
+async function makeDub(model, args, ctx) {
+  const src = needed(args, 'src');
+  const lang = text(args.lang);
+  if (!DUB_LANGS.includes(lang)) throw new Error(`--lang: ${NAME}'s video dubbing takes ${DUB_LANGS.join(' or ')}; ${lang || 'none was given'}.`);
+  if (!MODELS.dub.some((entry) => entry.id === model)) throw new Error(`${NAME} has no dub model ${model}.`);
+  const path = landing('video', args.out, 'mp4');
+  const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
+  const headers = { authorization: 'Bearer {key}' };
+  const what = 'could not dub the clip';
+  const poll = async (/** @type {string} */ id) => {
+    const got = await call(NAME, `${base}${WAND_DUB.query}${encodeURIComponent(id)}`, { headers }, ctx);
+    const body = /** @type {any} */ (await got.json().catch(() => null));
+    if (!body || typeof body !== 'object') throw new Error(`${NAME} answered without the dubbing task.`);
+    return body;
+  };
+  /** @type {any} */
+  let answer;
+  let task = ctx.resume ? text(/** @type {any} */ (ctx.resume).task) : '';
+  if (task) {
+    if (text(/** @type {any} */ (ctx.resume).lang) && text(/** @type {any} */ (ctx.resume).lang) !== lang) task = '';
+  }
+  if (task) {
+    answer = await poll(task);
+  } else {
+    const response = await call(NAME, `${base}${WAND_DUB.path}`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ video_url: await dubInput(src, ctx), dst_language: lang }),
+    }, ctx, { keep: [400, 402, 404, 413, 422, 429] });
+    if (!response.ok) {
+      const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
+      const refusal = refused && typeof refused === 'object' ? dubRefusal(refused, src, lang, what) : null;
+      if (refusal) { await response.body?.cancel(); throw refusal; }
+      throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
+    }
+    answer = /** @type {any} */ (await response.json().catch(() => null));
+    if (!answer || typeof answer !== 'object') throw new Error(`${NAME} did not take the dubbing request: no task id was answered.`);
+    const refused = dubRefusal(answer, src, lang, what);
+    if (refused) throw refused;
+    task = text(answer.task_id) || text(answer.id);
+    if (!task) {
+      const ids = dubIds(answer);
+      throw new Error(`${NAME} did not take the dubbing request: no task id${ids ? ` (${ids})` : ''}.`);
+    }
+    await ctx.checkpoint?.({ task, lang });
+  }
+  /* the guide asks to allow at least an hour of waiting: 1200 polls of 3 seconds */
+  for (let tries = 0; ; tries++) {
+    if (/^completed$/i.test(text(answer?.status))) break;
+    const failedNow = dubRefusal(answer, src, lang, what);
+    if (failedNow) throw failedNow;
+    if (tries >= 1200) throw new Error(`${NAME} did not finish dubbing the clip.`);
+    await sleep(polling.ms, ctx.signal);
+    answer = await poll(task);
+  }
+  const url = text(answer?.output?.file_url);
+  if (!url) throw new Error(`${NAME} answered without the dubbed clip.`);
+  if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} answered without a dubbed clip address.`);
+  const got = ctx.handOff ? null : await download(NAME, url, ctx);
+  const bytes = got ? new Uint8Array(got.bytes) : null;
+  const facts = bytes ? mp4Facts(bytes) : null;
+  const dur = facts?.seconds ?? null;
+  const size = facts?.w && facts?.h ? { w: facts.w, h: facts.h } : {};
+  const taskId = text(answer?.task_id) || task;
+  const requestId = text(answer?.request_id);
+  return {
+    files: ctx.handOff ? [{ path, url, type: 'video/mp4' }] : [{ path, bytes: /** @type {Uint8Array} */ (bytes) }],
+    index: [{ src: path, kind: 'video', ...size, ...(dur !== null ? { dur } : {}), from: { mode: 'dub', src, provider: 'tokenhub', model, dst_language: lang } }],
+    receipt: { provider: 'tokenhub', model, src: path, of: src, dst_language: lang, ...(dur !== null ? { dur } : {}), ...(size.w ? { width: size.w, height: size.h } : {}),
+      ...(taskId ? { taskId } : {}), ...(requestId ? { requestId } : {}) },
+    cost: billedBy(NAME),
+  };
+}
+
 /** @type {Provider} */
 const definition = {
   id: 'tokenhub',
@@ -1836,7 +2327,7 @@ const definition = {
   speechFormat: 'mp3',
   clones: true,
   stsVoices: true,
-  verbs: ['voice', 'image', 'video', 'tts', 'sts', 'music', 'sfx', 'asr'],
+  verbs: ['voice', 'image', 'video', 'tts', 'sts', 'clone', 'design', 'music', 'sfx', 'asr', 'erase', 'dub'],
   models: MODELS,
   /* what one of its video models makes as OpenFilm's service runs it (it can give files web addresses) */
   modelSpec: (/** @type {string} */ verb, /** @type {string} */ model) => (verb === 'video' ? videoModelSpec(model, true) : undefined),
@@ -1844,10 +2335,14 @@ const definition = {
     if (verb === 'voice') return await voices(args, ctx);
     if (verb === 'tts') return await makeTts(modelOf(MODELS, 'tts', ctx), args, ctx);
     if (verb === 'sts') return await makeSts(modelOf(MODELS, 'sts', ctx), args, ctx);
+    if (verb === 'clone') return await makeClone(modelOf(MODELS, 'clone', ctx), args, ctx);
+    if (verb === 'design') return await makeDesign(modelOf(MODELS, 'design', ctx), args, ctx);
     if (verb === 'asr') return await makeAsr(modelOf(MODELS, 'asr', ctx), args, ctx);
     if (verb === 'music') return await makeMusic(modelOf(MODELS, 'music', ctx), args, ctx);
     if (verb === 'sfx') return await makeSfx(modelOf(MODELS, 'sfx', ctx), args, ctx);
     if (verb === 'video') return await makeVideo(modelOf(MODELS, 'video', ctx), args, ctx);
+    if (verb === 'erase') return await makeErase(modelOf(MODELS, 'erase', ctx), args, ctx);
+    if (verb === 'dub') return await makeDub(modelOf(MODELS, 'dub', ctx), args, ctx);
     if (verb !== 'image') throw new Error(`${NAME} does not do ${verb}.`);
     const model = modelOf(MODELS, 'image', ctx);
     if (model === HY_IMAGE_V3_MODEL || model === HY_IMAGE_V35_MODEL) return await makeHyImage(model, args, ctx);

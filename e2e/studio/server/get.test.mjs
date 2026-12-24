@@ -11,13 +11,14 @@ import { filmCaptions, translateFilmSubtitles } from '../../../plugins/film/serv
 import { readTranscript } from '../../../packages/openfilm/studio/server/transcripts.mjs';
 import { VERBS, WEB_VERBS, WHERE_TO_CONNECT, catalog, flagHelp, pendingRuns, recoverRuns, runGet, services, subtitleTranslator } from '../../../packages/openfilm/studio/server/get.mjs';
 import { wav } from '../../../packages/openfilm/studio/server/providers/common.mjs';
-import { changeSettings, kindOf, providersFile } from '../../../packages/openfilm/studio/server/keys.mjs';
+import { changeSettings, kindOf, providersFile, readSettings } from '../../../packages/openfilm/studio/server/keys.mjs';
 import { listProviders } from '../../../packages/openfilm/studio/server/providers/index.mjs';
 import { startStudio } from '../../../packages/openfilm/studio/server/server.mjs';
 import { filmHtml, readFilmFile } from '../../../plugins/film/lib/film-doc.mjs';
 import { libraryGet, libraryVerbs } from '../../../packages/openfilm/src/library-search.mjs';
 import { bringIn } from '../../../packages/openfilm/studio/server/files.mjs';
 import { changeMediaReferences } from '../../../packages/openfilm/src/media-links.mjs';
+import { voiceAssets, voiceConnection, voiceFolder, removeVoice } from '../../../packages/openfilm/studio/server/voice-store.mjs';
 
 /* OpenFilm's service is asked what it offers: nowhere here (a port that refuses at once) */
 process.env.OPENFILM_API_URL ??= 'http://127.0.0.1:9';
@@ -95,6 +96,18 @@ function answer(call) {
       videos: [{ url: `${base}/files/hy.mp4`, audio_url: '', generate_info: '' }] }];
   }
   if (call.path === '/files/hy.mp4') return [200, Buffer.from('mp4')];
+  /* TokenHub's video erase job (the 视频擦除 guide): a submission, a task query, then the erased clip */
+  if (call.path === '/v1/wand/tool/video-erase') return [200, { task_id: 'erase-e2e', status: 'queued', request_id: 'req-erase' }];
+  if (call.path === '/v1/wand/tool/video-erase/tasks/erase-e2e') {
+    return [200, { task_id: 'erase-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/erased.mp4` }, request_id: 'req-erase-done' }];
+  }
+  if (call.path === '/files/erased.mp4') return [200, Buffer.from('erased mp4')];
+  /* TokenHub's video AI dubbing job (the 视频 AI 翻译配音 guide): a submission, a task query, then the dubbed clip */
+  if (call.path === '/v1/wand/tool/dubbing') return [200, { task_id: 'dub-e2e', status: 'queued', request_id: 'req-dub' }];
+  if (call.path === '/v1/wand/tool/dubbing/tasks/dub-e2e') {
+    return [200, { task_id: 'dub-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/dubbed.mp4` }, request_id: 'req-dub-done' }];
+  }
+  if (call.path === '/files/dubbed.mp4') return [200, Buffer.from('dubbed mp4')];
   /* TokenHub's MiniMax-Video-H3 job: a submission, a task query, then the clip it made */
   if (call.path === '/v1/wand/minimax-video-v2/generation') return [200, { task_id: 'h3-e2e', request_id: 'req-h3' }];
   if (call.path === '/v1/wand/minimax-video-v2/tasks/h3-e2e') {
@@ -119,8 +132,20 @@ function answer(call) {
   /* TokenHub's MiniMax voice clone: one synchronous request answering the voice id for the recording */
   if (call.path === '/v1/wand/minimax-tts/sync_clone') {
     return [200, { voice_id: 'minimax_cloned-e2e-0001', input_sensitive: false,
+      demo_audio: `${base}/files/clone-preview.mp3`,
+      extra_info: { audio_length: 1200, audio_sample_rate: 32000, audio_size: 24000, bitrate: 80000, word_count: 5, usage_characters: 12 },
+      usage: { total_token: 321 },
       base_resp: { status_code: 0, status_msg: 'success' }, trace_id: 'trace-clone-e2e', request_id: 'req-clone-e2e' }];
   }
+  if (call.path === '/files/clone-preview.mp3') return [200, mp3(1.2)];
+  /* TokenHub's MiniMax voice design: one synchronous request answering a new voice id and its preview line */
+  if (call.path === '/v1/wand/minimax-tts/sync_design') {
+    return [200, { voice_id: 'minimax_designed-e2e-0001', trial_audio: `${base}/files/design-preview.mp3`, input_sensitive: false,
+      extra_info: { audio_length: 1500, audio_sample_rate: 32000, usage_characters: 14 },
+      usage: { total_token: 64 },
+      base_resp: { status_code: 0, status_msg: 'success' }, trace_id: 'trace-design-e2e', request_id: 'req-design-e2e' }];
+  }
+  if (call.path === '/files/design-preview.mp3') return [200, mp3(1.5)];
   /* TokenHub's MiniMax voice query (the 音色管理 guide, §7.1): the account's voices and its voice slots */
   if (call.path === '/v1/wand/minimax-tts/resource/voice_query') {
     return [200, { base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-voices-e2e', total_count: 2,
@@ -525,6 +550,48 @@ test('video: TokenHub WAND-Vega-Video-1.0-Lite sends the prompt, resolution, dur
   assert.ok(calls.some((c) => c.path === '/v1/wand/vega-videos/tasks/wand-video-e2e'));
 });
 
+test('erase: TokenHub erases a clip of the project, sent inline with its model\'s version, and lands the erased clip; --src must be a clip', async () => {
+  const root = project();
+  writeFileSync(join(root, 'talk.mp4'), 'mp4');
+  const receipt = JSON.parse(await runGet(root, 'erase', { src: 'talk.mp4', out: 'talk-clean' }, { via: 'tokenhub', model: 'wand-video-erase-1.0-premium' }));
+  assert.equal(receipt.src, 'assets/video/talk-clean.mp4');
+  assert.equal(receipt.of, 'talk.mp4');
+  assert.equal(receipt.provider, 'tokenhub');
+  assert.equal(receipt.model, 'wand-video-erase-1.0-premium');
+  assert.equal(receipt.version, '1.0-premium');
+  assert.equal(receipt.taskId, 'erase-e2e');
+  assert.equal(readFileSync(join(root, 'assets/video/talk-clean.mp4'), 'utf8'), 'erased mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/video-erase');
+  assert.ok(submitted, 'the erase job was submitted');
+  assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(submitted.body), { video_url: `data:video/mp4;base64,${b64('mp4')}`, version: '1.0-premium' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/video-erase/tasks/erase-e2e'));
+  writeFileSync(join(root, 'still.png'), 'png');
+  await assert.rejects(runGet(root, 'erase', { src: 'still.png', out: 'x' }, { via: 'tokenhub' }), /--src wants a video file/);
+});
+
+test('dub: TokenHub dubs a clip of the project into another language, sent inline, and lands the dubbed clip; --src must be a clip and --lang one it takes', async () => {
+  const root = project();
+  writeFileSync(join(root, 'talk.mp4'), 'mp4');
+  const receipt = JSON.parse(await runGet(root, 'dub', { src: 'talk.mp4', out: 'talk-en', lang: 'en' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/video/talk-en.mp4');
+  assert.equal(receipt.of, 'talk.mp4');
+  assert.equal(receipt.provider, 'tokenhub');
+  assert.equal(receipt.model, 'wand-video-dubbing');
+  assert.equal(receipt.dst_language, 'en');
+  assert.equal(receipt.taskId, 'dub-e2e');
+  assert.equal(readFileSync(join(root, 'assets/video/talk-en.mp4'), 'utf8'), 'dubbed mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/dubbing');
+  assert.ok(submitted, 'the dubbing job was submitted');
+  assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(submitted.body), { video_url: `data:video/mp4;base64,${b64('mp4')}`, dst_language: 'en' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/dubbing/tasks/dub-e2e'));
+  writeFileSync(join(root, 'still.png'), 'png');
+  await assert.rejects(runGet(root, 'dub', { src: 'still.png', out: 'x', lang: 'en' }, { via: 'tokenhub' }), /--src wants a video file/);
+  await assert.rejects(runGet(root, 'dub', { src: 'talk.mp4', out: 'x', lang: 'ja' }, { via: 'tokenhub' }), /--lang is one of zh, en/);
+  await assert.rejects(runGet(root, 'dub', { src: 'talk.mp4', out: 'x' }, { via: 'tokenhub' }), /dub needs --lang/);
+});
+
 test('video: TokenHub hy-video-v1.5 makes a clip from the prompt with its ratio, or from one picture with a Base64 data URL, waits for the task and lands it', async () => {
   const root = project();
   const receipt = JSON.parse(await runGet(root, 'video', { out: 'hy', prompt: 'a lighthouse at dusk', 'aspect-ratio': '9:16' },
@@ -653,6 +720,234 @@ test('tts: TokenHub clones a recording with MiniMax voice clone first, then spea
   assert.ok(submitted, 'the MiniMax-Speech-2.8-HD submission was made');
   assert.deepEqual(JSON.parse(submitted.body).voice_setting, { voice_id: 'minimax_cloned-e2e-0001' });
   assert.ok(calls.indexOf(cloned) < calls.indexOf(submitted), 'the recording was cloned before the line was spoken');
+});
+
+test('clone: TokenHub clones a recording into a voice of its own with a spoken preview line, lands the preview and keeps the voice in My voices as my:<uid>', async () => {
+  const root = project();
+  mkdirSync(join(root, 'assets/upload'), { recursive: true });
+  const sample = wav(new Uint8Array([1, 2, 3, 4, 5, 6]));
+  writeFileSync(join(root, 'assets/upload/me.wav'), sample);
+  const receipt = JSON.parse(await runGet(root, 'clone', { src: 'assets/upload/me.wav', out: 'narrator', text: 'Hello from my own voice.', name: '我的旁白', language: 'zh' }, { via: 'tokenhub' }));
+  const rest = receipt;
+  const voice = voiceAssets().find((v) => v.uid === rest.voiceUid);
+  assert.ok(voice, 'the cloned voice is kept in My voices');
+  assert.equal(rest.voice, `my:${voice.uid}`);
+  assert.equal(rest.name, '我的旁白');
+  assert.equal(rest.text, 'Hello from my own voice.');
+  assert.equal(rest.voice_id, 'minimax_cloned-e2e-0001');
+  assert.equal(rest.demo_audio, 'assets/audio/clone/narrator.mp3');
+  assert.equal(rest.dur, 1.2);
+  assert.equal(rest.input_sensitive, false);
+  assert.deepEqual(rest.extra_info, { audio_length: 1200, audio_sample_rate: 32000, audio_size: 24000, bitrate: 80000, word_count: 5, usage_characters: 12 });
+  assert.deepEqual(rest.usage, { total_token: 321 });
+  assert.deepEqual(rest.base_resp, { status_code: 0, status_msg: 'success' });
+  assert.equal(rest.trace_id, 'trace-clone-e2e');
+  assert.equal(rest.request_id, 'req-clone-e2e');
+  assert.deepEqual(readFileSync(join(root, 'assets/audio/clone/narrator.mp3')), mp3(1.2), 'the preview audio is the recording the service made');
+  assert.equal(voice.provider, 'tokenhub');
+  assert.equal(voice.voiceId, 'minimax_cloned-e2e-0001');
+  assert.equal(voice.name, '我的旁白');
+  assert.equal(voice.language, 'zh');
+  assert.equal(voice.status, 'ready');
+  assert.equal(voice.preview, 'preview.mp3');
+  assert.deepEqual(voice.models, ['minimax-speech-2.8-hd']);
+  assert.equal(voice.connection, voiceConnection('tokenhub', 'tokenhub-test-0123456789'));
+  assert.deepEqual(readFileSync(join(voiceFolder(voice.uid), 'preview.mp3')), mp3(1.2));
+  assert.deepEqual(voice.clone.request, { model: 'minimax-voice-clone', tts_model: 'minimax-speech-2.8-hd', text: 'Hello from my own voice.', output_format: 'url', src: 'assets/upload/me.wav' });
+  assert.equal(voice.clone.response.voice_id, 'minimax_cloned-e2e-0001');
+  assert.equal(voice.clone.response.demo_audio, 'assets/audio/clone/narrator.mp3');
+  assert.deepEqual(voice.clone.response.usage, { total_token: 321 });
+  assert.deepEqual(voice.clone.response.base_resp, { status_code: 0, status_msg: 'success' });
+  assert.equal(voice.clone.response.provider, undefined);
+  assert.equal(voice.clone.response.model, undefined);
+  const cloned = calls.find((c) => c.path === '/v1/wand/minimax-tts/sync_clone');
+  assert.ok(cloned, 'the MiniMax voice clone request was made');
+  assert.equal(cloned.method, 'POST');
+  assert.equal(cloned.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(cloned.body), { model: 'minimax-voice-clone', audio_data: Buffer.from(sample).toString('base64'), tts_model: 'minimax-speech-2.8-hd', text: 'Hello from my own voice.', output_format: 'url' });
+
+  /* the voice speaks a voice-over with the service that made it, by the id the service gave it: no second clone */
+  calls.length = 0;
+  const spoken = JSON.parse(await runGet(root, 'tts', { out: 'line', text: SAID, voice: rest.voice }));
+  assert.equal(spoken.src, 'assets/audio/vo/line.mp3');
+  assert.equal(spoken.voiceId, 'minimax_cloned-e2e-0001');
+  assert.equal(spoken.dur, 2.8);
+  assert.ok(!calls.some((c) => c.path === '/v1/wand/minimax-tts/sync_clone'), 'the voice was not cloned again');
+  const submitted = calls.find((c) => c.path === '/v1/wand/minimax-tts/sync_tts');
+  assert.ok(submitted, 'the voice-over was spoken by TokenHub');
+  assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(submitted.body).voice_setting, { voice_id: 'minimax_cloned-e2e-0001' });
+
+  /* listed in My voices as available here, with what was asked and answered kept */
+  const listed = await (await fetch(`${studio.origin}/api/voices`, { headers: { 'x-studio-key': studio.key } })).json();
+  const shown = listed.voices.find((v) => v.uid === voice.uid);
+  assert.equal(shown.id, rest.voice);
+  assert.equal(shown.available, true);
+  assert.equal(shown.mine, true);
+  assert.equal(shown.previewUrl, `/api/voices/${voice.uid}/audio`);
+  assert.equal(shown.clone.request.text, 'Hello from my own voice.');
+  assert.equal(shown.clone.response.voice_id, 'minimax_cloned-e2e-0001');
+  const preview = await fetch(`${studio.origin}/api/voices/${voice.uid}/audio`, { headers: { 'x-studio-key': studio.key } });
+  assert.equal(preview.status, 200);
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()), mp3(1.2));
+
+  await removeVoice(voice.uid);
+});
+
+test('design: TokenHub designs a voice from words alone with a preview line, lands the preview and keeps the voice in My voices as my:<uid>', async () => {
+  const root = project();
+  const receipt = JSON.parse(await runGet(root, 'design', { prompt: 'A warm young female voice, gentle and clear', out: 'warm', text: 'Hello from a designed voice.', name: '温柔女声', language: 'zh' }, { via: 'tokenhub' }));
+  const rest = receipt;
+  const voice = voiceAssets().find((v) => v.uid === rest.voiceUid);
+  assert.ok(voice, 'the designed voice is kept in My voices');
+  assert.equal(rest.voice, `my:${voice.uid}`);
+  assert.equal(rest.name, '温柔女声');
+  assert.equal(rest.text, 'Hello from a designed voice.');
+  assert.equal(rest.voice_id, 'minimax_designed-e2e-0001');
+  assert.equal(rest.trial_audio, 'assets/audio/design/warm.mp3');
+  assert.equal(rest.dur, 1.5);
+  assert.equal(rest.input_sensitive, false);
+  assert.equal(rest.trace_id, 'trace-design-e2e');
+  assert.equal(rest.request_id, 'req-design-e2e');
+  assert.deepEqual(readFileSync(join(root, 'assets/audio/design/warm.mp3')), mp3(1.5), 'the preview audio is the recording the service made');
+  assert.equal(voice.kind, 'design');
+  assert.equal(voice.provider, 'tokenhub');
+  assert.equal(voice.voiceId, 'minimax_designed-e2e-0001');
+  assert.equal(voice.name, '温柔女声');
+  assert.equal(voice.language, 'zh');
+  assert.equal(voice.status, 'ready');
+  assert.equal(voice.preview, 'preview.mp3');
+  assert.deepEqual(voice.models, ['minimax-speech-2.8-hd'], 'a designed voice is spoken by the voice-over model, not the design model');
+  assert.equal(voice.engine, 'minimax');
+  assert.equal(voice.connection, voiceConnection('tokenhub', 'tokenhub-test-0123456789'));
+  assert.deepEqual(readFileSync(join(voiceFolder(voice.uid), 'preview.mp3')), mp3(1.5));
+  assert.deepEqual(voice.clone.request, { model: 'minimax-voice-design', prompt: 'A warm young female voice, gentle and clear', preview_text: 'Hello from a designed voice.', output_format: 'url' });
+  assert.equal(voice.clone.response.voice_id, 'minimax_designed-e2e-0001');
+  assert.equal(voice.clone.response.trial_audio, 'assets/audio/design/warm.mp3');
+  assert.equal(voice.clone.response.provider, undefined);
+  assert.equal(voice.clone.response.model, undefined);
+  const designed = calls.find((c) => c.path === '/v1/wand/minimax-tts/sync_design');
+  assert.ok(designed, 'the MiniMax voice design request was made');
+  assert.equal(designed.method, 'POST');
+  assert.equal(designed.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(designed.body), { model: 'minimax-voice-design', prompt: 'A warm young female voice, gentle and clear', preview_text: 'Hello from a designed voice.', output_format: 'url' });
+  assert.ok(!calls.some((c) => c.path === '/v1/wand/minimax-tts/sync_clone'), 'no recording was sent');
+  /* no recording was needed: nothing was uploaded */
+  assert.ok(!calls.some((c) => c.path.startsWith('/files/upload')), 'no upload was made');
+
+  /* the designed voice speaks a voice-over with the service that made it, by the id the service gave it */
+  calls.length = 0;
+  const spoken = JSON.parse(await runGet(root, 'tts', { out: 'line', text: SAID, voice: rest.voice }));
+  assert.equal(spoken.src, 'assets/audio/vo/line.mp3');
+  assert.equal(spoken.voiceId, 'minimax_designed-e2e-0001');
+  const submitted = calls.find((c) => c.path === '/v1/wand/minimax-tts/sync_tts');
+  assert.ok(submitted, 'the voice-over was spoken by TokenHub');
+  assert.deepEqual(JSON.parse(submitted.body).voice_setting, { voice_id: 'minimax_designed-e2e-0001' });
+
+  /* listed in My voices as available here, with what was asked and answered kept */
+  const listed = await (await fetch(`${studio.origin}/api/voices`, { headers: { 'x-studio-key': studio.key } })).json();
+  const shown = listed.voices.find((v) => v.uid === voice.uid);
+  assert.equal(shown.id, rest.voice);
+  assert.equal(shown.available, true);
+  assert.equal(shown.kind, 'design');
+  assert.equal(shown.previewUrl, `/api/voices/${voice.uid}/audio`);
+  assert.equal(shown.clone.request.prompt, 'A warm young female voice, gentle and clear');
+
+  await removeVoice(voice.uid);
+});
+
+test('design: the description, the preview line of at most 500 characters and --out are checked before any request is sent', async () => {
+  const root = project();
+  calls.length = 0;
+  await assert.rejects(runGet(root, 'design', { out: 'x', text: 'Hi' }, { via: 'tokenhub' }), /design needs --prompt/);
+  await assert.rejects(runGet(root, 'design', { out: 'x', prompt: 'A warm voice' }, { via: 'tokenhub' }), /design needs --text/);
+  await assert.rejects(runGet(root, 'design', { prompt: 'A warm voice', text: 'Hi' }, { via: 'tokenhub' }), /design needs --out/);
+  await assert.rejects(runGet(root, 'design', { out: 'long', prompt: 'A warm voice', text: 'x'.repeat(501) }, { via: 'tokenhub' }), /at most 500 characters/);
+  assert.equal(calls.length, 0, 'nothing was submitted');
+});
+
+test('clone: the voice belongs to the key that made it; another key, or no key, cannot speak it or list it as available', async () => {
+  const root = project();
+  mkdirSync(join(root, 'assets/upload'), { recursive: true });
+  writeFileSync(join(root, 'assets/upload/me.wav'), wav(new Uint8Array([1, 2, 3, 4, 5, 6])));
+  const { voice } = JSON.parse(await runGet(root, 'clone', { src: 'assets/upload/me.wav', out: 'kept', text: 'Kept for a while.' }, { via: 'tokenhub' }));
+  const uid = voice.slice(3);
+  try {
+    await changeSettings((s) => { s.keys.tokenhub = 'tokenhub-other-9876543210'; });
+    await assert.rejects(runGet(root, 'tts', { out: 'line', text: SAID, voice }), /cloned with another TokenHub key/);
+    const other = await readSettings();
+    assert.equal(other.keys.tokenhub, 'tokenhub-other-9876543210');
+    const listed = await (await fetch(`${studio.origin}/api/voices`, { headers: { 'x-studio-key': studio.key } })).json();
+    assert.equal(listed.voices.find((v) => v.uid === uid)?.available, false, 'not available with another key');
+    await changeSettings((s) => { delete s.keys.tokenhub; });
+    await assert.rejects(runGet(root, 'tts', { out: 'line', text: SAID, voice }), /Connect TokenHub in Settings → Services with the key that made this voice/);
+  } finally { await removeVoice(uid); }
+});
+
+test('clone: a recording the service will not clone (no balance, sensitive, refused) lands nothing and keeps no voice; the line is required', async () => {
+  const root = project();
+  mkdirSync(join(root, 'assets/upload'), { recursive: true });
+  writeFileSync(join(root, 'assets/upload/me.wav'), wav(new Uint8Array([1, 2, 3, 4, 5, 6])));
+  const before = voiceAssets().length;
+  await assert.rejects(runGet(root, 'clone', { src: 'assets/upload/me.wav', out: 'x' }, { via: 'tokenhub' }), (e) => e.code === 2 && /clone needs --text/.test(e.message));
+  await assert.rejects(runGet(root, 'clone', { src: 'assets/upload/me.wav', out: 'x', text: '   ' }, { via: 'tokenhub' }), /--text needs a value/);
+  assert.equal(calls.length, 0);
+  refuse = () => [200, { base_resp: { status_code: 1008, status_msg: 'insufficient balance' }, request_id: 'req-clone-poor' }];
+  await assert.rejects(runGet(root, 'clone', { src: 'assets/upload/me.wav', out: 'x', text: 'Hi.' }, { via: 'tokenhub' }), (e) => e.reason === 'balance' && /doesn't have enough balance/.test(e.message));
+  refuse = () => [200, { voice_id: 'minimax_cloned-e2e-0001', input_sensitive: true, base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-clone-sensitive' }];
+  await assert.rejects(runGet(root, 'clone', { src: 'assets/upload/me.wav', out: 'x', text: 'Hi.' }, { via: 'tokenhub' }), (e) => e.rejected && /flagged as sensitive/.test(e.message) && /req-clone-sensitive/.test(e.message));
+  refuse = () => [200, { base_resp: { status_code: 2013, status_msg: 'invalid audio' }, request_id: 'req-clone-bad' }];
+  await assert.rejects(runGet(root, 'clone', { src: 'assets/upload/me.wav', out: 'x', text: 'Hi.' }, { via: 'tokenhub' }), (e) => e.rejected && /could not clone the voice: invalid audio/.test(e.message) && /req-clone-bad/.test(e.message));
+  assert.equal(voiceAssets().length, before, 'no voice was kept');
+  assert.ok(!existsSync(join(root, 'assets/audio/clone')), 'no preview landed');
+});
+
+test('clone: a voice made whose preview cannot be fetched is still kept in My voices, and the run says it may be charged, not to make it again', async () => {
+  const root = project();
+  mkdirSync(join(root, 'assets/upload'), { recursive: true });
+  writeFileSync(join(root, 'assets/upload/me.wav'), wav(new Uint8Array([1, 2, 3, 4, 5, 6])));
+  const before = new Set(voiceAssets().map((v) => v.uid));
+  refuse = (call) => call.path === '/files/clone-preview.mp3' ? [404, { message: 'gone' }] : answer(call);
+  let uid = '';
+  await assert.rejects(runGet(root, 'clone', { src: 'assets/upload/me.wav', out: 'lost', text: 'Hi.', name: 'Lost preview' }, { via: 'tokenhub' }), (e) => {
+    assert.match(e.message, /TokenHub cloned the voice \(voice_id minimax_cloned-e2e-0001, trace-clone-e2e, req-clone-e2e\), but its preview audio could not be fetched/);
+    const kept = /kept in My voices as my:([\w-]+), without its preview/.exec(e.message);
+    assert.ok(kept, e.message);
+    uid = kept[1];
+    assert.match(e.message, /may have been charged\. Do not make it again without the person's approval\./);
+    return true;
+  });
+  try {
+    const voice = voiceAssets().find((v) => v.uid === uid);
+    assert.ok(voice && !before.has(uid), 'the voice was kept');
+    assert.equal(voice.voiceId, 'minimax_cloned-e2e-0001');
+    assert.equal(voice.name, 'Lost preview');
+    assert.equal(voice.status, 'ready');
+    assert.ok(!voice.preview, 'kept without a preview');
+    assert.equal(voice.clone.response.request_id, 'req-clone-e2e');
+    assert.ok(!existsSync(join(root, 'assets/audio/clone/lost.mp3')), 'no preview landed');
+  } finally { if (uid) await removeVoice(uid); }
+});
+
+test('sts: a voice TokenHub cloned is changed into by its voice id with the key that made it, not by a recording it never kept', async () => {
+  const root = project();
+  mkdirSync(join(root, 'assets/upload'), { recursive: true });
+  writeFileSync(join(root, 'assets/upload/me.wav'), wav(new Uint8Array([1, 2, 3, 4, 5, 6])));
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1:sample_rate=16000', '-ac', '1', join(root, 'assets/upload/take.wav')]);
+  const { voice } = JSON.parse(await runGet(root, 'clone', { src: 'assets/upload/me.wav', out: 'mine', text: 'Mine.' }, { via: 'tokenhub' }));
+  const uid = voice.slice(3);
+  try {
+    calls.length = 0;
+    /* routed to TokenHub, the voice's service (whose voice changing needs a public address on the person's own key) */
+    await assert.rejects(runGet(root, 'sts', { out: 'changed', src: 'assets/upload/take.wav', voice }), /TokenHub's WAND-Dubbing-STS-V1 reads the recording from a public web address/);
+    assert.ok(!calls.some((c) => c.path === '/v1/wand/minimax-tts/sync_clone'), 'not cloned again');
+    await assert.rejects(runGet(root, 'sts', { out: 'changed', src: 'assets/upload/take.wav', voice }, { via: 'elevenlabs' }), /must use the service connection it belongs to/);
+    await changeSettings((s) => { s.keys.tokenhub = 'tokenhub-other-9876543210'; });
+    await assert.rejects(runGet(root, 'sts', { out: 'changed', src: 'assets/upload/take.wav', voice }), /cloned with another TokenHub key/);
+  } finally {
+    await changeSettings((s) => { s.keys.tokenhub = 'tokenhub-test-0123456789'; });
+    await removeVoice(uid);
+  }
 });
 
 test('voice: TokenHub MiniMax voice query lists the account\'s voices in the shared fields, with its filters and voice slots', async () => {
@@ -1077,7 +1372,7 @@ test('openfilm get: what can be got here, connected, partly or not at all; wrong
       + 'Until then, take what OpenFilm\'s own library has (its verbs are free and need nothing connected), make sound and pictures in code, '
       + 'or use a service the person has a key for (with its API docs), and save them under assets/. '
       + `\`openfilm media get <what> --help\` shows what one kind takes (${media.join(', ')}).\n\n${services()}\n`);
-    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts, music, sound effects\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, sound effects, music, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), TokenHub \(images, video, voice-over, voice changing, music, sound effects, transcripts\), Volcengine \(video, images\), Xiaomi MiMo \(voice-over, transcripts\)\. In Studio, the OpenFilm logo at the top left opens Settings/);
+    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts, music, sound effects\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, sound effects, music, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), TokenHub \(images, video, voice-over, voice changing, voice cloning, voice design, music, sound effects, transcripts, subtitles and watermarks erased, video dubbing and translation\), Volcengine \(video, images\), Xiaomi MiMo \(voice-over, transcripts\)\. In Studio, the OpenFilm logo at the top left opens Settings/);
 
     /* partly: what is connected, then one line for the rest with the services that make each, then the services there
        are; never who makes what is connected */

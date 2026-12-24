@@ -270,6 +270,12 @@
       "shotList": "Shot analysis",
       "shotListAbout": "Each shot: size, angle, camera move, what happens",
       "shots": "Shot breakdown",
+      "transcribe": "Transcribe to text",
+      "transcribeDone": "Text written beside the recording",
+      "transcribeEmpty": "No speech was found in this recording",
+      "transcribeSkip": "It had a transcript already (the file has not changed): showing its text",
+      "transcribeUnavailable": "Connect a speech-to-text service in Settings → Services",
+      "transcribing": "Transcribing the recording…",
       "trim": "Trim",
       "trimApply": "Trim",
       "trimHint": "Drag the ends to keep a part · Space plays · I / O set in and out · Enter trims",
@@ -380,6 +386,64 @@
     "empty": {
       "after": "to add a node",
       "before": "Double-click the canvas"
+    },
+    "erase": {
+      "title": "Erase subtitles",
+      "caption": "Subtitles or a watermark erased, the frames filled in",
+      "lite": "Subtitles only: quick, costs least",
+      "premium": "Subtitles and watermarks: finer, slower, costs more",
+      "needsClip": "Wire in a clip to erase",
+      "none": "Connect a service that erases subtitles in Settings → Services"
+    },
+    "dub": {
+      "title": "Dub into another language",
+      "caption": "The clip's speech translated and spoken again in the speaker's voice, same picture",
+      "titleZh": "Dub into Chinese",
+      "titleEn": "Dub into English",
+      "needsClip": "Wire in a clip to dub",
+      "none": "Connect a service that dubs clips in Settings → Services"
+    },
+    "clone": {
+      "title": "Clone voice",
+      "caption": "Clones a voice from a recording, saying a preview line, into a private voice to speak any script",
+      "needsAudio": "Upload or wire in a recording of the voice to clone",
+      "needsText": "Write the preview line it will say first",
+      "none": "Connect a service that clones voices in Settings → Services",
+      "preview": "Preview line",
+      "placeholder": "Type a line for the cloned voice to say…",
+      "billing": "{provider} charges for each clone; the line says how much.",
+      "consent": "Only clone your own voice, or one you have permission to clone.",
+      "run": "Clone voice",
+      "again": "Cloned: make again to replace it",
+      "voiceReady": "Cloned: {name}",
+      "wireHint": "Wire this into a voice-over to speak in this voice",
+      "sample": "Original voice",
+      "upload": "Upload original voice",
+      "uploading": "Uploading…",
+      "replace": "Use another file",
+      "removeSample": "Remove",
+      "wired": "Using the recording wired in: {name}",
+      "sampleHint": "mp3 / m4a / wav, at most 20 MB; 10 s to 5 min works best",
+      "sampleKind": "Only mp3, m4a or wav recordings can be cloned",
+      "sampleEmpty": "This file is empty",
+      "sampleTooBig": "The recording must be at most 20 MB",
+      "sampleFailed": "The recording could not be added to the project. Try again."
+    },
+    "design": {
+      "title": "Design voice",
+      "caption": "Creates a voice from a description in words, saying a preview line, into a private voice to speak any script",
+      "needsPrompt": "Describe the voice first",
+      "needsText": "Write the preview line it will say first",
+      "none": "Connect a service that designs voices in Settings → Services",
+      "prompt": "Voice description",
+      "promptPlaceholder": "Describe the voice: gender, age, timbre, feeling, scene…",
+      "preview": "Preview line",
+      "placeholder": "Type a line for the designed voice to say…",
+      "billing": "{provider} charges for each design; the line says how much.",
+      "run": "Design voice",
+      "again": "Designed: make again to replace it",
+      "voiceReady": "Designed: {name}",
+      "wireHint": "Wire this into a voice-over to speak in this voice"
     },
     "exampleCopied": "The example’s canvas is on yours below what was there; its files are in {folder}",
     "expand": {
@@ -598,6 +662,8 @@
       "stop": "Stop",
       "stopTip": "Stop waiting. What has started still finishes and is charged; it is kept in the project's files.",
       "tts": "Voice-over",
+      "clone": "Clone voice",
+      "design": "Design voice",
       "unmadeInput": "Make what is wired in first",
       "unused": "{n} wired in not used here",
       "version": "Version {n} of {total}",
@@ -668,7 +734,10 @@
     "noteBar": {
       "fill": "Background",
       "none": "None",
-      "toChat": "Ask in chat"
+      "toChat": "Ask in chat",
+      "speak": "Read aloud",
+      "speakHint": "Read these words in a voice you pick: adds a voice-over beside it; pick the voice, then make it",
+      "speakTitle": "Voice"
     },
     "noteEmpty": "Double-click to write",
     "noteFor": {
@@ -726,12 +795,16 @@
         "music": "Describe the music, e.g. gentle piano, a little sad, 60 BPM",
         "sfx": "Describe the sound, e.g. waves on rocks, gulls far off",
         "tts": "The line to speak, e.g. The lighthouse has kept watch here for a hundred years.",
-        "video": "Describe how the camera moves and what happens, e.g. a slow push in as the lighthouse beam sweeps the sea"
+        "video": "Describe how the camera moves and what happens, e.g. a slow push in as the lighthouse beam sweeps the sea",
+        "ttsMore": "More lines (optional), read after the words above"
       },
       "tools": {
         "title": "Tools"
       },
-      "upload": "Upload"
+      "upload": "Upload",
+      "wiredRead": "Will read · from “{name}”",
+      "wiredWords": "Words wired in · from “{name}”",
+      "wiredEdit": "Find these words on the board to change them"
     },
     "paste": "Paste",
     "pick": {
@@ -768,6 +841,7 @@
         "cutout": "Cutout",
         "earlier5": "5 seconds earlier",
         "editText": "Edit text",
+        "erase": "Erased",
         "expand": "Expand",
         "exploded": "Exploded view",
         "expression": "Expression",
@@ -808,7 +882,10 @@
         "turnaround": "Character turnaround",
         "turnaround16": "Turnaround",
         "upscale": "Upscale",
-        "whiteShot": "White-background shot"
+        "whiteShot": "White-background shot",
+        "clone": "Clone voice",
+        "design": "Design voice",
+        "dub": "Dub into another language"
       },
       "needsPicture": "Wire a picture in first",
       "title": "Presets"

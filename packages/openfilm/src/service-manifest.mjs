@@ -48,7 +48,7 @@
  */
 
 /** What a service may make: `openfilm media get`'s kinds (contract.mjs Verb). */
-export const SERVICE_VERBS = Object.freeze(['voice', 'tts', 'sts', 'sfx', 'music', 'asr', 'cutout', 'image-search', 'video-search', 'image', 'video', 'translate', 'web-search', 'web-fetch']);
+export const SERVICE_VERBS = Object.freeze(['voice', 'tts', 'sts', 'clone', 'design', 'sfx', 'music', 'asr', 'cutout', 'erase', 'dub', 'image-search', 'video-search', 'image', 'video', 'translate', 'web-search', 'web-fetch']);
 /**
  * The options of a verb a service may opt into (`takes`): `openfilm media get` offers them only while the service that
  * serves the verb takes them (studio/server/get.mjs `optIn`).

@@ -14,6 +14,10 @@
  *   music         music                        --out --prompt --sec
  *   asr           transcribe a project file    --src --force
  *   cutout        a picture's background out   --src --out
+ *   erase         subtitles or a watermark     --src --out
+ *                 erased from a video clip
+ *   dub           a video clip dubbed into     --src --out --lang
+ *                 another language
  *   image-search  find pictures on the web     --out --prompt --n
  *   video-search  find video clips on the web  --out --prompt --n --orientation
  *   image         make a picture               --out --prompt --ratio --quality --transparent
@@ -27,7 +31,7 @@
  */
 
 /**
- * @typedef {'voice' | 'tts' | 'sts' | 'sfx' | 'music' | 'asr' | 'cutout' | 'image-search' | 'video-search' | 'image' | 'video' | 'translate' | 'web-search' | 'web-fetch'} Verb
+ * @typedef {'voice' | 'tts' | 'sts' | 'clone' | 'design' | 'sfx' | 'music' | 'asr' | 'cutout' | 'erase' | 'dub' | 'image-search' | 'video-search' | 'image' | 'video' | 'translate' | 'web-search' | 'web-fetch'} Verb
  */
 
 /**

@@ -99,7 +99,7 @@ function mp4(seconds) {
 }
 
 test('the WAND-Vega and Hy-Image image models, MiniMax H3, WAND-Vega-Video-1.0-Lite and hy-video-v1.5 for video, MiniMax-Speech-2.8-HD for voice-over, WAND-Dubbing-STS-V1 for voice changing, MiniMax-Music-v3.0 for music, custom-model-ll sound effects and WAND-ASR-V1 for transcripts are offered, with the guides\' shapes and limits', () => {
-  assert.deepEqual(Object.keys(MODELS), ['image', 'video', 'tts', 'sts', 'music', 'sfx', 'asr']);
+  assert.deepEqual(Object.keys(MODELS), ['image', 'video', 'tts', 'clone', 'design', 'sts', 'music', 'sfx', 'asr', 'erase', 'dub']);
   assert.deepEqual(MODELS.image.map((m) => [m.id, m.name]), [
     ['wand-vega-image-pro', 'WAND-Vega-Image-1.0-Pro'],
     ['wand-vega-image-1.5-pro', 'WAND-Vega-Image-1.5-Pro'],
@@ -153,11 +153,20 @@ test('the WAND-Vega and Hy-Image image models, MiniMax H3, WAND-Vega-Video-1.0-L
   assert.equal(MODELS.sfx[1].spec, undefined);
   assert.deepEqual(MODELS.tts.map((m) => [m.id, m.name]), [['minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD']]);
   assert.equal(MODELS.tts[0].spec, undefined);
+  assert.deepEqual(MODELS.clone.map((m) => [m.id, m.name]), [['minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD']], 'the speech model a clone speaks its preview and later lines with');
+  assert.equal(MODELS.clone[0].spec, undefined);
+  assert.deepEqual(MODELS.design.map((m) => [m.id, m.name]), [['minimax-voice-design', 'MiniMax-Voice-Design']], 'the design-only model: it designs a voice from words, it does not speak a line');
+  assert.equal(MODELS.design[0].spec, undefined);
   assert.deepEqual(MODELS.sts.map((m) => [m.id, m.name]), [['wand-dubbing-sts-v1', 'WAND-Dubbing-STS-V1']]);
   assert.equal(MODELS.sts[0].spec, undefined);
   assert.deepEqual(MODELS.asr.map((m) => [m.id, m.name]), [['wand-asr-v1', 'WAND-ASR-V1']]);
   assert.equal(MODELS.asr[0].spec, undefined);
-  assert.deepEqual(tokenhub.verbs, ['voice', 'image', 'video', 'tts', 'sts', 'music', 'sfx', 'asr']);
+  assert.deepEqual(MODELS.erase.map((m) => [m.id, m.name]), [
+    ['wand-video-erase-1.0-lite', 'WAND-EraseVibe+ 1.0-Lite'], ['wand-video-erase-1.0-premium', 'WAND-EraseVibe+ 1.0-Premium'],
+  ], 'lite first: the guide\'s default, quicker and cheaper');
+  assert.deepEqual(MODELS.dub.map((m) => [m.id, m.name]), [['wand-video-dubbing', 'WAND-Video-Dubbing']]);
+  assert.equal(MODELS.dub[0].spec, undefined);
+  assert.deepEqual(tokenhub.verbs, ['voice', 'image', 'video', 'tts', 'sts', 'clone', 'design', 'music', 'sfx', 'asr', 'erase', 'dub']);
   assert.equal(tokenhub.speechFormat, 'mp3');
   assert.equal(tokenhub.clones, true);
   assert.equal(tokenhub.stsVoices, true);
@@ -204,12 +213,19 @@ test('each model is sent to its guide\'s generation and task addresses', () => {
   assert.deepEqual(routeOf('minimax-speech-2.8-hd'), {
     path: '/v1/wand/minimax-tts/sync_tts', query: '', kind: 'tts',
   });
+  assert.deepEqual(routeOf('minimax-voice-design'), {
+    path: '/v1/wand/minimax-tts/sync_design', query: '', kind: 'design',
+  });
   assert.deepEqual(routeOf('wand-dubbing-sts-v1'), {
     path: '/v1/wand/dubbing/async_generation', query: '/v1/wand/dubbing/tasks/', kind: 'sts',
   });
   assert.deepEqual(routeOf('wand-asr-v1'), {
     path: '/v1/wand/asrproxy/sync_transcribe', query: '', kind: 'asr',
   });
+  for (const model of MODELS.erase) {
+    assert.deepEqual(routeOf(model.id), { path: '/v1/wand/tool/video-erase', query: '/v1/wand/tool/video-erase/tasks/', kind: 'erase' });
+  }
+  assert.deepEqual(routeOf('wand-video-dubbing'), { path: '/v1/wand/tool/dubbing', query: '/v1/wand/tool/dubbing/tasks/', kind: 'dub' });
   assert.throws(() => routeOf('unknown-model'), /has no model/);
   assert.throws(() => routeOf('minimax-music-v2.6'), /has no model/);
   assert.throws(() => routeOf('mureka-music-v9'), /has no model/);
@@ -1558,6 +1574,147 @@ test('tts: clone failures are refused with the reason and ids; 1008 is the accou
   });
 });
 
+/** A run whose MiniMax-Voice-Design answers at once with a new voice id and a preview audio link. */
+const answeredDesign = (extra = {}) => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  reply = (call) => {
+    if (call.method === 'POST' && call.url.pathname === '/v1/wand/minimax-tts/sync_design') {
+      return [200, { voice_id: 'minimax_designed-0001', trial_audio: `${base}/made.mp3`, input_sensitive: false,
+        extra_info: { audio_length: 4752 }, usage: { total_tokens: 50 },
+        base_resp: { status_code: 0, status_msg: 'success' }, trace_id: 'trace-design', request_id: 'req-design', ...extra }];
+    }
+    return [404, {}];
+  };
+};
+/** A voice-design run's context. */
+const desctx = (extra = {}) => ({ key: KEY, root: '', model: 'minimax-voice-design', signal: new AbortController().signal, say: () => {},
+  read: async () => new Uint8Array([1, 2, 3]), ...extra });
+
+test('design: MiniMax-Voice-Design designs a voice from words, fetches its preview audio and lands it', async () => {
+  answeredDesign();
+  seen.length = 0;
+  const result = await tokenhub.run('design', { out: 'warm', prompt: 'A warm young female voice, gentle and clear', text: 'Hello there.' }, desctx());
+  assert.deepEqual(seen.map((c) => `${c.method} ${c.url.pathname}`), [
+    'POST /v1/wand/minimax-tts/sync_design', 'GET /made.mp3',
+  ]);
+  assert.equal(seen[0].headers.authorization, `Bearer ${KEY}`);
+  assert.equal(seen[0].headers['content-type'], 'application/json');
+  assert.deepEqual(seen[0].body, {
+    model: 'minimax-voice-design', prompt: 'A warm young female voice, gentle and clear', preview_text: 'Hello there.', output_format: 'url',
+  });
+  assert.equal(seen[1].headers.authorization, undefined, 'the key is not sent for the preview file');
+  assert.equal(result.files[0].path, 'assets/audio/design/warm.mp3');
+  assert.equal(result.files[0].bytes.length, 16000);
+  assert.deepEqual(result.index, [{ src: 'assets/audio/design/warm.mp3', kind: 'sound', dur: 4.752,
+    from: { mode: 'design', prompt: 'A warm young female voice, gentle and clear', provider: 'tokenhub', model: 'minimax-voice-design' } }]);
+  assert.deepEqual(result.receipt, { provider: 'tokenhub', model: 'minimax-voice-design', voice_id: 'minimax_designed-0001',
+    trial_audio: 'assets/audio/design/warm.mp3', dur: 4.752, input_sensitive: false, extra_info: { audio_length: 4752 },
+    usage: { total_tokens: 50 }, base_resp: { status_code: 0, status_msg: 'success' }, trace_id: 'trace-design', request_id: 'req-design' });
+  assert.deepEqual(result.cost, { note: 'billed by TokenHub to your key' });
+});
+
+test('design: the voice description and the preview line are required, and the line is at most 500 characters, checked before any request is sent', async () => {
+  answeredDesign();
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('design', { out: 'x', text: 'Hi' }, desctx()), /--prompt is required\./);
+  await assert.rejects(tokenhub.run('design', { out: 'x', prompt: 'A warm voice' }, desctx()), /--text is required\./);
+  await assert.rejects(tokenhub.run('design', { out: 'long', prompt: 'A warm voice', text: 'x'.repeat(501) }, desctx()),
+    /--text: a voice-design preview line is at most 500 characters; this one has 501\./);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+  const full = await tokenhub.run('design', { out: 'full', prompt: 'A warm voice', text: 'y'.repeat(500) }, desctx());
+  assert.equal(seen[0].body.preview_text.length, 500);
+  assert.equal(full.receipt.trial_audio, 'assets/audio/design/full.mp3');
+});
+
+test('design: failures are refused with the reason and ids; 1008 is the account\'s balance; a missing voice id or preview audio says so', async () => {
+  const args = { out: 'clone', prompt: 'A warm voice', text: 'Hello there.' };
+  seen.length = 0;
+  reply = () => [200, { trace_id: 'trace-bad', request_id: 'req-bad', base_resp: { status_code: 1026, status_msg: 'input content sensitive' } }];
+  await assert.rejects(tokenhub.run('design', args, desctx()), (error) => {
+    assert.match(error.message, /TokenHub could not design the voice: input content sensitive \(trace-bad, req-bad\)\./);
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].url.pathname, '/v1/wand/minimax-tts/sync_design');
+  reply = () => [200, { base_resp: { status_code: 1008, status_msg: 'insufficient balance' } }];
+  await assert.rejects(tokenhub.run('design', args, desctx()), (error) => error.code === 'balance');
+  reply = () => [200, { error: { message: 'model is required' }, request_id: 'req-top' }];
+  await assert.rejects(tokenhub.run('design', args, desctx()), /TokenHub could not design the voice: model is required \(req-top\)\./);
+  reply = () => [400, { base_resp: { status_code: 2013, status_msg: 'invalid model or parameter' }, trace_id: 'trace-400', request_id: 'req-400' }];
+  await assert.rejects(tokenhub.run('design', args, desctx()), /TokenHub could not design the voice: invalid model or parameter \(trace-400, req-400\)\./);
+  reply = () => [401, { error: { message: 'The API Key does not exist or signature verification failed.' } }];
+  await assert.rejects(tokenhub.run('design', args, desctx()), /did not accept your key \(401\)/);
+  reply = () => [200, { input_sensitive: false, base_resp: { status_code: 0, status_msg: 'success' } }];
+  await assert.rejects(tokenhub.run('design', args, desctx()), /answered without a voice id/);
+  reply = () => [200, null];
+  await assert.rejects(tokenhub.run('design', args, desctx()), /answered without a voice id/);
+  reply = () => [200, { voice_id: 'v', input_sensitive: true, base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-sensitive' }];
+  await assert.rejects(tokenhub.run('design', args, desctx()), (error) => {
+    assert.match(error.message, /TokenHub could not design the voice: the description was flagged as sensitive \(req-sensitive\)\./);
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  reply = () => [200, { voice_id: 'v', base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-none' }];
+  await assert.rejects(tokenhub.run('design', args, desctx()), (error) => {
+    assert.match(error.message, /TokenHub designed the voice \(voice_id v, req-none\), but it answered without the preview audio it was asked to make\./);
+    assert.equal(error.voiceMade.voice_id, 'v');
+    assert.equal(error.voiceMade.request_id, 'req-none');
+    return true;
+  });
+  reply = () => [200, { voice_id: 'v', trial_audio: 'not a link', base_resp: { status_code: 0, status_msg: 'success' } }];
+  await assert.rejects(tokenhub.run('design', args, desctx()), (error) => /its preview audio has no web address/.test(error.message) && error.voiceMade?.voice_id === 'v');
+});
+
+test('design: a preview that cannot be fetched loses not the voice: the error carries its voice id and the answer\'s ids', async () => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  reply = (call) => call.url.pathname === '/v1/wand/minimax-tts/sync_design'
+    ? [200, { voice_id: 'minimax_designed-0002', trial_audio: `${base}/gone.mp3`, extra_info: { audio_length: 1000 }, usage: { total_tokens: 9 },
+      base_resp: { status_code: 0, status_msg: 'success' }, trace_id: 'trace-d', request_id: 'req-d' }]
+    : [404, {}];
+  await assert.rejects(tokenhub.run('design', { out: 'warm', prompt: 'A warm voice', text: 'Hello there.' }, desctx()), (error) => {
+    assert.match(error.message, /TokenHub designed the voice \(voice_id minimax_designed-0002, trace-d, req-d\), but its preview audio could not be fetched/);
+    assert.deepEqual(error.voiceMade, { provider: 'tokenhub', model: 'minimax-voice-design', voice_id: 'minimax_designed-0002', input_sensitive: false,
+      extra_info: { audio_length: 1000 }, usage: { total_tokens: 9 }, base_resp: { status_code: 0, status_msg: 'success' }, trace_id: 'trace-d', request_id: 'req-d' });
+    assert.notEqual(error.rejected, true, 'not a refusal: the voice was made');
+    return true;
+  });
+});
+
+/** A voice-clone run's context: the recording given with --src. */
+const clonectx = (extra = {}) => ({ key: KEY, root: '', model: 'minimax-speech-2.8-hd', signal: new AbortController().signal, say: () => {},
+  read: async () => new Uint8Array([9, 8, 7]), ...extra });
+
+test('clone: MiniMax 音色复刻 clones the recording, fetches its preview and lands it; a preview that cannot be fetched keeps the voice id', async () => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  let preview = `${base}/made.mp3`;
+  reply = (call) => call.url.pathname === '/v1/wand/minimax-tts/sync_clone'
+    ? [200, { voice_id: 'minimax_cloned-0001', demo_audio: preview, extra_info: { audio_length: 2000 },
+      base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-clone' }]
+    : [404, {}];
+  seen.length = 0;
+  const args = { out: 'me', src: 'assets/upload/me.wav', text: 'Hello there.' };
+  const result = await tokenhub.run('clone', args, clonectx());
+  assert.deepEqual(seen.map((c) => `${c.method} ${c.url.pathname}`), ['POST /v1/wand/minimax-tts/sync_clone', 'GET /made.mp3']);
+  assert.deepEqual(seen[0].body, { model: 'minimax-voice-clone', audio_data: Buffer.from([9, 8, 7]).toString('base64'),
+    tts_model: 'minimax-speech-2.8-hd', text: 'Hello there.', output_format: 'url' });
+  assert.equal(result.files[0].path, 'assets/audio/clone/me.mp3');
+  assert.equal(result.receipt.voice_id, 'minimax_cloned-0001');
+  assert.equal(result.receipt.demo_audio, 'assets/audio/clone/me.mp3');
+  assert.equal(result.receipt.request_id, 'req-clone');
+
+  preview = `${base}/gone.mp3`;
+  await assert.rejects(tokenhub.run('clone', args, clonectx()), (error) => {
+    assert.match(error.message, /TokenHub cloned the voice \(voice_id minimax_cloned-0001, req-clone\), but its preview audio could not be fetched/);
+    assert.equal(error.voiceMade.voice_id, 'minimax_cloned-0001');
+    assert.equal(error.voiceMade.model, 'minimax-speech-2.8-hd');
+    return true;
+  });
+  preview = 'not a link';
+  await assert.rejects(tokenhub.run('clone', args, clonectx()), (error) => error.voiceMade?.voice_id === 'minimax_cloned-0001');
+  await assert.rejects(tokenhub.run('clone', { ...args, src: 'assets/upload/me.mp4' }, clonectx()), /takes mp3, m4a or wav recordings/);
+});
+
 test('tts: an answer without audio or with an address that is no link is refused', async () => {
   reply = () => [200, { status: 'completed', data: { status: 1 }, base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-empty' }];
   await assert.rejects(tokenhub.run('tts', { text: 'x', out: 'none', voice: 'v' }, tctx()), /answered without the voice-over/);
@@ -2075,4 +2232,182 @@ test('asr: speech over 75 MB is refused before any request', async () => {
   await assert.rejects(tokenhub.run('asr', { src: 'assets/long.wav' }, actx({ read: async () => big })),
     /transcribes at most 30 minutes of audio or video, files of at most 75 MB sent inline \(100 MB as Base64\); assets\/long\.wav is 76 MB/);
   assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+/** A run whose erase job is submitted, asked about while it runs, and completed with the clip. */
+const answeredErase = (steps = ['queued', 'in_progress']) => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  let asked = 0;
+  reply = (call) => {
+    if (call.method === 'POST' && call.url.pathname === '/v1/wand/tool/video-erase') return [200, { task_id: 'erase-1', status: 'queued', request_id: 'req-1' }];
+    if (call.url.pathname === '/v1/wand/tool/video-erase/tasks/erase-1') {
+      const status = steps[asked++];
+      return [200, status ? { task_id: 'erase-1', status, progress: 50, request_id: 'req-q' }
+        : { task_id: 'erase-1', status: 'completed', progress: 100, output: { file_url: `${base}/made.mp4` }, request_id: 'req-2' }];
+    }
+    return [404, {}];
+  };
+};
+const ectx = (extra = {}) => ({ key: KEY, root: '', model: 'wand-video-erase-1.0-lite', signal: new AbortController().signal, say: () => {},
+  read: async () => new Uint8Array([1, 2, 3]), ...extra });
+
+test('erase: lite sends the clip inline as a data URL with version 1.0-lite, waits for the task and lands the clip', async () => {
+  answeredErase();
+  seen.length = 0;
+  const made = await tokenhub.run('erase', { src: 'assets/video/talk.mov', out: 'talk-clean' }, ectx());
+  const post = seen[0];
+  assert.equal(post.method, 'POST');
+  assert.equal(post.url.pathname, '/v1/wand/tool/video-erase');
+  assert.equal(post.headers.authorization, `Bearer ${KEY}`);
+  assert.deepEqual(post.body, { video_url: `data:video/quicktime;base64,${Buffer.from([1, 2, 3]).toString('base64')}`, version: '1.0-lite' });
+  assert.deepEqual(seen.slice(1).map((c) => c.url.pathname), [
+    '/v1/wand/tool/video-erase/tasks/erase-1', '/v1/wand/tool/video-erase/tasks/erase-1', '/v1/wand/tool/video-erase/tasks/erase-1', '/made.mp4',
+  ]);
+  assert.equal(made.files[0].path, 'assets/video/talk-clean.mp4');
+  assert.deepEqual(Buffer.from(made.files[0].bytes).toString(), 'mp4');
+  assert.deepEqual(made.index[0], { src: 'assets/video/talk-clean.mp4', kind: 'video',
+    from: { mode: 'erase', src: 'assets/video/talk.mov', provider: 'tokenhub', model: 'wand-video-erase-1.0-lite', version: '1.0-lite' } });
+  assert.deepEqual(made.receipt, { provider: 'tokenhub', model: 'wand-video-erase-1.0-lite', src: 'assets/video/talk-clean.mp4', of: 'assets/video/talk.mov',
+    version: '1.0-lite', taskId: 'erase-1', requestId: 'req-2' });
+});
+
+test('erase: premium sends version 1.0-premium, a linked clip by its address, and a hand-off keeps the result link', async () => {
+  answeredErase([]);
+  seen.length = 0;
+  const made = await tokenhub.run('erase', { src: 'assets/video/a.mp4', out: 'a' }, ectx({
+    model: 'wand-video-erase-1.0-premium', link: async () => 'https://files.example/a.mp4', handOff: true,
+    read: async () => { throw new Error('a linked clip is not read'); } }));
+  assert.deepEqual(seen[0].body, { video_url: 'https://files.example/a.mp4', version: '1.0-premium' });
+  assert.equal(made.files[0].url, `${process.env.OPENFILM_TOKENHUB_URL}/made.mp4`);
+  assert.equal(made.files[0].type, 'video/mp4');
+  assert.ok(!seen.some((c) => c.url.pathname === '/made.mp4'), 'a hand-off run does not download it');
+});
+
+test('erase: a clip over 20 MB, or no --src, is refused before any request is sent', async () => {
+  answeredErase();
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('erase', { src: 'assets/video/big.mp4', out: 'x' }, ectx({ read: async () => new Uint8Array(20 * 1024 * 1024 + 1) })), /at most 20 MB/);
+  await assert.rejects(tokenhub.run('erase', { src: 'assets/video/big.mp4', out: 'x' }, ectx({ inputSize: () => 21 * 1024 * 1024 })), /at most 20 MB/);
+  await assert.rejects(tokenhub.run('erase', { out: 'x' }, ectx()), /src/);
+  assert.equal(seen.length, 0);
+});
+
+test('erase: InsufficientQuota is the balance; SourceFileError and RequestTooLarge say what to do; failed tasks keep their ids', async () => {
+  reply = () => [402, { error: { code: 'InsufficientQuota', message: 'The account balance is insufficient.' }, request_id: 'r-1' }];
+  await assert.rejects(tokenhub.run('erase', { src: 'assets/video/a.mp4', out: 'a' }, ectx()), (e) => e.code === 'balance');
+  reply = () => [413, { error: { code: 'RequestTooLarge', message: 'The request entity is larger than the limit allowed.' }, request_id: 'r-2' }];
+  await assert.rejects(tokenhub.run('erase', { src: 'assets/video/a.mp4', out: 'a' }, ectx()), (e) => e.rejected && /too large to send/.test(e.message) && /r-2/.test(e.message));
+  reply = (call) => call.method === 'POST' ? [200, { task_id: 'erase-9', status: 'queued', request_id: 'r-3' }]
+    : [200, { task_id: 'erase-9', status: 'failed', progress: 0, error: { code: 'SourceFileError', message: 'The source file could not be downloaded or decoded.' }, request_id: 'r-4' }];
+  await assert.rejects(tokenhub.run('erase', { src: 'assets/video/a.mp4', out: 'a' }, ectx()), (e) => e.rejected && /could not download or decode assets\/video\/a\.mp4/.test(e.message) && /erase-9/.test(e.message));
+  reply = (call) => call.method === 'POST' ? [200, { task_id: 'erase-8', status: 'queued' }]
+    : [200, { task_id: 'erase-8', status: 'failed', error: { code: 'FailedOperation', message: 'Operation failed.' }, request_id: 'r-5' }];
+  await assert.rejects(tokenhub.run('erase', { src: 'assets/video/a.mp4', out: 'a' }, ectx()), /FailedOperation: Operation failed\. \(erase-8, r-5\)/);
+  reply = (call) => call.method === 'POST' ? [200, { request_id: 'r-6' }] : [404, {}];
+  await assert.rejects(tokenhub.run('erase', { src: 'assets/video/a.mp4', out: 'a' }, ectx()), /no task id \(r-6\)/);
+  reply = (call) => call.method === 'POST' ? [200, { task_id: 'erase-7' }] : [200, { task_id: 'erase-7', status: 'completed', output: {} }];
+  await assert.rejects(tokenhub.run('erase', { src: 'assets/video/a.mp4', out: 'a' }, ectx()), /without the erased clip/);
+});
+
+test('erase: the task is kept as it is taken, and a run given it back waits for it instead of submitting again', async () => {
+  answeredErase([]);
+  const kept = [];
+  await tokenhub.run('erase', { src: 'assets/video/a.mp4', out: 'a' }, ectx({ checkpoint: async (job) => { kept.push(job); } }));
+  assert.deepEqual(kept, [{ task: 'erase-1' }]);
+  answeredErase(['in_progress']);
+  seen.length = 0;
+  const made = await tokenhub.run('erase', { src: 'assets/video/a.mp4', out: 'a' }, ectx({ resume: { task: 'erase-1' } }));
+  assert.ok(!seen.some((c) => c.method === 'POST'), 'nothing is submitted again');
+  assert.equal(made.receipt.taskId, 'erase-1');
+});
+
+/** A run whose video dubbing job is submitted, asked about while it runs, and completed with the dubbed clip. */
+const answeredDub = (steps = ['queued', 'in_progress']) => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  let asked = 0;
+  reply = (call) => {
+    if (call.method === 'POST' && call.url.pathname === '/v1/wand/tool/dubbing') return [200, { task_id: 'dub-1', status: 'queued', request_id: 'req-1' }];
+    if (call.url.pathname === '/v1/wand/tool/dubbing/tasks/dub-1') {
+      const status = steps[asked++];
+      return [200, status ? { task_id: 'dub-1', status, progress: 0, request_id: 'req-q' }
+        : { task_id: 'dub-1', status: 'completed', progress: 100, output: { file_url: `${base}/made.mp4` }, request_id: 'req-2' }];
+    }
+    return [404, {}];
+  };
+};
+const dctx = (extra = {}) => ({ key: KEY, root: '', model: 'wand-video-dubbing', signal: new AbortController().signal, say: () => {},
+  read: async () => new Uint8Array([1, 2, 3]), ...extra });
+
+test('dub: sends the clip inline and dst_language, waits for the task and lands the dubbed clip', async () => {
+  answeredDub();
+  seen.length = 0;
+  const made = await tokenhub.run('dub', { src: 'assets/video/talk.mov', out: 'talk-en', lang: 'en' }, dctx());
+  const post = seen[0];
+  assert.equal(post.method, 'POST');
+  assert.equal(post.url.pathname, '/v1/wand/tool/dubbing');
+  assert.equal(post.headers.authorization, `Bearer ${KEY}`);
+  assert.deepEqual(post.body, { video_url: `data:video/quicktime;base64,${Buffer.from([1, 2, 3]).toString('base64')}`, dst_language: 'en' });
+  assert.deepEqual(seen.slice(1).map((c) => c.url.pathname), [
+    '/v1/wand/tool/dubbing/tasks/dub-1', '/v1/wand/tool/dubbing/tasks/dub-1', '/v1/wand/tool/dubbing/tasks/dub-1', '/made.mp4',
+  ]);
+  assert.equal(made.files[0].path, 'assets/video/talk-en.mp4');
+  assert.deepEqual(Buffer.from(made.files[0].bytes).toString(), 'mp4');
+  assert.deepEqual(made.index[0], { src: 'assets/video/talk-en.mp4', kind: 'video',
+    from: { mode: 'dub', src: 'assets/video/talk.mov', provider: 'tokenhub', model: 'wand-video-dubbing', dst_language: 'en' } });
+  assert.deepEqual(made.receipt, { provider: 'tokenhub', model: 'wand-video-dubbing', src: 'assets/video/talk-en.mp4', of: 'assets/video/talk.mov',
+    dst_language: 'en', taskId: 'dub-1', requestId: 'req-2' });
+});
+
+test('dub: a linked clip goes by its address, a hand-off keeps the result link, zh is taken', async () => {
+  answeredDub([]);
+  seen.length = 0;
+  const made = await tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'zh' }, dctx({
+    link: async () => 'https://files.example/a.mp4', handOff: true,
+    read: async () => { throw new Error('a linked clip is not read'); } }));
+  assert.deepEqual(seen[0].body, { video_url: 'https://files.example/a.mp4', dst_language: 'zh' });
+  assert.equal(made.files[0].url, `${process.env.OPENFILM_TOKENHUB_URL}/made.mp4`);
+  assert.equal(made.files[0].type, 'video/mp4');
+  assert.ok(!seen.some((c) => c.url.pathname === '/made.mp4'), 'a hand-off run does not download it');
+});
+
+test('dub: a clip over 20 MB, no --src, no --lang or one other than zh|en is refused before any request is sent', async () => {
+  answeredDub();
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/big.mp4', out: 'x', lang: 'en' }, dctx({ read: async () => new Uint8Array(20 * 1024 * 1024 + 1) })), /at most 20 MB/);
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/big.mp4', out: 'x', lang: 'en' }, dctx({ inputSize: () => 21 * 1024 * 1024 })), /at most 20 MB/);
+  await assert.rejects(tokenhub.run('dub', { out: 'x', lang: 'en' }, dctx()), /src/);
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'x' }, dctx()), /--lang.*takes zh or en; none was given/);
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'x', lang: 'ja' }, dctx()), /--lang.*takes zh or en; ja/);
+  assert.equal(seen.length, 0);
+});
+
+test('dub: InsufficientQuota is the balance; SourceFileError and RequestTooLarge say what to do; failed tasks keep their ids', async () => {
+  reply = () => [402, { error: { code: 'InsufficientQuota', message: 'The account balance is insufficient.' }, request_id: 'r-1' }];
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'en' }, dctx()), (e) => e.code === 'balance');
+  reply = () => [413, { error: { code: 'RequestTooLarge', message: 'The request entity is larger than the limit allowed.' }, request_id: 'r-2' }];
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'en' }, dctx()), (e) => e.rejected && /too large to send/.test(e.message) && /r-2/.test(e.message));
+  reply = () => [400, { error: { code: 'InvalidParameterValue.DstLanguage', message: 'The value of dst_language is not supported.' }, request_id: 'r-l' }];
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'en' }, dctx()), (e) => e.rejected && /does not dub into en/.test(e.message));
+  reply = (call) => call.method === 'POST' ? [200, { task_id: 'dub-9', status: 'queued', request_id: 'r-3' }]
+    : [200, { task_id: 'dub-9', status: 'failed', progress: 0, error: { code: 'SourceFileError', message: 'The source file could not be downloaded or decoded.' }, request_id: 'r-4' }];
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'en' }, dctx()), (e) => e.rejected && /could not download or decode assets\/video\/a\.mp4/.test(e.message) && /has sound to translate/.test(e.message) && /dub-9/.test(e.message));
+  reply = (call) => call.method === 'POST' ? [200, { task_id: 'dub-8', status: 'queued' }]
+    : [200, { task_id: 'dub-8', status: 'failed', error: { code: 'FailedOperation', message: 'Operation failed.' }, request_id: 'r-5' }];
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'en' }, dctx()), /FailedOperation: Operation failed\. \(dub-8, r-5\)/);
+  reply = (call) => call.method === 'POST' ? [200, { request_id: 'r-6' }] : [404, {}];
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'en' }, dctx()), /no task id \(r-6\)/);
+  reply = (call) => call.method === 'POST' ? [200, { task_id: 'dub-7' }] : [200, { task_id: 'dub-7', status: 'completed', output: {} }];
+  await assert.rejects(tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'en' }, dctx()), /without the dubbed clip/);
+});
+
+test('dub: the task is kept as it is taken (with its language), and a run given it back waits for it instead of submitting again', async () => {
+  answeredDub([]);
+  const kept = [];
+  await tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'zh' }, dctx({ checkpoint: async (job) => { kept.push(job); } }));
+  assert.deepEqual(kept, [{ task: 'dub-1', lang: 'zh' }]);
+  answeredDub(['in_progress']);
+  seen.length = 0;
+  const made = await tokenhub.run('dub', { src: 'assets/video/a.mp4', out: 'a', lang: 'zh' }, dctx({ resume: { task: 'dub-1', lang: 'zh' } }));
+  assert.ok(!seen.some((c) => c.method === 'POST'), 'nothing is submitted again');
+  assert.equal(made.receipt.taskId, 'dub-1');
 });

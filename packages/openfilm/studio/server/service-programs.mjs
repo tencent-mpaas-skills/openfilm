@@ -21,7 +21,7 @@
  *                   → NDJSON lines as it runs: `{ said }`, blank lines while it works (so a run of minutes is not cut
  *                   off), and last `{ done: { files: [{ path, size } | { path, url, type? }], index, receipt, cost?,
  *                   complete? } }` or `{ failed: { message, status?, code?, limit?, rejected?, answered?, unreached?,
- *                   mediaUncertain? } }`
+ *                   mediaUncertain?, voiceMade? } }` (`voiceMade`: a voice made before the run failed, kept all the same)
  *   POST /s/land    { run, file, target } → {}   a file it made written at `target` (an absolute path Studio chose)
  *   POST /s/finish  { run, complete? } → {}   its `complete` (when asked), then its `cleanup`; the run let go
  *   POST /s/check   { account } → {}, or 400 with why   what was pasted beside the key, held to its `checkAccount`
@@ -170,6 +170,10 @@ export function hostedProvider({ id, plugin, decl, shown }) {
         if (failed) {
           const error = Object.assign(new Error(typeof failed.message === 'string' ? failed.message : `${name} failed.`), Object.fromEntries(SAID.flatMap((k) => (failed[k] === undefined ? [] : [[k, failed[k]]]))));
           if (failed.name === 'AbortError') error.name = 'AbortError';
+          const voiceMade = failed.voiceMade;
+          if (voiceMade && typeof voiceMade === 'object' && !Array.isArray(voiceMade) && typeof voiceMade.voice_id === 'string' && voiceMade.voice_id) {
+            Object.assign(error, { voiceMade });
+          }
           throw error;
         }
         if (!done) throw Object.assign(new Error(`${name}: the plugins' host stopped before it said what the run made.`), { mediaUncertain: true });

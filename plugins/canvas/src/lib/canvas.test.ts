@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  askedNode, canvasId, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, undo, withVersion,
+  askedNode, isCloneSample, madeFits, madePath, repairNames, switchSound, spokenText, canvasId, canvasKey, wiredVoice, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, undo, withVersion,
   type CanvasDoc,
 } from './canvas.ts';
 
@@ -284,4 +284,178 @@ test('a board changed here and by an agent meanwhile merges by node: each side k
   /* nothing changed on one side: the other's whole */
   assert.equal(canvasKey(mergeCanvasDocs(base, base, theirs)), canvasKey(readCanvasDoc(theirs)));
   assert.equal(canvasKey(mergeCanvasDocs(base, ours, base)), canvasKey(readCanvasDoc(ours)));
+});
+
+test('a cloned voice made on the board speaks in a voice-over wired from it', () => {
+  const doc: CanvasDoc = {
+    nodes: [
+      { id: 'rec', x: 0, y: 0, path: 'assets/me.wav' },
+      { id: 'c', x: 0, y: 0, make: 'tts', preset: 'clone', prompt: '', opts: { text: 'Hello there', voice: 'my:abc', voiceName: 'Me' }, path: 'assets/clone/x.mp3', versions: ['assets/clone/x.mp3'] },
+      { id: 't', x: 0, y: 0, make: 'tts', prompt: '' },
+      { id: 't2', x: 0, y: 0, make: 'tts', prompt: '', opts: { voice: 'en-US-1' } },
+    ],
+    edges: [{ id: 'e1', from: 'rec', to: 'c' }, { id: 'e2', from: 'c', to: 't' }, { id: 'e3', from: 'c', to: 't2' }],
+  };
+  const media = (p: string) => (p.endsWith('.mp3') || p.endsWith('.wav') ? 'audio' as const : null);
+  const into = inputsOf(doc, 't', media);
+  assert.equal(into.length, 1);
+  assert.equal(wiredVoice(into), 'my:abc');
+  const t = doc.nodes[2] as Extract<CanvasDoc['nodes'][number], { make: unknown }>;
+  const asked = askedNode(t, into, { nameOf: () => '', sizeOf: () => undefined, voice: 'en-US-1' });
+  assert.equal(asked.opts?.voice, 'my:abc');
+  const req = makeRequest(t, into, 'say', undefined);
+  assert.deepEqual(req, { verb: 'tts', args: { out: 'say', text: '', voice: 'my:abc' }, unused: 0 });
+  /* a voice picked on the node wins over the one wired in */
+  const picked = inputsKey(t, into);
+  const own = makeRequest({ ...t, opts: { voice: 'en-US-1' } }, into, 'say', undefined);
+  assert.equal(own.args.voice, 'en-US-1');
+  assert.equal(own.unused, 1);
+  assert.notEqual(picked, inputsKey({ ...t, opts: { voice: 'en-US-1' } }, into));
+});
+
+test('a board keeps the preview text and the cloned voice a clone node carries', () => {
+  const doc = readCanvasDoc({ nodes: [{ id: 'c', x: 0, y: 0, make: 'tts', preset: 'clone', opts: { text: 'Hello', voice: 'my:abc', voiceName: 'Me', bogus: 1 }, versions: ['assets/a.mp3'], path: 'assets/a.mp3' }], edges: [] });
+  const c = doc.nodes[0] as Extract<CanvasDoc['nodes'][number], { make: unknown }>;
+  assert.deepEqual(c.opts, { text: 'Hello', voice: 'my:abc', voiceName: 'Me' });
+  /* the voice the clone made is kept on the node when it lands, and counts as asked for */
+  const landed = withVersion({ ...c, opts: { text: 'Hello' } }, { path: 'assets/a.mp3', made: 'k', opts: { voice: 'my:abc', voiceName: 'Me' } });
+  assert.deepEqual(landed.opts, { text: 'Hello', voice: 'my:abc', voiceName: 'Me' });
+  assert.equal(landed.path, 'assets/a.mp3');
+});
+
+test('a designed voice made on the board speaks in a voice-over wired from it, and a board keeps its description and preview text', () => {
+  const doc: CanvasDoc = {
+    nodes: [
+      { id: 'd', x: 0, y: 0, make: 'tts', preset: 'design', prompt: '', opts: { describe: 'A warm young female voice', text: 'Hello there', voice: 'my:def', voiceName: 'Warm' }, path: 'assets/audio/design/x.mp3', versions: ['assets/audio/design/x.mp3'] },
+      { id: 't', x: 0, y: 0, make: 'tts', prompt: '' },
+    ],
+    edges: [{ id: 'e1', from: 'd', to: 't' }],
+  };
+  const media = (p: string) => (p.endsWith('.mp3') ? 'audio' as const : null);
+  const into = inputsOf(doc, 't', media);
+  assert.equal(into.length, 1);
+  assert.equal(wiredVoice(into), 'my:def');
+  const t = doc.nodes[1] as Extract<CanvasDoc['nodes'][number], { make: unknown }>;
+  const asked = askedNode(t, into, { nameOf: () => '', sizeOf: () => undefined, voice: 'en-US-1' });
+  assert.equal(asked.opts?.voice, 'my:def');
+  const req = makeRequest(t, into, 'say', undefined);
+  assert.deepEqual(req, { verb: 'tts', args: { out: 'say', text: '', voice: 'my:def' }, unused: 0 });
+  const read = readCanvasDoc({ nodes: [{ id: 'd', x: 0, y: 0, make: 'tts', preset: 'design', opts: { describe: 'A warm young female voice', text: 'Hello', voice: 'my:def', voiceName: 'Warm', bogus: 1 }, versions: ['assets/a.mp3'], path: 'assets/a.mp3' }], edges: [] });
+  const d = read.nodes[0] as Extract<CanvasDoc['nodes'][number], { make: unknown }>;
+  assert.deepEqual(d.opts, { describe: 'A warm young female voice', text: 'Hello', voice: 'my:def', voiceName: 'Warm' });
+});
+
+test('a clone node keeps the recording uploaded on it; switched to another kind, it is kept but never sent', () => {
+  const read = readCanvasDoc({ nodes: [{ id: 'c', x: 0, y: 0, make: 'tts', preset: 'clone', opts: { text: 'Hello', sample: 'assets/upload/me.wav' } }], edges: [] });
+  const c = read.nodes[0] as Extract<CanvasDoc['nodes'][number], { make: unknown }>;
+  assert.equal(c.opts?.sample, 'assets/upload/me.wav');
+  for (const make of ['tts', 'music', 'sfx'] as const) {
+    const switched = { ...c, make, preset: undefined, prompt: 'words', opts: { ...c.opts, voice: 'v' } };
+    const req = makeRequest(switched, [], 'out', undefined);
+    assert.ok(!JSON.stringify(req.args).includes('me.wav'), `${make} is not sent the clone's recording`);
+    assert.equal(req.unused, 0);
+  }
+});
+
+test('names saved untranslated by an earlier version are said in words again; others are left as they are', () => {
+  const words: Record<string, string> = { 'plugin.canvas.canvas.presets.names.design': '音色设计' };
+  const t = (key: string) => words[key] ?? key;
+  const doc = readCanvasDoc({ nodes: [
+    { id: 'a', x: 0, y: 0, text: 'x', title: 'plugin.canvas.canvas.presets.names.design_转为文字' },
+    { id: 'b', x: 0, y: 0, make: 'tts', title: 'plugin.canvas.canvas.presets.names.design_转为文字_语音 2' },
+    { id: 'c', x: 0, y: 0, make: 'tts', title: 'plugin.canvas.canvas.presets.names.unknown_x' },
+    { id: 'd', x: 0, y: 0, text: 'y', title: '旁白' },
+  ], edges: [] });
+  const fixed = repairNames(doc, t);
+  assert.deepEqual(fixed.nodes.map((n) => n.title), ['音色设计_转为文字', '音色设计_转为文字_语音 2', 'plugin.canvas.canvas.presets.names.unknown_x', '旁白']);
+  const clean = readCanvasDoc({ nodes: [{ id: 'd', x: 0, y: 0, text: 'y', title: '旁白' }], edges: [] });
+  assert.equal(repairNames(clean, t), clean, 'nothing to put right: the same board');
+});
+
+test('a note read aloud is said without its Markdown marks or a transcript\'s times', () => {
+  assert.equal(spokenText('# 第一幕\n\n**你好**，*世界*。\n\n- 第一点\n- [x] 第二点\n1. 第三点\n\n> 引用的话\n\n[链接文字](https://x.y) ![图](a.png)\n\n---\n\n`代码`'),
+    '第一幕\n\n你好，世界。\n\n第一点\n第二点\n第三点\n\n引用的话\n\n链接文字\n\n代码');
+  assert.equal(spokenText('[00:00.0 – 00:01.8] First line.\n[1:02:05.4 – 1:02:07.0] Second line.'), 'First line.\nSecond line.');
+  assert.equal(spokenText('<p style="text-align: center">居中 &amp; <u>下划线</u></p>'), '居中 & 下划线');
+  assert.equal(spokenText('价格 5 \\* 3 \\# 号，a*b 不变'), '价格 5 * 3 # 号，a*b 不变');
+  assert.equal(spokenText('2026 年 3 月'), '2026 年 3 月');
+});
+
+test('a voice-over made from a note wired in speaks its words, not its marks', () => {
+  const node = { id: 's', make: 'tts' as const, x: 0, y: 0, prompt: '' };
+  const req = makeRequest(node, [{ from: 'n', text: '## 旁白\n\n**欢迎**来到 OpenFilm。' }], 'say', undefined);
+  assert.deepEqual(req.args, { out: 'say', text: '旁白\n\n欢迎来到 OpenFilm。', voice: '' });
+});
+
+test('the file a run made is read from its receipt, a designed voice\'s preview (`trial_audio`) too', () => {
+  assert.equal(madePath({ src: 'assets/a.mp4' }), 'assets/a.mp4');
+  assert.equal(madePath({ images: [{ src: 'assets/p.png' }] }), 'assets/p.png');
+  assert.equal(madePath({ voice_id: 'v', demo_audio: 'assets/audio/clone/c.mp3' }), 'assets/audio/clone/c.mp3');
+  assert.equal(madePath({ voice_id: 'v', trial_audio: 'assets/audio/design/d.mp3', voice: 'my:1' }), 'assets/audio/design/d.mp3');
+  assert.equal(madePath({ voice_id: 'v' }), undefined);
+  assert.equal(madePath({ src: '', images: [] }), undefined);
+});
+
+test('only an mp3, m4a or wav recording is a voice to clone; an mp4 or other sound is not', () => {
+  for (const ok of ['assets/upload/me.mp3', 'a/B.M4A', 'x.wav']) assert.ok(isCloneSample(ok), ok);
+  for (const no of ['assets/upload/me.mp4', 'a.mov', 'b.aac', 'c.flac', 'd.ogg', 'wav', 'e.wav.mp4']) assert.ok(!isCloneSample(no), no);
+});
+
+test('an audio node wired with something else gives no voice', () => {
+  const doc: CanvasDoc = { nodes: [{ id: 'rec', x: 0, y: 0, path: 'assets/me.wav' }], edges: [] };
+  const media = () => 'audio' as const;
+  assert.equal(wiredVoice(inputsOf(doc, 'rec', media)), undefined);
+  const plain = makeRequest({ id: 't', x: 0, y: 0, make: 'tts', prompt: 'hi' } as Extract<CanvasDoc['nodes'][number], { make: 'tts' }>, [{ from: 'rec', path: 'assets/me.wav', media: 'audio' }], 'say');
+  assert.equal(plain.args.voice, '');
+  assert.equal(plain.unused, 1);
+});
+
+test('a sound node switched to another kind takes only what that kind uses: no voice made or chosen crosses into a clone or design', () => {
+  const tts = { voice: 'en-US-1', voiceName: 'Ada', sec: 8 };
+  assert.deepEqual(switchSound(tts, 'tts', 'clone'), { sec: 8 }, 'a chosen voice is not a voice made');
+  assert.deepEqual(switchSound(tts, 'tts', 'music'), tts, 'between voice-over, music and sound effects it stays');
+  const clone = { text: 'Hello', sample: 'assets/upload/me.wav', voice: 'my:abc', voiceName: 'Me' };
+  assert.equal(switchSound(clone, 'clone', 'tts'), undefined, 'a voice-over is not given the clone\'s voice, line or recording');
+  assert.deepEqual(switchSound(clone, 'clone', 'design'), { text: 'Hello' }, 'the preview line goes between the two');
+  const design = { describe: 'A warm voice', text: 'Hi', voice: 'my:def' };
+  assert.deepEqual(switchSound(design, 'design', 'clone'), { text: 'Hi' });
+  assert.equal(switchSound(design, 'design', 'design'), design, 'the same kind: as it is');
+  assert.equal(switchSound(undefined, 'tts', 'clone'), undefined);
+  /* switched, a node is not ready, and wires no voice on */
+  const doc: CanvasDoc = { nodes: [{ id: 'c', x: 0, y: 0, make: 'tts', preset: 'clone', prompt: '', opts: switchSound(tts, 'tts', 'clone'), path: 'assets/vo/a.mp3' },
+    { id: 't', x: 0, y: 0, make: 'tts', prompt: '' }], edges: [{ id: 'e', from: 'c', to: 't' }] };
+  assert.equal(wiredVoice(inputsOf(doc, 't', () => 'audio')), undefined);
+});
+
+test('what a run made lands only on a node still of its kind', () => {
+  assert.equal(madeFits({ preset: 'clone' }, 'clone'), true);
+  assert.equal(madeFits({ preset: 'design' }, 'clone'), false);
+  assert.equal(madeFits({}, 'clone'), false, 'switched to a voice-over meanwhile');
+  assert.equal(madeFits({}, 'tts'), true);
+  assert.equal(madeFits({ preset: 'clone' }, 'tts'), false, 'switched to a clone meanwhile');
+  assert.equal(madeFits({ preset: 'erase' }, 'erase'), true);
+});
+
+test('a voice-over is stale once the voice wired into it changes, though the file wired is the same', () => {
+  const t = { id: 't', x: 0, y: 0, make: 'tts' as const, prompt: 'Hi' };
+  const a = [{ from: 'c', path: 'assets/audio/clone/x.mp3', media: 'audio' as const, voice: 'my:abc' }];
+  const b = [{ ...a[0]!, voice: 'my:def' }];
+  const kept = { ...t, path: 'assets/audio/vo/t.mp3', made: inputsKey(t, a) };
+  assert.equal(isStale(kept, a), false);
+  assert.equal(isStale(kept, b), true, 'another voice');
+  /* a file wired with no voice keys as it always did */
+  const plain = [{ from: 'r', path: 'assets/me.wav', media: 'audio' as const }];
+  assert.equal(inputsKey(t, plain).split('-')[1], inputsKey(t, [{ ...plain[0]!, voice: '' }]).split('-')[1]);
+});
+
+test('a board merged with an agent\'s keeps the agent\'s rename of a title that was repaired here', () => {
+  const words: Record<string, string> = { 'plugin.canvas.canvas.presets.names.clone': '音色复刻' };
+  const t = (key: string) => words[key] ?? key;
+  const raw = readCanvasDoc({ nodes: [{ id: 'a', x: 0, y: 0, make: 'tts', preset: 'clone', title: 'plugin.canvas.canvas.presets.names.clone' }, { id: 'b', x: 0, y: 0, text: 'x' }], edges: [] });
+  const mine = repairNames(raw, t);
+  const moved = { ...mine, nodes: mine.nodes.map((n) => (n.id === 'b' ? { ...n, x: 40 } : n)) };
+  const theirs = { ...raw, nodes: raw.nodes.map((n) => (n.id === 'a' ? { ...n, title: '旁白音色' } : n)) };
+  const merged = mergeCanvasDocs(repairNames(raw, t), moved, repairNames(theirs, t));
+  assert.equal(merged.nodes.find((n) => n.id === 'a')?.title, '旁白音色', 'the repair here is not the person\'s change');
+  assert.equal(merged.nodes.find((n) => n.id === 'b')?.x, 40);
 });

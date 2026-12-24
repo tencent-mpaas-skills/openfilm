@@ -10,11 +10,11 @@
     "es": "Medios"
   },
   "summary": {
-    "en": "Music, sound effects and stickers from the library; voice-over, pictures, video and transcripts made for the film.",
-    "zh-CN": "素材库里的音乐、音效和贴纸，以及为片子生成配音、图片、视频和字幕。",
-    "ja": "ライブラリの音楽、効果音、ステッカー。映画のためのナレーション、画像、動画、文字起こしの生成。",
-    "ko": "라이브러리의 음악, 효과음, 스티커. 영상을 위한 내레이션, 이미지, 동영상, 자막 생성.",
-    "es": "Música, efectos de sonido y stickers de la biblioteca; voz en off, imágenes, vídeo y transcripciones hechos para el vídeo."
+    "en": "Music, sound effects and stickers from the library; voice-over, pictures, video, transcripts and dubbed clips made for the film.",
+    "zh-CN": "素材库里的音乐、音效和贴纸，以及为片子生成配音、图片、视频、字幕和译制配音。",
+    "ja": "ライブラリの音楽、効果音、ステッカー。映画のためのナレーション、画像、動画、文字起こし、吹き替えの生成。",
+    "ko": "라이브러리의 음악, 효과음, 스티커. 영상을 위한 내레이션, 이미지, 동영상, 자막, 더빙 생성.",
+    "es": "Música, efectos de sonido y stickers de la biblioteca; voz en off, imágenes, vídeo, transcripciones y clips doblados hechos para el vídeo."
   },
   "details": {
     "zh-CN": "什么时候用：要加音乐、音效或贴纸，或者要生成配音、图片、视频、字幕、上网查资料的时候。\n它教什么：先在 OpenFilm 自带的素材库里找（免费、离线、CC0 可商用）；库里没有合适的，再用你在设置里连接的生成服务；拿到的素材都放进项目的 assets 文件夹。\n谁会用到：剪辑、画布这些要用素材的插件开着时，智能体就会拿到它。",

@@ -270,6 +270,12 @@
       "shotList": "Análisis de planos",
       "shotListAbout": "Cada plano: tamaño, ángulo, movimiento y qué pasa",
       "shots": "Desglose de planos",
+      "transcribe": "Transcribir a texto",
+      "transcribeDone": "Texto escrito junto a la grabación",
+      "transcribeEmpty": "No se encontró voz en esta grabación",
+      "transcribeSkip": "Ya tenía transcripción (el archivo no ha cambiado): se muestra su texto",
+      "transcribeUnavailable": "Conecta un servicio de voz a texto en Ajustes → Servicios",
+      "transcribing": "Transcribiendo la grabación…",
       "trim": "Recortar tramo",
       "trimApply": "Recortar",
       "trimHint": "Arrastra los extremos para elegir la parte · Espacio reproduce · I / O marcan entrada y salida · Intro recorta",
@@ -380,6 +386,64 @@
     "empty": {
       "after": "para añadir un nodo",
       "before": "Doble clic en el lienzo"
+    },
+    "erase": {
+      "title": "Borrar subtítulos",
+      "caption": "Borra subtítulos o una marca de agua y rellena lo que tapaban",
+      "lite": "Solo subtítulos: rápido y lo más barato",
+      "premium": "Subtítulos y marcas de agua: mejor acabado, más lento y más caro",
+      "needsClip": "Conecta un clip para borrar",
+      "none": "Conecta un servicio que borre subtítulos en Ajustes → Servicios"
+    },
+    "dub": {
+      "title": "Doblar a otro idioma",
+      "caption": "Traduce lo que se dice en el clip y lo dobla con la voz del hablante, misma imagen",
+      "titleZh": "Doblar al chino",
+      "titleEn": "Doblar al inglés",
+      "needsClip": "Conecta un clip para doblar",
+      "none": "Conecta un servicio que doble clips en Ajustes → Servicios"
+    },
+    "clone": {
+      "title": "Clonar voz",
+      "caption": "Clona una voz a partir de una grabación, diciendo una línea de prueba, como voz privada para cualquier guion",
+      "needsAudio": "Sube o conecta una grabación de la voz que quieres clonar",
+      "needsText": "Escribe primero la línea de prueba que dirá",
+      "none": "Conecta un servicio que clone voces en Ajustes → Servicios",
+      "preview": "Línea de prueba",
+      "placeholder": "Escribe una línea para que la diga la voz clonada…",
+      "billing": "{provider} cobra por cada clonación; la línea indica cuánto.",
+      "consent": "Clona solo tu propia voz, o una que tengas permiso para clonar.",
+      "run": "Clonar voz",
+      "again": "Clonada: generar otra vez la reemplaza",
+      "voiceReady": "Clonada: {name}",
+      "wireHint": "Conéctala a una locución para hablar con esta voz",
+      "sample": "Voz original",
+      "upload": "Subir voz original",
+      "uploading": "Subiendo…",
+      "replace": "Usar otro archivo",
+      "removeSample": "Quitar",
+      "wired": "Usando la grabación conectada: {name}",
+      "sampleHint": "mp3 / m4a / wav, máx. 20 MB; de 10 s a 5 min funciona mejor",
+      "sampleKind": "Solo se pueden clonar grabaciones mp3, m4a o wav",
+      "sampleEmpty": "Este archivo está vacío",
+      "sampleTooBig": "La grabación debe ocupar como máximo 20 MB",
+      "sampleFailed": "No se pudo añadir la grabación al proyecto. Inténtalo de nuevo."
+    },
+    "design": {
+      "title": "Diseñar voz",
+      "caption": "Crea una voz a partir de una descripción, diciendo una línea de prueba, como voz privada para cualquier guion",
+      "needsPrompt": "Describe primero la voz",
+      "needsText": "Escribe primero la línea de prueba que dirá",
+      "none": "Conecta un servicio que diseñe voces en Ajustes → Servicios",
+      "prompt": "Descripción de la voz",
+      "promptPlaceholder": "Describe la voz: género, edad, timbre, sensación, escena…",
+      "preview": "Línea de prueba",
+      "placeholder": "Escribe una línea para que la diga la voz diseñada…",
+      "billing": "{provider} cobra por cada diseño; la línea indica cuánto.",
+      "run": "Diseñar voz",
+      "again": "Diseñada: generar otra vez la reemplaza",
+      "voiceReady": "Diseñada: {name}",
+      "wireHint": "Conéctala a una locución para hablar con esta voz"
     },
     "exampleCopied": "El lienzo del ejemplo está en el tuyo, debajo de lo que había; sus archivos están en {folder}",
     "expand": {
@@ -598,6 +662,8 @@
       "stop": "Detener",
       "stopTip": "Dejar de esperar. Lo que ya empezó termina y se cobra; se guarda en los archivos del proyecto.",
       "tts": "Locución",
+      "clone": "Clonar voz",
+      "design": "Diseñar voz",
       "unmadeInput": "Haz primero lo que está conectado",
       "unused": "{n} conectados no se usan aquí",
       "version": "Versión {n} de {total}",
@@ -668,7 +734,10 @@
     "noteBar": {
       "fill": "Fondo",
       "none": "Ninguno",
-      "toChat": "Usar en el chat"
+      "toChat": "Usar en el chat",
+      "speak": "Leer en voz alta",
+      "speakHint": "Lee este texto con la voz que elijas: añade una locución al lado; elige la voz y genérala",
+      "speakTitle": "Voz"
     },
     "noteEmpty": "Doble clic para escribir",
     "noteFor": {
@@ -726,12 +795,16 @@
         "music": "Describe la música, p. ej. piano suave, algo triste, 60 BPM",
         "sfx": "Describe el sonido, p. ej. olas contra las rocas, gaviotas a lo lejos",
         "tts": "Escribe la frase que se dirá, p. ej.: Este faro lleva cien años vigilando aquí.",
-        "video": "Describe cómo se mueve la cámara y qué pasa, p. ej. un acercamiento lento mientras el haz del faro barre el mar"
+        "video": "Describe cómo se mueve la cámara y qué pasa, p. ej. un acercamiento lento mientras el haz del faro barre el mar",
+        "ttsMore": "Más texto (opcional), se lee después del de arriba"
       },
       "tools": {
         "title": "Herramientas"
       },
-      "upload": "Subir"
+      "upload": "Subir",
+      "wiredRead": "Se leerá · de «{name}»",
+      "wiredWords": "Texto conectado · de «{name}»",
+      "wiredEdit": "Busca este texto en el lienzo para cambiarlo"
     },
     "paste": "Pegar",
     "pick": {
@@ -768,6 +841,7 @@
         "cutout": "Recorte",
         "earlier5": "5 segundos antes",
         "editText": "Editar texto",
+        "erase": "Borrado",
         "expand": "Ampliar",
         "exploded": "Vista explosionada",
         "expression": "Expresión",
@@ -808,7 +882,10 @@
         "turnaround": "Giro del personaje",
         "turnaround16": "Vista giratoria",
         "upscale": "Mejorar resolución",
-        "whiteShot": "Foto con fondo blanco"
+        "whiteShot": "Foto con fondo blanco",
+        "clone": "Clonar voz",
+        "design": "Diseñar voz",
+        "dub": "Doblar a otro idioma"
       },
       "needsPicture": "Conecta antes una imagen",
       "title": "Ajustes"

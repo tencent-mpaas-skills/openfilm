@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLIP_TOOLS, clipModels } from './canvas-clip.ts';
+import { CLIP_TOOLS, clipModels, stampOf, transcriptText } from './canvas-clip.ts';
 
 const tool = (key: string) => CLIP_TOOLS.find((x) => x.key === key)!;
 const seedance = { via: 'openfilm', model: 'volcengine/doubao-seedance-2-0-mini-260615', name: 'Seedance 2.0 Mini', spec: { refs: 9, clip: 3, voice: 3, frames: true as const } };
@@ -20,4 +20,15 @@ test('a clip tool is offered by the model made for it first, then by those that 
   assert.deepEqual(clipModels(tool('edit'), [{ ...muse, via: 'openrouter', model: 'meta/muse-video-2', spec: { refs: 20, frames: false } }]), [], 'with your own key, no clip');
   /* through OpenFilm the model's id carries its provider */
   assert.equal(clipModels(tool('edit'), [{ ...kling, via: 'openfilm', model: 'fal/kling-o3-edit' }])[0]!.name, 'Kling O3 Edit');
+});
+
+test('a transcript card says when each line is said; without times it is the plain words', () => {
+  assert.equal(stampOf(0), '00:00.0');
+  assert.equal(stampOf(1234), '00:01.2');
+  assert.equal(stampOf(65_990), '01:05.9');
+  assert.equal(stampOf(3_725_400), '1:02:05.4');
+  const lines = [{ text: 'First line.', startMs: 0, endMs: 1800 }, { text: ' ', startMs: 1800, endMs: 1900 }, { text: 'Second line.', startMs: 2100, endMs: 4350 }];
+  assert.equal(transcriptText(lines, 'First line.\nSecond line.'), '[00:00.0 – 00:01.8] First line.\n[00:02.1 – 00:04.3] Second line.');
+  assert.equal(transcriptText(undefined, 'Just words'), 'Just words');
+  assert.equal(transcriptText([], ''), '');
 });

@@ -148,6 +148,11 @@ function readMake(n: Record<string, unknown>): Omit<CanvasNode, 'id' | 'x' | 'y'
     ...(str(o.mask) ? { mask: o.mask as string } : {}),
     ...(str(o.markup) ? { markup: o.markup as string } : {}),
     ...(str(o.voice) ? { voice: o.voice as string } : {}),
+    ...(str(o.voiceUid) ? { voiceUid: o.voiceUid as string } : {}),
+    ...(str(o.voiceName) ? { voiceName: o.voiceName as string } : {}),
+    ...(str(o.text) ? { text: o.text as string } : {}),
+    ...(str(o.describe) ? { describe: o.describe as string } : {}),
+    ...(str(o.sample) ? { sample: o.sample as string } : {}),
     ...(str(o.style) ? { style: o.style as string } : {}),
     ...(str(o.effect) ? { effect: o.effect as string } : {}),
     ...(str(o.camera) ? { camera: o.camera as string } : {}),
@@ -264,8 +269,11 @@ export function copyOf(doc: CanvasDoc, ids: ReadonlySet<string>, offset: { x: nu
 
 /* ── what a making node is asked ── */
 
-/** What is wired into a node, in its order: a note's words, a file's (or what a node made) path and what it is. */
-export type MakeInput = { from: string; text: string } | { from: string; path: string; media: 'image' | 'video' | 'audio' };
+/**
+ * What is wired into a node, in its order: a note's words, a file's (or what a node made) path and what it is. A node
+ * that made a private voice (`get clone`, `get design`) also gives that voice (`voice`: its `my:<uid>`).
+ */
+export type MakeInput = { from: string; text: string } | { from: string; path: string; media: 'image' | 'video' | 'audio'; voice?: string };
 
 /** What a file is, as the board knows it: a picture, a clip, a sound; anything else is not an input. */
 export type MediaOf = (path: string) => 'image' | 'video' | 'audio' | null;
@@ -279,7 +287,10 @@ export function inputsOf(doc: CanvasDoc, id: string, mediaOf: MediaOf): MakeInpu
   for (const { e } of into) {
     const n = byId.get(e.from);
     if (!n) continue;
-    if (n.make) { if (n.path) inputs.push({ from: n.id, path: n.path, media: MAKE_MEDIA[n.make] }); continue; }
+    if (n.make) {
+      if (n.path) inputs.push({ from: n.id, path: n.path, media: MAKE_MEDIA[n.make], ...((n.preset === 'clone' || n.preset === 'design') && n.opts?.voice ? { voice: n.opts.voice } : {}) });
+      continue;
+    }
     if (n.path != null) {
       const media = mediaOf(n.path);
       if (media) inputs.push({ from: n.id, path: n.path, media });
@@ -294,11 +305,13 @@ const shortHash = (said: string): string => {
   return (hash >>> 0).toString(36);
 };
 /** What is wired into a node, in a few characters. */
-const fedKey = (inputs: readonly MakeInput[]): string => shortHash(JSON.stringify(inputs.map((i) => ('text' in i ? ['t', i.text] : ['f', i.path]))));
+/** One input as a key reads it: its words, or its file with the voice it brings (a voice made elsewhere, wired in). */
+const inputKey = (i: MakeInput) => ('text' in i ? ['t', i.text] : 'voice' in i && i.voice ? ['f', i.path, i.voice] : ['f', i.path]);
+const fedKey = (inputs: readonly MakeInput[]): string => shortHash(JSON.stringify(inputs.map(inputKey)));
 
 const keyWith = (node: CanvasNode, opts: MakeOptions, inputs: readonly MakeInput[]): string => {
   const said = JSON.stringify([node.make, node.prompt ?? '', node.via ?? '', node.model ?? '', opts,
-    inputs.map((i) => ('text' in i ? ['t', i.text] : ['f', i.path])), ...(node.preset ? [node.preset] : [])]);
+    inputs.map(inputKey), ...(node.preset ? [node.preset] : [])]);
   return `${shortHash(said)}-${fedKey(inputs)}`;
 };
 
@@ -311,10 +324,104 @@ export function inputsKey(node: CanvasNode, inputs: readonly MakeInput[]): strin
   return keyWith(node, readMake({ opts: node.opts }).opts ?? {}, inputs);
 }
 
+/** A name in the canvas's own words that was saved untranslated (`plugin.canvas.canvas.…`): a name made from it took it in. */
+const RAW_NAME = /plugin\.canvas\.canvas\.[A-Za-z0-9.]*[A-Za-z0-9]/g;
+
+/**
+ * A board whose names hold the canvas's own words untranslated (made while a name was missing, then passed on to what
+ * was made from it: `plugin.canvas.canvas.presets.names.design_转为文字`) with those words said as `t` says them; one `t`
+ * has no words for is left as it is. The same board when there is nothing to put right.
+ */
+export function repairNames(doc: CanvasDoc, t: (key: string) => string): CanvasDoc {
+  let changed = false;
+  const nodes = doc.nodes.map((n) => {
+    if (!n.title || !n.title.includes('plugin.canvas.canvas.')) return n;
+    const title = n.title.replace(RAW_NAME, (key) => { const said = t(key); return said && said !== key ? said : key; });
+    if (title === n.title) return n;
+    changed = true;
+    return { ...n, title };
+  });
+  return changed ? { ...doc, nodes } : doc;
+}
+
+/**
+ * Words as a voice-over says them: a note's Markdown without its marks (headings, emphasis, lists, quotes, links, code,
+ * the HTML it keeps), and a transcript line without the times written before it (`[00:01.2 – 00:03.4] `); what was
+ * escaped stays as written.
+ */
+export function spokenText(markdown: string): string {
+  const kept: string[] = [];
+  const lines = markdown
+    .replace(/\\([\\`*_{}[\]()#+\-.!>~|<])/g, (_, c: string) => `\uE000${kept.push(c) - 1}\uE001`)
+    .replace(/^\s*```[^\n]*$/gm, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/?[a-z][^>]*>/gi, '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .split('\n')
+    .map((line) => line
+      .replace(/^\s*\[\d{1,2}:\d{2}(?::\d{2})?\.\d\s*[–-]\s*\d{1,2}:\d{2}(?::\d{2})?\.\d\]\s*/, '')
+      .replace(/^\s{0,3}#{1,6}\s+/, '')
+      .replace(/^\s*(?:>\s?)+/, '')
+      .replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '')
+      .replace(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/, '')
+      .replace(/\*\*|__|~~|`/g, '')
+      .replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1$2')
+      .trimEnd());
+  return lines.join('\n')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/\uE000(\d+)\uE001/g, (_, i: string) => kept[Number(i)] ?? '')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * The file a run made, from its receipt: a clip, track or voice-over (`src`), the first picture (`images`), or the
+ * preview a voice was made with: a cloned voice's `demo_audio`, a designed voice's `trial_audio`.
+ */
+export function madePath(receipt: { src?: unknown; images?: unknown; demo_audio?: unknown; trial_audio?: unknown }): string | undefined {
+  const first = Array.isArray(receipt.images) ? (receipt.images[0] as { src?: unknown } | undefined)?.src : undefined;
+  for (const p of [receipt.src, first, receipt.demo_audio, receipt.trial_audio]) if (typeof p === 'string' && p) return p;
+  return undefined;
+}
+
+export type SoundKind = 'tts' | 'music' | 'sfx' | 'clone' | 'design';
+
+/**
+ * A sound node's settings once its kind is switched: what belongs to one kind only goes with it. A voice chosen or made
+ * (`voice`, `voiceName`) stays only between voice-over, music and sound effects, never into or out of a voice cloned or
+ * designed (else a voice-over's chosen voice would read as one made, and wired on). The recording cloned stays only on
+ * a clone, the voice's description only on a design, the preview line only between the two.
+ */
+export function switchSound(opts: MakeOptions | undefined, from: SoundKind, to: SoundKind): MakeOptions | undefined {
+  if (!opts || from === to) return opts;
+  const maker = (k: SoundKind) => k === 'clone' || k === 'design';
+  const { voice, voiceName, sample, describe, text, ...rest } = opts;
+  const next: MakeOptions = {
+    ...rest,
+    ...(!maker(from) && !maker(to) ? { ...(voice ? { voice } : {}), ...(voiceName ? { voiceName } : {}) } : {}),
+    ...(to === 'clone' && sample ? { sample } : {}),
+    ...(to === 'design' && describe ? { describe } : {}),
+    ...(maker(to) && text ? { text } : {}),
+  };
+  return Object.keys(next).length ? next : undefined;
+}
+
+/** What a voice can be cloned from (MiniMax 音色复刻): an mp3, m4a or wav recording, picked or wired in; at most 20 MB. */
+export const CLONE_SAMPLE_ACCEPT = '.mp3,.m4a,.wav';
+export const CLONE_SAMPLE_MAX = 20 * 1024 * 1024;
+export const isCloneSample = (path: string): boolean => /\.(mp3|m4a|wav)$/i.test(path.trim());
+
+/** The voice a node is given by what is wired in: that of a cloned voice made by a node wired into it. */
+export const wiredVoice = (inputs: readonly object[]): string | undefined => {
+  for (const i of inputs) if ('voice' in i && typeof i.voice === 'string' && i.voice) return i.voice;
+  return undefined;
+};
+
 /**
  * A making node as its service is asked: what is named with @ in its words (a subject, a picture or clip wired in, by
  * its name) said as the reference it is, by its place among the pictures or clips wired in; a clip from a first frame
- * in that frame's shape, and a voice-over in `voice`, unless one was picked. The node itself is left as it is.
+ * in that frame's shape, and a voice-over in `voice` (a cloned voice wired in before the usual one), unless one was
+ * picked. The node itself is left as it is.
  */
 export function askedNode<N extends CanvasNode>(node: N, inputs: readonly MakeInput[], { nameOf, sizeOf, spec, voice }:
   { nameOf: (id: string) => string; sizeOf: (path: string) => { w?: number; h?: number } | undefined; spec?: ModelSpec; voice?: string }): N {
@@ -334,7 +441,7 @@ export function askedNode<N extends CanvasNode>(node: N, inputs: readonly MakeIn
     const shape = frame && frameRatio(frame.w, frame.h, spec);
     if (shape) asked.opts = { ...node.opts, ratio: shape };
   }
-  if (node.make === 'tts' && !node.opts?.voice && voice) asked.opts = { ...node.opts, voice };
+  if (node.make === 'tts' && !node.opts?.voice && (wiredVoice(inputs) || voice)) asked.opts = { ...node.opts, voice: wiredVoice(inputs) || voice };
   return asked;
 }
 
@@ -372,8 +479,12 @@ export function makeRequest(node: CanvasNode & { make: MakeKind }, inputs: reado
   const sounds = inputs.flatMap((i) => ('media' in i && i.media === 'audio' ? [i.path] : []));
   /* as `openfilm media get` is given them: words, as on its command line */
   const opts = node.opts ?? {};
-  /* a voice-over: its words spoken in its voice; nothing wired in but words is used */
-  if (node.make === 'tts') return { verb: 'tts', args: { out: name, text: words, voice: opts.voice ?? '' }, unused: pictures.length + clips.length + sounds.length };
+  /* a voice-over: its words spoken in its voice (its own, else a cloned voice wired in); nothing wired in but words is used */
+  if (node.make === 'tts') {
+    const voice = opts.voice || wiredVoice(inputs) || '';
+    const from = voice && !opts.voice ? inputs.find((i) => 'voice' in i && i.voice === voice)?.from : undefined;
+    return { verb: 'tts', args: { out: name, text: spokenText(words), voice }, unused: pictures.length + clips.length + sounds.length - (from ? 1 : 0) };
+  }
   const args: Record<string, string | string[]> = { out: name, prompt: words };
   const videoMode = node.make === 'video' ? modeOf(opts, spec, pictures.length, clips.length > 0, sounds.length > 0) : undefined;
   const seconds = lengthOf(node.make, opts.sec, spec, videoMode);
@@ -448,6 +559,16 @@ export function reorder(doc: CanvasDoc, to: string, first?: string): CanvasEdge[
 }
 
 /** A node with what it just made: its newest version, shown, and what it was asked for it. */
-export function withVersion<N extends Pick<CanvasNode, 'versions' | 'path' | 'made'>>(node: N, made: { path: string; made: string }): N {
-  return { ...node, versions: [...(node.versions ?? []).filter((v) => v !== made.path), made.path], path: made.path, made: made.made };
+/**
+ * Whether what a run made still belongs on the node: a voice cloned or designed only on a node that still clones or
+ * designs one, anything else only on one that does not (its kind switched meanwhile: kept in the project, not here).
+ */
+export function madeFits(node: { preset?: string }, verb: string): boolean {
+  const maker = (k: string | undefined) => k === 'clone' || k === 'design';
+  return maker(verb) ? node.preset === verb : !maker(node.preset);
+}
+
+export function withVersion<N extends Pick<CanvasNode, 'versions' | 'path' | 'made'> & { opts?: MakeOptions }>(node: N, made: { path: string; made: string; opts?: MakeOptions }): N {
+  return { ...node, ...(made.opts ? { opts: { ...node.opts, ...made.opts } } : {}),
+    versions: [...(node.versions ?? []).filter((v) => v !== made.path), made.path], path: made.path, made: made.made };
 }

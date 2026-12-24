@@ -79,6 +79,8 @@ const unsigned = process.argv.includes('--unsigned') || !mac || (!IDENTITY || !T
 if (mac && unsigned && !process.argv.includes('--unsigned')) {
   console.warn('OPENFILM_SIGN_IDENTITY and APPLE_TEAM_ID are not set: building an unsigned app (not notarized). Official builds are signed by the release pipeline.');
 }
+/* an unsigned build's signature: ad hoc ("-"), or a local code-signing certificate's name, the same every build (adHocSign) */
+const LOCAL_IDENTITY = process.env.OPENFILM_LOCAL_SIGN_IDENTITY?.trim() || '-';
 
 /* this build's product: its update feed (see the header) */
 const official = process.argv.includes('--official');
@@ -212,7 +214,7 @@ await builder.build({
       // The standalone Swift helpers need none of Electron's inherited entitlements.
       for (const { name } of helpers) {
         const program = join(context.appOutDir, `${NAME}.app`, 'Contents/Resources/runtime', name);
-        run('/usr/bin/codesign', ['--force', '--sign', ...(unsigned ? ['-'] : [`Developer ID Application: ${IDENTITY}`, '--timestamp']),
+        run('/usr/bin/codesign', ['--force', '--sign', ...(unsigned ? [LOCAL_IDENTITY] : [`Developer ID Application: ${IDENTITY}`, '--timestamp']),
           '--options', 'runtime', '--identifier', `${appId}.${name}`, program]);
       }
       if (!unsigned) signNode(context);
@@ -393,9 +395,14 @@ function checkedNode(program) {
     : `${program}: signed for ${arch} (${basename(nodeEntitlements(arch))}); not started: this Mac cannot run an Apple-chip program.`);
 }
 
-/** An unsigned Mac app signed ad hoc (no identity), all of it, so it starts. @param {{ appOutDir: string }} context */
+/**
+ * An unsigned Mac app signed ad hoc (no identity), all of it, so it starts. An ad-hoc signature is that build's hash
+ * alone, so the keychain takes each rebuild for another app and asks again for "OpenFilm Safe Storage";
+ * OPENFILM_LOCAL_SIGN_IDENTITY (a code-signing certificate of this computer, self-signed will do) signs it the same
+ * way every build, so "Always Allow" holds. @param {{ appOutDir: string }} context
+ */
 function adHocSign(context) {
-  execFileSync('codesign', ['--force', '--deep', '--sign', '-', join(context.appOutDir, `${NAME}.app`)], { stdio: 'inherit' });
+  execFileSync('codesign', ['--force', '--deep', '--sign', LOCAL_IDENTITY, join(context.appOutDir, `${NAME}.app`)], { stdio: 'inherit' });
 }
 
 /**

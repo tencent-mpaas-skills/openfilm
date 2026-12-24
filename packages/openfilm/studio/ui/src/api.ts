@@ -296,9 +296,10 @@ export const api = {
     'file' in from ? { method: 'PUT', body: from.file, headers: { 'content-type': 'application/octet-stream' } } : { method: 'POST', json: from }).then((r) => r.cover),
   /** a file of the project into the trash */
   removeFile: (id: string, path: string) => call<object>(`${p(id)}/files?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
-  /** A clip trimmed, its sound or its shots taken out, cropped to a shape, on this computer (studio/server/clip-tools.mjs). */
-  clipTool: (id: string, body: { op: 'trim' | 'audio' | 'crop' | 'shots' | 'join'; path: string; from?: number; to?: number; ratio?: string; most?: number; work?: boolean; then?: string }) =>
-    call<{ paths: string[]; times?: number[] }>(`${p(id)}/clip-tools`, { method: 'POST', json: body }),
+  /** A clip trimmed, its sound taken out, its shots, cropped or joined, on this computer (studio/server/clip-tools.mjs);
+      a recording transcribed (`transcribe`, by the service set for speech): the words and the transcript beside it. */
+  clipTool: (id: string, body: { op: 'trim' | 'audio' | 'crop' | 'shots' | 'join' | 'transcribe'; path: string; from?: number; to?: number; ratio?: string; most?: number; work?: boolean; then?: string; force?: boolean }) =>
+    call<{ paths: string[]; times?: number[]; text?: string; lines?: { text: string; startMs: number; endMs: number }[]; transcript?: string; skip?: boolean }>(`${p(id)}/clip-tools`, { method: 'POST', json: body }),
   clearCover: (id: string) => call<{ cover: null }>(`${p(id)}/cover`, { method: 'DELETE' }).then(() => null),
   /**
    * Something made with the person's services, as `openfilm media get <verb>` makes it (studio/server/get.mjs): answered

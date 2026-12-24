@@ -895,7 +895,8 @@
     "stepUnmuted": "Sonido activado en {track}",
     "stepVoiceChanged": "Cambiar la voz de {clip}",
     "stepVolume": "Volumen",
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "stepVideoErased": "Borrar los subtítulos de {clip}"
   },
   "host": {
     "rangeDrag": "Arrástralo al chat · I y O marcan los extremos · X lo quita",
@@ -2005,5 +2006,24 @@
     "writing": "La IA está editando esta línea de tiempo",
     "writingBy": "{agent} está editando esta línea de tiempo",
     "writingFor": "Conversación {title} · desde hace {time}"
+  },
+  "videoErase": {
+    "title": "Borrar subtítulos",
+    "menu": "Borrar subtítulos…",
+    "menuHint": "Solo un archivo de vídeo que reproduce un clip",
+    "model": "Modelo",
+    "lite": "Solo subtítulos: rápido y lo más barato",
+    "premium": "Subtítulos y marcas de agua: mejor acabado, más lento y más caro",
+    "note": "Borra en todo el archivo de vídeo que reproduce el clip lo que el modelo encuentra, sin indicar dónde, y rellena la imagen: nada se mueve en la línea de tiempo y el archivo original se queda en el proyecto. Puede tardar varios minutos.",
+    "paid": "{service} lo cobra a tu clave.",
+    "credits": "Se paga con tus créditos de OpenFilm.",
+    "needService": "Borrar subtítulos usa un servicio que lo hace, como TokenHub: conecta tu clave en Ajustes › Servicios.",
+    "connect": "Conectar TokenHub",
+    "go": "Borrar",
+    "making": "Borrando… puede tardar un rato",
+    "result": "Borrado",
+    "use": "Usarlo en el clip",
+    "done": "Subtítulos borrados. Deshacer recupera el original.",
+    "failed": "No se pudieron borrar los subtítulos."
   }
 }

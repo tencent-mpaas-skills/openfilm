@@ -5,7 +5,7 @@
 import React from 'react';
 import { Check, Pause, Play, Search } from 'lucide-react';
 import { useLanguage, useT } from 'openfilm/studio/react';
-import { languageOf, sampleUrl, voiceLook, type LibraryVoice, type LibraryVoices } from 'openfilm/studio';
+import { languageOf, sampleUrl, voiceLook, type LibraryVoice, type LibraryVoices, type PrivateVoice } from 'openfilm/studio';
 import type { Choice } from './board';
 import { MENU, MENU_SEARCH, MENU_SEARCH_INPUT } from './menu-style';
 
@@ -16,6 +16,13 @@ export const serviceOf = (choice: Pick<Choice, 'via' | 'model'> | null | undefin
 /** A service's voices in the library. */
 export const voicesOf = (all: LibraryVoices | null, service: string | null): LibraryVoice[] =>
   service && all ? all.voices.filter((v) => v.provider === service) : [];
+
+/**
+ * The voices a voice-over at `service` can speak in: the library's, then the person's own ready there (cloned,
+ * designed, imported). One list for the panel that shows the voice and the make that uses it, so they never differ.
+ */
+export const speakableVoices = (all: LibraryVoices | null, mine: readonly PrivateVoice[], service: string | null): LibraryVoice[] =>
+  !service ? [] : [...voicesOf(all, service), ...mine.filter((v) => v.available && v.status === 'ready' && v.provider === service)];
 
 /** The voice a node speaks in unless one is picked: the service's own first pick in the person's language, else any. */
 export function defaultVoice(voices: readonly LibraryVoice[], language: string): LibraryVoice | null {
@@ -79,7 +86,7 @@ export function VoicePicker({ voices, picked, onPick }: { voices: readonly Libra
             /* a line as the menu's, as tall as the voice's 32 px orb and its two lines */
             <div key={v.id} className="group/voice of-menu-item py-1">
               {/* its sample, heard on its orb */}
-              <button type="button" aria-label={t(heard === v.id ? 'plugin.canvas.canvas.voice.stop' : 'plugin.canvas.canvas.voice.hear')} disabled={!v.sample} onClick={() => hear(v)}
+              <button type="button" aria-label={t(heard === v.id ? 'plugin.canvas.canvas.voice.stop' : 'plugin.canvas.canvas.voice.hear')} disabled={!sampleUrl(v)} onClick={() => hear(v)}
                 className="relative flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full text-white" style={voiceLook(v)}>
                 <span className={`flex h-full w-full items-center justify-center bg-black/30 transition ${heard === v.id ? 'opacity-100' : 'opacity-0 group-hover/voice:opacity-100'}`}>
                   {heard === v.id ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />}

@@ -18,7 +18,7 @@ import { listProviders } from './providers/index.mjs';
 import { forgetVoices } from './providers/openfilm.mjs';
 import { doorFor } from './providers/door.mjs';
 import { writeAtomic } from './atomic.mjs';
-import { keepVoice, newVoice, removeVoice, voiceAssets, voiceFolder, voicesRoot, VOICE_UID } from './voice-store.mjs';
+import { keepVoice, newVoice, removeVoice, voiceAssets, voiceConnection, voiceFolder, voicesRoot, VOICE_UID } from './voice-store.mjs';
 
 /** @typedef {import('./voice-store.mjs').VoiceAsset} VoiceAsset */
 /** @typedef {import('./providers/contract.mjs').RunContext} RunContext */
@@ -62,23 +62,55 @@ async function engines() {
   return [...by.values()].sort((a, b) => Number(b.id === 'inworld') - Number(a.id === 'inworld'));
 }
 
-/** @param {VoiceAsset} asset @param {boolean} signedIn */
-function shown(asset, signedIn) {
+/** Whether `asset` can be spoken here now: OpenFilm's service signed in (its voices are recordings), else the service's own key that made the clone (its connection hash). @param {VoiceAsset} asset @param {import('./keys.mjs').ProviderSettings} settings */
+function readyHere(asset, settings) {
+  if (asset.provider === 'openfilm') return !!providerKey(service(), settings)?.key;
+  const provider = listProviders().find((p) => p.id === asset.provider);
+  const key = (provider ? providerKey(provider, settings)?.key : '') ?? '';
+  return Boolean(key) && voiceConnection(asset.provider, key) === asset.connection;
+}
+
+/** @param {VoiceAsset} asset @param {boolean} available @param {Record<string, unknown>} [extra] */
+function shown(asset, available, extra = {}) {
   return { provider: asset.provider, id: `my:${asset.uid}`, uid: asset.uid, name: asset.name, language: asset.language,
     gender: null, age: null, accent: null, description: null, tags: [], sample: null,
-    previewUrl: asset.preview ? `/api/voices/${asset.uid}/audio` : null, mine: true, available: signedIn && asset.provider === 'openfilm',
+    previewUrl: asset.preview ? `/api/voices/${asset.uid}/audio` : null, mine: true, available,
     status: asset.status, models: asset.models, created: asset.created, updated: asset.updated, kind: asset.kind, problem: asset.problem ?? null,
-    ...(asset.engine ? { engine: asset.engine } : {}) };
+    ...(asset.engine ? { engine: asset.engine } : {}), ...(asset.clone ? { clone: asset.clone } : {}), ...extra };
 }
 
 /** Whether OpenFilm is signed in here. */
 const signedIn = async () => !!providerKey(service(), await readSettings())?.key;
 
+/**
+ * Save a voice a service cloned for the person from a recording (TokenHub's MiniMax voice clone, `get clone`): its
+ * remote id, the hash of the connection (key) that made it and what the service answered, with the preview recording
+ * it made (`preview.mp3`, its own copy; the returned link lasts a day). The recording itself is not kept: the
+ * service's clone is the voice.
+ * A voice designed from words alone (TokenHub's MiniMax voice design, `get design`) is saved the same way, its
+ * `kind` `'design'` and its preview the spoken trial line.
+ * @param {{ provider: string, key: string, voiceId: string, name: string, language: string, models: string[], engine: string,
+ *   kind?: 'clone' | 'design',
+ *   preview?: Uint8Array | null, request: Record<string, unknown>, response: Record<string, unknown> }} made
+ */
+export async function saveClonedVoice(made) {
+  const asset = await newVoice({ provider: made.provider, voiceId: made.voiceId, connection: voiceConnection(made.provider, made.key),
+    name: made.name, language: made.language, status: 'ready', models: made.models, kind: made.kind ?? 'clone', engine: made.engine,
+    clone: { request: made.request, response: made.response } });
+  if (made.preview?.length) {
+    await writeFile(join(voiceFolder(asset.uid), 'preview.mp3'), made.preview, { mode: 0o600 });
+    asset.preview = 'preview.mp3';
+    await keepVoice(asset);
+  }
+  return asset;
+}
+
 async function catalog() {
+  const settings = await readSettings();
   const connected = await signedIn();
   if (connected) await forgetPending().catch(() => {});
   const offered = await engines();
-  return { voices: voiceAssets().map((v) => shown(v, connected)),
+  return { voices: voiceAssets().map((v) => shown(v, readyHere(v, settings))),
     services: [{ id: 'openfilm', name: 'OpenFilm', connected, models: [], clone: offered.length > 0, sync: false, import: false,
       minSeconds: 5, maxSeconds: 180, engines: offered, consoleUrl: service().keysUrl }] };
 }
@@ -143,10 +175,10 @@ async function sample(/** @type {any} */ body) {
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 
-/** A voice is ready while its recording is here. @param {VoiceAsset} asset */
+/** A voice is ready while its recording is here (OpenFilm's), else as the service answered it at the clone. @param {VoiceAsset} asset */
 async function refresh(asset) {
-  if (asset.provider !== 'openfilm') throw new HttpError(409, 'Voices are made with OpenFilm\'s service now. Make this one again from its recording.');
-  asset.status = existsSync(join(voiceFolder(asset.uid), 'sample.wav')) ? 'ready' : 'failed';
+  if (asset.provider === 'openfilm') asset.status = existsSync(join(voiceFolder(asset.uid), 'sample.wav')) ? 'ready' : 'failed';
+  else asset.status = 'ready';
   await keepVoice(asset);
   return asset;
 }
@@ -156,8 +188,16 @@ export async function privateVoiceForSpeech(/** @type {string} */ alias, /** @ty
   const uid = alias.slice(3);
   const asset = voiceAssets().find((v) => v.uid === uid);
   if (!asset) throw new Error('This private voice no longer exists. Choose another voice in the library.');
-  if (asset.provider !== 'openfilm') throw new Error('Voices are made with OpenFilm\'s service now. Make this one again from its recording in My voices.');
-  if (!providerKey(service(), settings ?? await readSettings())?.key) throw new Error('Sign in to OpenFilm in Settings → Services to use this voice.');
+  const now = settings ?? await readSettings();
+  if (asset.provider === 'openfilm') {
+    if (!providerKey(service(), now)?.key) throw new Error('Sign in to OpenFilm in Settings → Services to use this voice.');
+  } else {
+    const provider = listProviders().find((p) => p.id === asset.provider);
+    if (!provider) throw new Error('This private voice belongs to a service that is not available here. Choose another voice in the library.');
+    const key = providerKey(provider, now)?.key;
+    if (!key) throw new Error(`Connect ${provider.name} in Settings → Services with the key that made this voice to use it.`);
+    if (voiceConnection(asset.provider, key) !== asset.connection) throw new Error(`This voice was cloned with another ${provider.name} key. Use the key that made it (Settings → Services), or clone the recording again.`);
+  }
   if (asset.status !== 'ready') throw new Error('This private voice is not ready. Make it again in My voices.');
   return asset;
 }
@@ -190,7 +230,7 @@ export async function voicesRoute(req, res, parts) {
     res.writeHead(200, { 'content-type': TYPES[asset.preview.split('.').pop() ?? 'mp3'], 'cache-control': 'private, no-store' });
     return res.end(bytes);
   }
-  if (parts.length === 2 && parts[1] === 'refresh' && req.method === 'POST') return json(res, 200, { voice: shown(await refresh(asset), await signedIn()) });
+  if (parts.length === 2 && parts[1] === 'refresh' && req.method === 'POST') return json(res, 200, { voice: shown(await refresh(asset), readyHere(asset, await readSettings())) });
   if (parts.length === 2 && parts[1] === 'preview' && req.method === 'POST') {
     const body = await readJson(req); const text = clean(body.text, 300);
     if (!text) throw new HttpError(400, 'Write a short preview passage.');
@@ -212,7 +252,7 @@ export async function voicesRoute(req, res, parts) {
   if (parts.length === 1 && req.method === 'PATCH') {
     const body = await readJson(req); const name = clean(body.name);
     if (!name) throw new HttpError(400, 'Name the voice.');
-    asset.name = name; await keepVoice(asset); return json(res, 200, { voice: shown(asset, await signedIn()) });
+    asset.name = name; await keepVoice(asset); return json(res, 200, { voice: shown(asset, readyHere(asset, await readSettings())) });
   }
   if (parts.length === 1 && req.method === 'DELETE') {
     if (asset.status === 'creating') throw new HttpError(409, 'Wait for the service request to finish before removing this voice.');

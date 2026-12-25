@@ -4,7 +4,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const common = [
   'scripts/*.test.mjs',
+  /* the line between the kernel and the plugins, and the standard every plugin is written to: either can be crossed
+     from anywhere (a manifest, an import in any plugin), and neither takes a tool to read */
+  'packages/openfilm/scripts/plugin-boundary.test.mjs',
   'packages/openfilm/src/plugin-manifest.test.mjs',
+  'packages/openfilm/src/plugin-check.test.mjs',
   'e2e/studio/server/service-plugins.test.mjs',
 ];
 
@@ -25,7 +29,10 @@ const groups = {
     'packages/openfilm/studio/ui/src/components/*.test.ts',
   ],
   'packages/openfilm/studio/server/': [
+    'packages/openfilm/studio/server/accounts.test.mjs',
     'packages/openfilm/studio/server/community-search.test.mjs',
+    /* its own fake ComfyUI, and ffmpeg only where the test skips itself without it */
+    'packages/openfilm/studio/server/providers/comfyui.test.mjs',
     'packages/openfilm/studio/server/providers/web.test.mjs',
   ],
   'plugins/canvas/': ['plugins/canvas/add.test.mjs', 'plugins/canvas/save-library.test.mjs', 'plugins/canvas/src/lib/*.test.ts'],

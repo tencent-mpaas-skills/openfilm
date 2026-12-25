@@ -364,8 +364,6 @@ export async function checkArgs(root, verb, given, via) {
   }
   for (const [name, option] of Object.entries(spec.options)) {
     if (args[name] === undefined && option.default !== undefined) args[name] = option.default;
-    // A ComfyUI speech workflow contains its own speaker or reference recording.
-    if (verb === 'tts' && via === 'comfyui' && name === 'voice') continue;
     if (args[name] === undefined && option.required) throw usage(`${verb} needs ${flagHelp(name, option)}`);
   }
   if (typeof args.out === 'string') {
@@ -378,9 +376,6 @@ export async function checkArgs(root, verb, given, via) {
     for (const rel of /** @type {string[]} */ ([args[name]].flat())) await projectFile(root, rel, name, option.path);
   }
   if (typeof args.from === 'number' && typeof args.to === 'number' && !(args.to - args.from >= STS_LEAST_S)) throw usage(`--to comes at least ${STS_LEAST_S} s after --from`);
-  if (verb === 'tts' && args.voice === undefined && args['voice-sample'] === undefined) {
-    throw usage('tts needs --voice <voiceId> or --voice-sample <path>: a voice ID of the service, or a recording in the project to speak in the voice of.');
-  }
   if (args['last-frame'] && !args['first-frame']) throw usage('--last-frame needs --first-frame');
   if (args['first-frame'] && args['input-reference']) throw usage('--first-frame and --input-reference do not go together');
   return args;
@@ -497,6 +492,12 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
   if (!provider) {
     if (audio) throw new GetError(`${notConnected([verb])} Tell the person, or use the free library.`);
     throw new GetError(`${notConnected([verb])} Tell the person. Until then, make it in code, or use a service the person has a key for (with its API docs), and save it under assets/.`);
+  }
+  /* a voice to speak in, unless the workflow brings its own: a ComfyUI speech workflow has its speaker or reference
+     recording in it (`--via comfyui --text`, no --voice), whichever way the run came to it (--via, --model, the choice
+     in Settings) */
+  if (verb === 'tts' && provider.id !== 'comfyui' && args.voice === undefined && args['voice-sample'] === undefined) {
+    throw usage('tts needs --voice <voiceId> or --voice-sample <path>: a voice ID of the service, or a recording in the project to speak in the voice of.');
   }
   if (verb === 'voice' && scope !== verb && !provider.verbs.includes('voice')) {
     throw usage(`${provider.name} does not list voices for voice changing.`);

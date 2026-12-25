@@ -6,7 +6,7 @@
 import { EFFECTS, STYLES } from './canvas-library.ts';
 import { cameraOf, cameraWords } from './canvas-camera.ts';
 import { presetOf } from './canvas-presets.ts';
-import { pictureRefs } from '../../picture-refs.mjs';
+import { pictureRefs } from './picture-refs.mjs';
 import { pictureName } from './picture-mentions.ts';
 import {
   frameRatio, GIF_FRAME_MS, GIF_FRAMES, lengthOf, MAKE_COUNTS, MAKE_KINDS, MAKE_MEDIA, modeOf, ratioOf, VIDEO_MODES, type MakeKind,

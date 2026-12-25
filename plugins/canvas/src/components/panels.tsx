@@ -25,7 +25,7 @@ import { BAR_DEFAULT, barLayout, keepBar as keepBarLayout, type BarKind } from '
 import { MENU } from './menu-style';
 import { isPick, keepLastModel, lastModel, useBoard, type InputView, type MakeData } from './board';
 import { useDraft } from './words';
-import { pictureRefs } from '../../picture-refs.mjs';
+import { pictureRefs } from '../lib/picture-refs.mjs';
 import { canAddPicture, matchesPicture, pictureMentions } from '../lib/picture-mentions';
 import { DocSheet } from './doc';
 import { MoveClip, coverOf, stylePicture, useSubjects } from './libraries';

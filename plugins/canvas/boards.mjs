@@ -50,7 +50,7 @@ import { mkdir, readFile, readdir, rename, stat } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { HttpError, TOOL_DIR, isProjectFolder, json, moveToTrash, readJson, writeAtomic } from 'openfilm/plugin-server';
 import { homeOf, named, namingOf, stepsNamed } from './home.mjs';
-import { pictureRefs } from './picture-refs.mjs';
+import { pictureRefs } from './src/lib/picture-refs.mjs';
 import { noteMade } from './made.mjs';
 
 export const CANVAS_FILE = `${TOOL_DIR}/canvas.json`;

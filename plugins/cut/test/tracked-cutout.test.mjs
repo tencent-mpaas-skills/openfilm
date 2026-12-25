@@ -12,7 +12,7 @@ import { filmHtml, readFilmFile } from '@openfilm/film';
 import { openProject } from 'openfilm/kernel/server/projects';
 import { startStudio } from 'openfilm/server';
 
-const source = fileURLToPath(new URL('../../canvas/src/components/moves/follow.webm', import.meta.url));
+const source = fileURLToPath(import.meta.resolve('@openfilm/canvas/src/components/moves/follow.webm'));
 const folder = join(studioHomeDir(), 'cache/vision/1');
 const models = Object.keys(VISION_MODELS).filter(name => name.startsWith('sam2-'));
 const cached = models.every(name => existsSync(join(folder, name)));

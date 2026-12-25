@@ -159,6 +159,13 @@ const api = (path, { method = 'GET', body } = {}) => fetch(`${studio.origin}/api
 });
 const openfilm = (state) => state.providers.find((p) => p.id === 'openfilm');
 
+/** The keys revoked so far, once `count` of them have come: a key a sign-in replaced is revoked after the sign-in has
+ *  ended, off the browser's way (providers/index.mjs), so it comes a moment later. */
+const revokedKeys = async (count) => {
+  for (let i = 0; i < 300 && revoked.length < count; i += 1) await new Promise((done) => setTimeout(done, 10));
+  return revoked;
+};
+
 /** Signing in from Studio, the browser played: the person says yes on the connect page as `person`. */
 async function signInAs(person, add = false) {
   const asked = await api('/openfilm/sign-in', { method: 'POST', ...(add ? { body: { add: true } } : {}) });
@@ -202,7 +209,7 @@ test('the providers API: accounts added, listed, switched and signed out of one 
 
   /* the same account signed in again is still one account, with its new key; the old one is revoked */
   const officialAgain = await signInAs('openfilm', true);
-  assert.deepEqual(revoked, [official]);
+  assert.deepEqual(await revokedKeys(1), [official]);
   state = await (await api('')).json();
   assert.deepEqual([openfilm(state).account, openfilm(state).others.map((a) => a.account)], ['community@openfilm.dev', ['river@example.com']]);
 
@@ -210,25 +217,25 @@ test('the providers API: accounts added, listed, switched and signed out of one 
   await api(`/openfilm/accounts/${accountId(river)}/use`, { method: 'POST' });
   state = await (await api(`/openfilm/accounts/${accountId(officialAgain)}`, { method: 'DELETE' })).json();
   assert.deepEqual([openfilm(state).account, openfilm(state).others], ['river@example.com', undefined]);
-  assert.deepEqual(revoked, [official, officialAgain]);
+  assert.deepEqual(await revokedKeys(2), [official, officialAgain]);
   assert.equal((await api(`/openfilm/accounts/${accountId(officialAgain)}`, { method: 'DELETE' })).status, 404);
 
   /* signing out of the one in use (the account menu's Sign out): the last used one is used in its place */
   const third = await signInAs('openfilm', true);
   state = await (await api('/openfilm/key', { method: 'DELETE' })).json();
   assert.deepEqual([openfilm(state).source, openfilm(state).account, openfilm(state).others], ['file', 'river@example.com', undefined]);
-  assert.equal(revoked.at(-1), third);
+  assert.equal((await revokedKeys(3)).at(-1), third);
   state = await (await api('/openfilm/key', { method: 'DELETE' })).json();
   assert.deepEqual([openfilm(state).source, openfilm(state).account], [null, null], 'the last one: signed out');
-  assert.equal(revoked.at(-1), river);
+  assert.equal((await revokedKeys(4)).at(-1), river);
   assert.equal((await readSettings()).keys.openfilm, undefined);
 
   /* signing in without adding replaces the one in use */
   const first = await signInAs('river');
   const replacing = await signInAs('openfilm');
-  assert.equal(revoked.at(-1), first);
+  assert.equal((await revokedKeys(5)).at(-1), first);
   state = await (await api('')).json();
   assert.deepEqual([openfilm(state).account, openfilm(state).others], ['community@openfilm.dev', undefined]);
   await api('/openfilm/key', { method: 'DELETE' });
-  assert.equal(revoked.at(-1), replacing);
+  assert.equal((await revokedKeys(6)).at(-1), replacing);
 });

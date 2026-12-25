@@ -121,7 +121,7 @@ function PricingLink({ provider }: { provider: OwnProvider }) {
       <span aria-hidden className="text-[var(--text-faint)]">·</span>
       <a href={provider.pricingUrl} target="_blank" rel="noreferrer" className={settingsLink}
         aria-label={t('settings.providers.pricingOf').replaceAll('{name}', provider.name)}>
-        {t('settings.providers.pricing')}
+        {t('settings.providers.pricing')}<ExternalLink size={12} />
       </a>
     </>
   );

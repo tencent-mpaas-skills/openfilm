@@ -21,6 +21,7 @@ const PRESET_PICTURES: Record<string, string> = Object.fromEntries(Object.entrie
   .map(([path, url]) => [path.slice('./presets/'.length, -'.webp'.length), url]));
 import { frameOf } from './pixels';
 import { CLIP_TOOLS, clipModels, type ClipToolKey } from '../lib/canvas-clip';
+import { BAR_DEFAULT, barLayout, keepBar as keepBarLayout, type BarKind } from '../lib/bar-layout';
 import { MENU } from './menu-style';
 import { isPick, keepLastModel, lastModel, useBoard, type InputView, type MakeData } from './board';
 import { useDraft } from './words';
@@ -771,23 +772,9 @@ const CLIP_ICONS: Record<ClipToolKey, React.ComponentType<{ size?: number; strok
 /** a tool on a card's bar: run at once, a menu of tools, or a picker */
 type BarTool = { key: string; label: string; icon: React.ComponentType<{ size?: number; strokeWidth?: number }>; run?: () => void;
   menu?: { caption: string; tone: Tone; items: MenuItem[] }; picker?: React.ReactNode };
-type BarKind = 'image' | 'video';
-/** what each bar shows out of the box, in order; the rest are under More */
-const BAR_DEFAULT: Record<BarKind, string[]> = {
-  image: ['redraw', 'expand', 'cutout', 'light', 'create', 'edit', 'video', 'agent', 'addToFilm'],
-  video: ['edit', 'extend', 'motion', 'frames', 'trim', 'audio', 'erase', 'dub', 'shots', 'agent', 'addToFilm'],
-};
-const BAR_KEY = 'openfilm.canvas.toolbar';
 const barListeners = new Set<() => void>();
-function readBars(): Partial<Record<BarKind, string[]>> {
-  try { const kept = JSON.parse(localStorage.getItem(BAR_KEY) ?? '{}') as Partial<Record<BarKind, unknown>>; return Object.fromEntries(Object.entries(kept).filter(([, v]) => Array.isArray(v))) as Partial<Record<BarKind, string[]>>; } catch { return {}; }
-}
-/** the tools on a bar, in order: the person's, else the default */
-function barLayout(kind: BarKind): string[] { return readBars()[kind] ?? BAR_DEFAULT[kind]; }
 function keepBar(kind: BarKind, keys: string[] | null) {
-  const bars = readBars();
-  if (keys) bars[kind] = keys; else delete bars[kind];
-  try { localStorage.setItem(BAR_KEY, JSON.stringify(bars)); } catch { /* not kept */ }
+  keepBarLayout(kind, keys);
   for (const listen of barListeners) listen();
 }
 function useBars() {
@@ -803,11 +790,12 @@ function MoreTools({ tools, open, onOpen }: { tools: BarTool[]; open: boolean; o
   const opened = tools.find((x) => x.key === inside);
   const btn = 'cv-tool nodrag flex h-9 items-center gap-1.5 rounded-[8px] px-2.5 text-[14px] text-[var(--cv-ink)] transition hover:bg-[var(--cv-float-hover)]';
   return (
-    <Popover open={open} onOpenChange={onOpen} placement="bottom" align="end"
+    <Popover open={open} onOpenChange={onOpen} placement="auto" align="end" clampToViewport
       trigger={<button type="button" className={`${btn} ${open ? 'bg-[var(--cv-float-hover)]' : ''}`} onClick={() => onOpen(!open)}>{t('plugin.canvas.canvas.bar.more')}<ChevronDown size={13} className={`transition-transform duration-200 ${open ? 'rotate-180' : ''}`} /></button>}>
       {opened?.picker ? opened.picker : (
-        /* the popup menu (globals.css .of-menu); a tool's own tiles open in its place */
-        <div className={`${MENU} ${opened?.menu ? 'w-[372px]' : 'w-[220px]'}`}>
+        /* the popup menu (globals.css .of-menu); a tool's own tiles open in its place. More can hold many tools:
+           the card stays within the room the Popover measured, and scrolls when the list is longer than that. */
+        <div className={`${MENU} max-h-[var(--popover-max-h)] overflow-y-auto ${opened?.menu ? 'w-[372px]' : 'w-[220px]'}`}>
           {opened?.menu ? (
             <>
               <button type="button" onClick={() => setInside(null)} className="mb-1 flex h-7 items-center gap-1 rounded-[var(--menu-row-radius)] px-1.5 text-[length:var(--menu-font-small)] text-[var(--menu-muted)] transition hover:bg-[var(--menu-hover)] hover:text-[var(--menu-text)]"><ChevronLeft size={13} />{t('plugin.canvas.canvas.bar.more')}</button>

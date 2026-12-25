@@ -249,13 +249,15 @@ test('what the top bar and the layout menu do with a workbench is what its manif
   assert.deepEqual(PLUGINS.filter((p) => p.formerly).map((p) => p.id), ['cut']);
 });
 
-test('the default startup editor is Cut until the person picks one; 无 (none) once picked stays none', () => {
+test('the default startup editor is 无 (none) until the person picks one; a picked one is kept', () => {
   const h = home();
-  assert.equal(workbenchStart(h), 'cut', 'never picked: Cut');
+  assert.equal(workbenchStart(h), null, 'never picked: 无, as on a new install');
   setWorkbenchStart('canvas', h);
   assert.equal(workbenchStart(h), 'canvas');
+  setWorkbenchStart('cut', h);
+  assert.equal(workbenchStart(h), 'cut');
   setWorkbenchStart(null, h);
-  assert.equal(workbenchStart(h), null, '无 picked: none, not Cut again');
+  assert.equal(workbenchStart(h), null, '无 picked: none');
   assert.throws(() => setWorkbenchStart('../x', h), /editor id or null/);
 });
 

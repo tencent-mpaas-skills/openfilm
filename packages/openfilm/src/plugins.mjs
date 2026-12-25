@@ -562,15 +562,14 @@ export function setWorkbenchOrder(ids, home) {
 }
 
 /**
- * The default startup editor of one who never picked one: the first workbench that comes with OpenFilm, in its
- * manifests' order, which is Cut (River, 2026-12-10: "make the first default plugin Cut again instead of none"). Read
- * from the manifests, as the kernel names no workbench (scripts/plugin-boundary.mjs).
+ * The default startup editor of one who never picked one: none (无), so a new install opens the new tab instead of
+ * choosing an editor by itself (River, 2026-12-08). The kernel names no workbench: an editor is the person's choice.
  */
-export const WORKBENCH_START = PLUGINS.find((p) => p.workbench)?.workbench ?? null;
+export const WORKBENCH_START = null;
 
 /**
  * The editor to open when a project has no remembered choice: the one the person picked, null when they picked none
- * (无, kept as null), Cut when they never picked (no key in prefs.json). @param {string} [home]
+ * (无, kept as null) or never picked (no key in prefs.json). @param {string} [home]
  */
 export function workbenchStart(home) {
   const name = sharedPref('workbenchStart', home);

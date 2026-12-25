@@ -23,6 +23,7 @@ import { PROJECT_SIDEBAR_WIDTH } from '@/lib/hover-open';
 import { DESKTOP_TITLEBAR_HEIGHT } from '@/lib/workspaces';
 import { HOME_CHAT, hostPanelWidth, studioHost, type StudioHost } from '@/lib/host';
 import { renameProjectError } from '@/lib/rename-error';
+import { nameOnOpen, takeNameOnOpen } from '@/lib/name-on-open';
 import { leaveProject, openProject } from '@/lib/navigate';
 import { pageFront } from '@/lib/page-front';
 import { ownWindow } from '@/lib/workbench-windows';
@@ -156,6 +157,15 @@ function Bar({ frame, loaded }: { frame: ReturnType<typeof useProjectFrame>; loa
   </Tooltip>;
 
   const startRename = () => { setTitleDraft(title); setRenaming(true); };
+  /* a project just made opens with its title in rename, the default name selected, to be named at once. The desktop
+     app's title bar has no title (DesktopHeader draws none): its sidebar names the new row instead (DesktopNavigation),
+     so only a page that draws the title takes the ask. */
+  const shownId = loaded.project.id;
+  const navigation = studioHost?.conversations;
+  React.useEffect(() => {
+    if (!navigation && takeNameOnOpen(shownId, front)) { setTitleDraft(title); setRenaming(true); }
+    /* `title` is read once, when the project opens: later renames are the input's own */
+  }, [shownId, front, navigation]);
   /* the film at the playhead as the projects list will show it: the workbench's to make (none shown: not offered) */
   const renameError = (e: unknown, name: string) =>
     toast.showError(renameProjectError(e, name, t));
@@ -179,7 +189,6 @@ function Bar({ frame, loaded }: { frame: ReturnType<typeof useProjectFrame>; loa
       renameError(e, next);
     }
   };
-  const navigation = studioHost?.conversations;
   const words = usePluginWords();
   /* two workbenches to pick from: one button names the one shown, and goes to the other */
   const otherPlugin = benchPlugins.find((p) => p.workbench !== nowShown);
@@ -502,6 +511,7 @@ function FrontDesktopHeader({ frame, navigation, menu, home = false, children }:
   const newProject = async () => {
     try {
       const project = await api.newProject(t('project.untitled'));
+      nameOnOpen(project.id);
       showPage(null);
       openProject(project.id);
     } catch {

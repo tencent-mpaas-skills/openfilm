@@ -27,6 +27,7 @@ import { api, type Project } from '@/api';
 import { useT } from '@/i18n';
 import { studioHost, type HostConversationEdit, type HostConversationList, type HostTab } from '@/lib/host';
 import { openProject } from '@/lib/navigate';
+import { nameOnOpen, takeNameOnOpen } from '@/lib/name-on-open';
 import { onProjectRenamed } from '@/lib/projects-page';
 import { warmCommunityMedia } from '@/lib/project-sources';
 import { renameProjectError } from '@/lib/rename-error';
@@ -92,13 +93,17 @@ function SectionDisclosure({ label, expanded, controls, onToggle }: {
 function InlineName({ value, label, onDone, onCancel }: { value: string; label: string; onDone: (name: string) => void; onCancel: () => void }) {
   const [draft, setDraft] = React.useState(value);
   const done = React.useRef(false);
+  const input = React.useRef<HTMLInputElement>(null);
+  /* the name selected as the input appears, so typing replaces it (autoFocus alone can leave the caret at the end
+     when the desktop app shows the tab's page: a new project is named right where its row is) */
+  React.useLayoutEffect(() => { input.current?.select(); }, []);
   const finish = (keep: boolean) => {
     if (done.current) return;
     done.current = true;
     const next = draft.trim();
     if (keep && next && next !== value) onDone(next); else onCancel();
   };
-  return <input autoFocus className={styles.rename} value={draft} aria-label={label} onFocus={event => event.currentTarget.select()}
+  return <input ref={input} autoFocus className={styles.rename} value={draft} aria-label={label} onFocus={event => event.currentTarget.select()}
     onChange={event => setDraft(event.target.value)} onBlur={() => finish(true)} onClick={event => event.stopPropagation()}
     onKeyDown={event => {
       event.stopPropagation();
@@ -326,6 +331,12 @@ export function ProjectNavigator({ projectId, onDismiss, page, onPage, onArchive
   const pinnedListId = React.useId();
   const projectListId = React.useId();
   const shownAgain = useShownAgain();
+  /* A project made just now: the row of the tab that opens it (this page's own project) starts in rename, with the
+     default name selected. Every tab has a sidebar of its own, but only this one's id answers the ask, so no page
+     behind takes the focus. The ask travels through storage: the tab that made the project is not the one that opens it. */
+  React.useEffect(() => {
+    if (document.visibilityState === 'visible' && takeNameOnOpen(projectId, true)) setRenaming(projectId);
+  }, [projectId, shownAgain]);
   /* the projects read again when the tabs change (one opened or closed elsewhere) and when this page is shown again:
      every page's list is the same, so going from one to another never changes it */
   const tabProjects = tabs.map(tab => tab.projectId).join('\n');
@@ -407,6 +418,7 @@ export function ProjectNavigator({ projectId, onDismiss, page, onPage, onArchive
     setCreating(true);
     try {
       const project = await api.newProject(t('project.untitled'));
+      nameOnOpen(project.id);
       leave();
       openProject(project.id);
     } catch {

@@ -26,6 +26,7 @@ import { folderApi, folderCounts, folderTrail, newProjectIn, type ProjectFolder 
 import { stillThere } from '@/lib/project-delete';
 import { takeOffList } from '@/lib/project-listing';
 import { renameProjectError } from '@/lib/rename-error';
+import { nameOnOpen } from '@/lib/name-on-open';
 import { studioHost } from '@/lib/host';
 import { SourceError, sourcesApi } from '@/lib/project-sources';
 import { LIST_WAIT_MS, onProjectCoverChange, onProjectRenamed, posterUrl, within } from '@/lib/projects-page';
@@ -433,6 +434,7 @@ export function ProjectsPopover({
     setBusy('creating');
     try {
       const project = await newProjectIn(folderId, { create: () => api.newProject(t('project.untitled')), move: folderApi.move });
+      nameOnOpen(project.id);
       if (workbench) startOn(project.id, workbench);
       go(project.id, 'creating');
     } catch {

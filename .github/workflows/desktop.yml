@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   plan:
-    if: github.repository == 'openfilm/openfilm'
+    if: github.repository == 'tencent-mpaas-skills/openfilm'
     runs-on: ubuntu-latest
     environment: desktop-release
     outputs:

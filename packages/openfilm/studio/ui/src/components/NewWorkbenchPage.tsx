@@ -36,7 +36,15 @@ export function NewWorkbenchPage({ frame }: { frame: ReturnType<typeof useProjec
   const search = React.useRef<HTMLInputElement>(null);
   const titleId = React.useId();
   const [query, setQuery] = React.useState('');
-  React.useLayoutEffect(() => { search.current?.focus({ preventScroll: true }); }, []);
+  /* The search takes focus as the tab appears, unless something editable already has it: a project made just now opens
+     with its name in rename (DesktopNavigation's InlineName), and that focus is the one the page is for. */
+  React.useLayoutEffect(() => {
+    const active = document.activeElement;
+    const editable = active instanceof HTMLElement
+      && (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement
+        || active.isContentEditable);
+    if (!editable) search.current?.focus({ preventScroll: true });
+  }, []);
   const { chat, freeGeometry, workspacePrefs, workspaceLeft } = frame;
   const customChat = freeGeometry?.panels.chat;
   const bounds = freeGeometry && customChat && chat?.open

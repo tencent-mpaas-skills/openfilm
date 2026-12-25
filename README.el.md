@@ -56,7 +56,7 @@
 
 ### Εγκατάσταση
 
-**Εφαρμογή υπολογιστή.** [Κατεβάστε την για macOS ή Windows](https://openfilm.dev/). Περιλαμβάνει ό,τι χρειάζεστε, μέχρι και ενσωματωμένο πράκτορα, και δουλεύει με το Claude Code ή το Codex αν τα χρησιμοποιείτε ήδη.
+**Εφαρμογή υπολογιστή.** Κατεβάστε την [έκδοση για macOS](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) ή την [έκδοση για Windows](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/lastest/OpenFilm-Setup-x64.exe). Περιλαμβάνει ό,τι χρειάζεστε, μέχρι και ενσωματωμένο πράκτορα, και δουλεύει με το Claude Code ή το Codex αν τα χρησιμοποιείτε ήδη.
 
 **Ο δικός σας πράκτορας προγραμματισμού.** Προσθέστε τη δεξιότητα (χρειάζεται Node 22.2+ και ffmpeg) και μετά ζητήστε μια ταινία:
 

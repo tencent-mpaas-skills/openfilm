@@ -1,11 +1,11 @@
 /**
  * The editor's audio and timeline tools, gathered for the project's page (ProjectView): markers (lib/markers), solo
- * (lib/solo), track heights (lib/track-heights), loudness normalization (lib/loudness), freeze frame
- * (lib/freeze-frame) and replacing a clip (lib/clip-replace). What the timeline draws and its menus offer come from
+ * (lib/solo), track heights (lib/track-heights), loudness normalization (lib/loudness), music that goes down while
+ * someone speaks (the inspector's switch: lib/clip-sound), freeze frame (lib/freeze-frame) and replacing a clip (lib/clip-replace). What the timeline draws and its menus offer come from
  * here; the edits go through the page's own edit, one write and one undo step each.
  */
 import * as React from 'react';
-import { AudioLines, Eraser, GalleryHorizontal, HardDriveUpload, Replace, Rewind, Scissors, Snowflake, Speech } from 'lucide-react';
+import { AudioLines, AudioWaveform, Eraser, GalleryHorizontal, HardDriveUpload, Replace, Rewind, Scissors, Snowflake, Speech } from 'lucide-react';
 
 import { useKeyHint, useT } from 'openfilm/studio/react';
 import { canReplace, familyOfClip, replaceClip, type ReplaceFamily, type ReplaceFile } from '../lib/clip-replace';
@@ -14,6 +14,7 @@ import { isBeat, musicBeats, withBeats } from '../lib/music-beats';
 import { loadWave } from './BlockWaveform';
 import { reselectable } from '../lib/clip-reselect';
 import { freezeSourceMs, planFreeze } from '../lib/freeze-frame';
+import { loudnessOf, loudParts, mayGiveWay, soundsAlike } from '../lib/clip-sound';
 import { LOUDNESS_TARGETS, measuredSpan, normalizeVolume } from '../lib/loudness';
 import { canChangeVoice } from '../lib/voice-change';
 import { canErase } from '../lib/video-erase';
@@ -25,11 +26,11 @@ import type { ClipEdit } from '../lib/film-clip-edits';
 import { retimeMarkers } from '../lib/clip-retime';
 import { historyMoved, projectEvents, type ActionId, type MediaListing } from 'openfilm/studio';
 import { heardClips, placeSolo, toggleSolo } from '../lib/solo';
-import { filmApi, linkedIds, parseFilmDocLoc, type EditModel, type Player, type TimelineBlock, type TimelineTrack } from '@openfilm/film/page';
-import { type Clip, type Film, type Op, type ProjectSettings } from '@openfilm/film/page';
+import { AUDIO_DUCK, clipAudio, filmApi, linkedIds, parseFilmDocLoc, sourceMsAt, tidyAudio, type EditModel, type Player, type TimelineBlock, type TimelineTrack } from '@openfilm/film/page';
+import { type Clip, type Film, type Op, type ProjectSettings, type PropValue } from '@openfilm/film/page';
 import { readTimelinePrefs, switchesOf } from '../lib/timeline-prefs';
 import { ownTrackHeight, sizeOf, withTrackHeight, TRACK_SIZES, type TrackSize } from '../lib/track-heights';
-import type { OutsideStep } from '../editor/use-film';
+import type { OutsideStep } from '@openfilm/film/page';
 import type { ContextMenuEntry } from 'openfilm/studio/ui';
 import type { MarkerLaneView } from './Timeline';
 import { ClipMarkers, LaneMarkers, MarkerGlyph, type MarkerActions } from './TimelineMarkers';
@@ -183,8 +184,7 @@ export function useEditorTools({
       if (m?.clip && change.t !== undefined) {
         const p = placedRef.current.find((x) => x.marker.id === id);
         if (p?.clip) {
-          const direction = p.clip.reverse ? -1 : 1;
-          change = { ...change, t: m.t + ((change.t * 1000 - p.ms) * direction * (p.clip.speed ?? 1)) / 1000 };
+          change = { ...change, t: sourceMsAt(p.clip, change.t * 1000 - p.clip.startMs) / 1000 };
         }
       }
       saveMarkers(changeMarker(markersRef.current, id, change));
@@ -327,7 +327,7 @@ export function useEditorTools({
       const wave = await loadWave(waveUrl(block.src, block.stream));
       if (scope !== analysisScope.current || !tracksRef.current.some(tr => !tr.locked && tr.blocks.some(b =>
         b.clipId === id && b.src === block.src && b.stream === block.stream && b.inMs === block.inMs &&
-        b.speed === block.speed && b.endMs - b.startMs === block.endMs - block.startMs))) return;
+        b.speed === block.speed && b.curve === block.curve && b.endMs - b.startMs === block.endMs - block.startMs))) return;
       if (!wave) { toast.showError(t('plugin.cut.editorTools.beatsFailed')); return; }
       const { from, to } = measuredSpan(block);
       const hits = musicBeats(wave.peaks, wave.peakMs ?? wave.durationMs / wave.peaks.length, from * 1000, to * 1000);
@@ -350,11 +350,13 @@ export function useEditorTools({
     setMeasuring(true);
     toast.show(t('plugin.cut.editorTools.normalizing'));
     try {
-      const measured = await Promise.all(heardBlocks.map(async (b) => {
-        const { from, to } = measuredSpan(b);
-        try { return { b, lufs: (await filmApi.loudness(projectId, b.src!, from, to, b.stream)).lufs, error: null as string | null }; }
-        catch (e) { return { b, lufs: null, error: (e as Error).message }; }
-      }));
+      const clipOf = (b: TimelineBlock) => filmRef.current?.tracks.flatMap((tr) => tr.clips).find((c) => c.id === b.clipId);
+      /* as each is heard, what is done to its sound with it; the pieces of one shot together */
+      const measured = (await Promise.all(loudParts(heardBlocks, (a, b) => soundsAlike(clipOf(a), clipOf(b))).map(async ({ whole, pieces }) => {
+        const said = (lufs: number | null, error: string | null) => pieces.map((b) => ({ b, lufs, error }));
+        try { return said(await loudnessOf(filmApi, projectId, whole, clipOf(whole)).ask(), null); }
+        catch (e) { return said(null, (e as Error).message); }
+      }))).flat();
       const edits: ClipEdit[] = [];
       const notes: string[] = [];
       for (const { b, lufs, error } of measured) {
@@ -376,6 +378,14 @@ export function useEditorTools({
       setMeasuring(false);
     }
   }, [projectId, edit, toast, t]);
+
+  /* ── music that goes down while someone speaks ── */
+  const duckOf = React.useCallback((block: TimelineBlock) => clipAudio(filmRef.current?.tracks.flatMap((tr) => tr.clips).find((c) => c.id === block.clipId)), []);
+  const giveWay = React.useCallback(async (block: TimelineBlock, on: boolean) => {
+    const value = tidyAudio({ ...duckOf(block), duck: on ? AUDIO_DUCK : 0 }) as PropValue;
+    const failed = await edit([{ op: 'props', edits: [{ clip: block.clipId!, prop: 'audio', value }] }], `plugin.cut.history.${on ? 'stepLowered' : 'stepLoweredOff'}|${block.clipId}`);
+    if (failed) toast.showError(failed);
+  }, [duckOf, edit, toast]);
 
   /* ── freeze frame ── */
   const freeze = React.useCallback(async (block: TimelineBlock) => {
@@ -407,24 +417,38 @@ export function useEditorTools({
   }, [edit, toast, t]);
 
   /* ── replace ── */
-  const replace = React.useCallback(async (block: TimelineBlock, file: ReplaceFile) => {
-    const clip: Clip | undefined = filmRef.current?.tracks.flatMap((tr) => tr.clips).find((c) => c.id === block.clipId);
-    if (!clip) return;
-    if (tracksRef.current.some((tr) => tr.locked && tr.blocks.some((x) => x.id === block.id))) { toast.show(t('plugin.cut.timeline.trackLocked')); return; }
-    const plan = replaceClip(clip, block.endMs - block.startMs, file);
-    if ('error' in plan) { if (plan.error === 'kind') toast.show(t('plugin.cut.editorTools.replaceKind')); return; }
-    const failed = await edit([{ op: 'props', edits: plan.edits.map((e) => ({ clip: clip.id, ...e })) }], `history.stepReplaced|${clip.id}`);
+  /* `pieces`: a clip, or the pieces of one shot in order (lib/whole-shot), which go on playing the new file one after another */
+  const replace = React.useCallback(async (pieces: readonly TimelineBlock[], file: ReplaceFile) => {
+    const all = filmRef.current?.tracks.flatMap((tr) => tr.clips) ?? [];
+    if (tracksRef.current.some((tr) => tr.locked && tr.blocks.some((x) => pieces.some((b) => b.id === x.id)))) { toast.show(t('plugin.cut.timeline.trackLocked')); return; }
+    const edits: { clip: string; prop: string; value: PropValue }[] = [];
+    let fromMs = 0, shortMs = 0;
+    /* backwards, the last piece plays the start of the file */
+    for (const block of pieces[0]?.reverse ? [...pieces].reverse() : pieces) {
+      const clip: Clip | undefined = all.find((c) => c.id === block.clipId);
+      if (!clip) return;
+      const plan = replaceClip(clip, block.endMs - block.startMs, file, fromMs);
+      if ('error' in plan) {
+        if (plan.error !== 'same') toast.show(t(plan.error === 'kind' ? 'plugin.cut.editorTools.replaceKind' : 'plugin.cut.editorTools.replaceTooShort'));
+        return;
+      }
+      edits.push(...plan.edits.map((e) => ({ clip: clip.id, ...e })));
+      shortMs += plan.shortMs;
+      fromMs += (block.endMs - block.startMs) * (block.speed ?? 1);
+    }
+    if (!edits.length) return;
+    const failed = await edit([{ op: 'props', edits }], `history.stepReplaced|${pieces[0]!.clipId}`);
     if (failed) { toast.showError(failed); return; }
-    if (plan.shortMs > 0) toast.show(t('plugin.cut.editorTools.replaceShort').replace('{s}', (plan.shortMs / 1000).toFixed(2)));
+    if (shortMs > 0) toast.show(t('plugin.cut.editorTools.replaceShort').replace('{s}', (shortMs / 1000).toFixed(2)));
   }, [edit, toast, t]);
   const onReplaceDrop = React.useCallback(async (block: TimelineBlock, file: ReplaceFile) => {
-    await replace(block, file);
+    await replace([block], file);
     return null;
   }, [replace]);
 
   /* a file from this computer: brought in first, then put in the clip's place once the listing has it with its length
      (probed after it lands); a file whose length never comes is used as it is after a while */
-  const pendingReplace = React.useRef<{ block: TimelineBlock; path: string; since: number } | null>(null);
+  const pendingReplace = React.useRef<{ pieces: readonly TimelineBlock[]; path: string; since: number } | null>(null);
   const [replaceWait, setReplaceWait] = React.useState(0);
   const tryPendingReplace = React.useCallback(() => {
     const wait = pendingReplace.current;
@@ -438,7 +462,7 @@ export function useEditorTools({
     const timed = file.kind === 'video' || file.kind === 'audio';
     if (timed && !(file.durationMs && file.durationMs > 0) && !late) return;
     pendingReplace.current = null;
-    void replace(wait.block, file);
+    void replace(wait.pieces, file);
   }, [media, replace, toast, t]);
   React.useEffect(() => { tryPendingReplace(); }, [tryPendingReplace, replaceWait]);
   React.useEffect(() => {
@@ -446,26 +470,27 @@ export function useEditorTools({
     const timer = window.setInterval(() => { if (pendingReplace.current) tryPendingReplace(); else window.clearInterval(timer); }, 500);
     return () => window.clearInterval(timer);
   }, [replaceWait, tryPendingReplace]);
-  const replaceFromComputer = React.useCallback(async (block: TimelineBlock) => {
-    const clip: Clip | undefined = filmRef.current?.tracks.flatMap((tr) => tr.clips).find((c) => c.id === block.clipId);
+  const replaceFromComputer = React.useCallback(async (pieces: readonly TimelineBlock[]) => {
+    const clip: Clip | undefined = filmRef.current?.tracks.flatMap((tr) => tr.clips).find((c) => c.id === pieces[0]?.clipId);
     if (!clip || !pickFile) return;
     let path: string | null;
     try { path = await pickFile(familyOfClip(clip)); } catch (e) { toast.showError(e instanceof Error && e.message ? e.message : t('plugin.cut.assets.uploadFailed')); return; }
     if (!path) return;
-    pendingReplace.current = { block, path, since: Date.now() };
+    pendingReplace.current = { pieces, path, since: Date.now() };
     setReplaceWait((n) => n + 1);
   }, [pickFile, toast, t]);
 
   /** What can take a clip's place: the project's files that fit, then one from this computer. */
-  const replaceEntries = React.useCallback((block: TimelineBlock): ContextMenuEntry[] => {
-    const clip = block.clipId ? filmRef.current?.tracks.flatMap((tr) => tr.clips).find((c) => c.id === block.clipId) : undefined;
+  const replaceEntries = React.useCallback((pieces: readonly TimelineBlock[]): ContextMenuEntry[] => {
+    const id = pieces[0]?.clipId;
+    const clip = id ? filmRef.current?.tracks.flatMap((tr) => tr.clips).find((c) => c.id === id) : undefined;
     if (!clip) return [];
     const fits = media.filter((f) => canReplace(clip, f));
     return [
-      ...fits.slice(0, 20).map((f) => ({ id: `replace:${f.path}`, label: f.name, onSelect: () => { void replace(block, f); } })),
+      ...fits.slice(0, 20).map((f) => ({ id: `replace:${f.path}`, label: f.name, onSelect: () => { void replace(pieces, f); } })),
       ...(pickFile ? [
         ...(fits.length ? [{ id: 'replace-sep', separator: true as const }] : []),
-        { id: 'replace-computer', label: t('plugin.cut.editorTools.replaceFromComputer'), icon: <HardDriveUpload size={14} />, onSelect: () => { void replaceFromComputer(block); } },
+        { id: 'replace-computer', label: t('plugin.cut.editorTools.replaceFromComputer'), icon: <HardDriveUpload size={14} />, onSelect: () => { void replaceFromComputer(pieces); } },
       ] : []),
     ];
   }, [media, replace, replaceFromComputer, pickFile, t]);
@@ -535,8 +560,16 @@ export function useEditorTools({
         },
       });
     }
+    if (one?.clipId && parseFilmDocLoc(one.loc ?? '') != null) {
+      const on = (duckOf(one)?.duck ?? 0) > 0;
+      if (on || mayGiveWay(one)) {
+        out.push({ id: 'duck', label: t('plugin.cut.inspector.sound.duck'), icon: <AudioWaveform size={14} />, checked: on,
+          disabled: tracksRef.current.some((tr) => tr.locked && tr.blocks.some((b) => b.id === one.id)), hint: t('plugin.cut.timeline.trackLocked'),
+          onSelect: () => { void giveWay(one, !on); } });
+      }
+    }
     if (one?.clipId) {
-      const choices = replaceEntries(one);
+      const choices = replaceEntries([one]);
       out.push({
         id: 'replace',
         label: t('plugin.cut.editorTools.replace'),
@@ -561,7 +594,7 @@ export function useEditorTools({
       out.splice(at >= 0 ? at + 1 : out.length, 0, entry);
     }
     return out;
-  }, [detecting, splitScenes, markers, findingBeats, findBeats, saveMarkers, measuring, media, normalize, freeze, reverse, replaceEntries, addMarkerHere, onChangeVoice, onErase, onReselect, editModel, timeRef, t, keyHint]);
+  }, [detecting, splitScenes, markers, findingBeats, findBeats, saveMarkers, duckOf, giveWay, measuring, media, normalize, freeze, reverse, replaceEntries, addMarkerHere, onChangeVoice, onErase, onReselect, editModel, timeRef, t, keyHint]);
 
   /* ── what the timeline draws ── */
   const clipMarkersByTrack = React.useMemo(() => {

@@ -1,5 +1,5 @@
 /**
- * The Community's Films, as YouTube's home lays out its videos (River, 2026-12-06: "对标youtube", the page filled, not
+ * The Community's Films, laid out as a video site's home (River, 2026-12-06: the page filled, not
  * a column with wide margins), under a billboard of its picks (library/FilmBillboard, River 2026-12-06: "用C"): those
  * a maintainer put first on the Community's first page, then the most liked, of the sort chosen; none while searching.
  * Its sorts as chips (only those some film is of, the most films first) in a bar that stays at the top; at its right the
@@ -7,13 +7,14 @@
  * River, 2026-12-05; the search in the page, not the window's bar: River, 2026-12-07: no search or Publish in the window's top
  * bar, they belong to each page); then the films in a grid across the whole page, 1 to 5 across, the page at most 2260 wide
  * (FilmCard). What is typed narrows them by name, words and sort. The last chip, while there are any, is the makers' collections, in the
- * same grid (library/FilmCollections), as a YouTube channel's playlists.
+ * same grid (library/FilmCollections).
  */
 import * as React from 'react';
 import { ArrowUpDown, ListFilter } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
 import { byOpenFilm } from '@/lib/library';
 import { askPublishKind } from '@/lib/community-share';
+import { usePluginsWindow } from '@/lib/plugins-window';
 import { useCommunityIndexEra } from '@/lib/community-live';
 import { useSocial } from '@/lib/community-social';
 import type { Example } from '@/lib/project-sources';
@@ -53,15 +54,21 @@ export function FilmsPage({ examples, query = '', projectId }: {
   const t = useT();
   const language = useLanguage();
   const social = useSocial();
+  const { fromHome } = usePluginsWindow();
   const kindOf = useFilmKind();
   const films = useFilms(examples);
   /* a model asked for from a film's page before this opened: the films made with it, of every sort */
-  const [choice, setChoice] = React.useState(() => { const asked = takeAskedModel(); if (asked) chosen = { ...chosen, sort: ALL, model: asked }; return chosen; });
+  const [choice, setChoice] = React.useState(() => {
+    const asked = takeAskedModel();
+    if (asked) chosen = { ...chosen, sort: ALL, model: asked };
+    if (fromHome) return { ...chosen, sort: fromHome.category ?? ALL, source: 'all' as const, model: ALL, spoken: ALL };
+    return chosen;
+  });
   const choose = (patch: Partial<typeof chosen>) => setChoice((now) => { chosen = { ...now, ...patch }; return chosen; });
   React.useEffect(() => onFilmsMadeWith((model) => choose({ sort: ALL, model })), []);
   const { remix, dialog } = useRemix();
   /* what was asked for in the films' own search, with Enter or 查看全部结果 (else what the Community's search asked) */
-  const [find, setFind] = React.useState('');
+  const [find, setFind] = React.useState(fromHome?.query ?? '');
   /* the films a maintainer put first on the Community's first page (lib/community-featured), as read last */
   const indexEra = useCommunityIndexEra();
   const [featured, setFeatured] = React.useState<Featured | null>(() => seenFeatured());
@@ -130,6 +137,7 @@ export function FilmsPage({ examples, query = '', projectId }: {
           chips={[ALL, ...sorts, ...(collections.length ? [COLLECTIONS] : [])].map((key) => ({ key, data: { 'data-film-sort': key },
             label: key === ALL ? t('communityHome.profileAll') : key === COLLECTIONS ? t('collection.many') : kindOf(key) ?? key }))}
           search={<StoreSearch asked={find} onAsk={setFind} placeholder={t('stores.searchFilms')} kind="films" projectId={projectId} />}
+          searchLabel={t('stores.searchFilms')}
           menus={<>
             {/* the filter (where they come from, what is spoken in them) and the order, marks only, their words their tips
                 (River, 2026-12-08: the language is one of the filters; filter and sort need only their marks) */}
@@ -158,7 +166,7 @@ export function FilmsPage({ examples, query = '', projectId }: {
         ) : (
           <>
             <div className={styles.grid}>
-              {list.map((f) => <FilmCard key={f.id} film={f} />)}
+              {list.map((f) => <FilmCard key={f.id} film={f} onRemix={remix} />)}
             </div>
             {left ? <div ref={nearEnd} className={styles.more} aria-busy="true" data-films-more="" /> : null}
           </>

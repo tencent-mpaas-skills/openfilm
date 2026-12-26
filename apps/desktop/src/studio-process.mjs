@@ -17,8 +17,11 @@
  *   ← { type: 'working', folders }                   the folders the chat's agents are working in now (not deletable)
  *   → { type: 'release', id, folder }                a project folder about to be renamed: the chat's idle agents in it stop
  *   ← { type: 'released', id }                       they have
+ *   ← { type: 'proxy', value }                       the computer's proxy changed: its variables, {} for none
  *   ← { type: 'account:read', id }                   read the Services account for the built-in agent
  *   → { type: 'account', id, account | error }       credentials, only on this private process channel
+ *   → { type: 'account:changed' }                    invalidate the desktop account view on every switch
+ *   → { type: 'account:removed', id }                stop work using a removed credential
  *   → { type: 'secrets:read' }                       as it starts: Studio's own key and its keys' vault
  *   ← { type: 'ffmpeg:setup', error }                 the pending desktop installation ended; null on success
  *   ← { type: 'secrets', preparingFfmpeg, key?, vault? }              (studio-secrets.mjs), on this channel only; none: keys plain
@@ -27,16 +30,17 @@
  * keys are sealed in providers.json with the vault (the `openfilm` package's keys.mjs).
  */
 import { spawn } from 'node:child_process';
-import { configureRepositoryProxy } from './repository-proxy.mjs';
+import { nodeProxyVariables, proxyIn } from './environment.mjs';
+import { followProxy, putProxy } from './system-network.mjs';
 import { watchShellInstallation } from './installed-shell.mjs';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { startStudio, vaultSealer } from 'openfilm/server';
-import { desktopAccount } from 'openfilm/desktop-account';
+import { desktopAccount, onDesktopAccountChanged, onDesktopAccountRemoved } from 'openfilm/desktop-account';
 import { beginHeadlessInstallation, launch } from 'openfilm/browser';
 import { recordProblem } from 'openfilm/problems';
-import { ffmpegInstallation, ffmpegOnPath } from './ffmpeg-runtime.mjs';
+import { ffmpegInstallation, ffmpegOnPath, probeFfmpeg } from './ffmpeg-runtime.mjs';
 import { nodeProgram } from 'openfilm/node-program';
 import { watchExportActivity } from './keep-awake.mjs';
 
@@ -46,6 +50,8 @@ process.on('uncaughtExceptionMonitor', (error, origin) => {
 
 const parent = process.parentPort;
 const send = (message) => parent.postMessage(message);
+onDesktopAccountChanged(() => send({ type: 'account:changed' }));
+onDesktopAccountRemoved(id => send({ type: 'account:removed', id }));
 
 const installation = ffmpegInstallation(() => {
   if (!ffmpegOnPath(process.env.PATH)) return false;
@@ -75,8 +81,11 @@ const asking = new Map();
 const hearing = new Map();
 /** the folders being let go of before a rename, by id */
 const releasing = new Map();
+/* Studio's requests, and the programs it runs (git and Node by their variables), go through the computer's proxy */
+const useProxy = (proxy) => { putProxy(process.env, { ...proxy, ...nodeProxyVariables(proxy) }); followProxy(proxy); };
+useProxy(proxyIn(process.env));
 parent.on('message', ({ data }) => {
-  if (data?.type === 'repository-proxy') configureRepositoryProxy(data.value);
+  if (data?.type === 'proxy') useProxy(data.value);
   if (data?.type === 'ffmpeg:setup') installation.finish(data.error);
   if (data?.type === 'quit') void stop();
   if (data?.type === 'working' && Array.isArray(data.folders)) working = data.folders.filter((f) => typeof f === 'string');
@@ -84,7 +93,7 @@ parent.on('message', ({ data }) => {
   if (data?.type === 'answer') asking.get(data.id)?.(data);
   if (data?.type === 'released') releasing.get(data.id)?.();
   if (data?.type === 'account:read') {
-    void desktopAccount({ fresh: data.fresh === true, strict: true }).then(
+    void desktopAccount({ fresh: data.fresh === true, overview: data.overview === true, strict: true }).then(
       (account) => send({ type: 'account', id: data.id, account }),
       () => send({ type: 'account', id: data.id, error: 'The OpenFilm account could not be read.' }),
     );
@@ -138,8 +147,7 @@ const RELEASE_WAIT_MS = 5000;
 const finish = process.platform === 'darwin' || process.platform === 'win32' ? beginHeadlessInstallation() : null;
 const port = Number(process.env.OPENFILM_STUDIO_PORT);
 try {
-  const { key, vault, preparingFfmpeg, repositoryProxy } = await secrets;
-  if (repositoryProxy) configureRepositoryProxy(repositoryProxy);
+  const { key, vault, preparingFfmpeg } = await secrets;
   studio = await startStudio({
     ...(key && vault ? { key, keepKey: true, sealer: vaultSealer(Buffer.from(vault, 'hex')) } : {}),
     port: Number.isInteger(port) ? port : 0,
@@ -166,10 +174,11 @@ try {
   process.exit(1);
 }
 
-send({ type: 'ffmpeg', found: ffmpegOnPath(process.env.PATH) });
+const found = await probeFfmpeg(process.env.PATH);
+if (!stopping) send({ type: 'ffmpeg', found });
 
 /* Studio draws pages' pictures in Playwright's headless browser: download it once, the first time (about 100 MB) */
-try {
+if (!stopping) try {
   const browser = await launch();
   finish?.(null);
   // The verified launch already released the exports.

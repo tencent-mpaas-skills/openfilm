@@ -42,6 +42,12 @@ export function useProvide(name: string, workbench: Workbench): void {
     command: (command) => latest.current.command?.(command),
     settle: () => latest.current.settle?.(),
     restored: () => latest.current.restored?.(),
+    describe: (link) => latest.current.describe?.(link) ?? null,
+    reveal: (reference) => latest.current.reveal?.(reference),
+    hover: (reference) => latest.current.hover?.(reference),
+    draft: (references, numbers) => latest.current.draft?.(references, numbers),
+    frame: (reference) => latest.current.frame?.(reference) ?? null,
+    complete: (reference) => latest.current.complete?.(reference) ?? reference,
     ...(opens != null ? { opens: opens ? opens.split('\n') : [], show: (link: string) => latest.current.show?.(link) } : {}),
   }), [name, opens]);
 }
@@ -85,6 +91,8 @@ export { useLibraryVoices } from '@/lib/library-voices';
 /** The person's own voices (My voices: recordings kept on this computer), each with whether it is ready. */
 export { usePrivateVoices } from '@/lib/private-voices';
 export { useKeyHint } from '@/lib/keymap-store';
+/** Whether the preview plays small copies of heavy footage, and how tall: one setting for every project. */
+export { useProxyPrefs } from '@/lib/proxy-prefs';
 /**
  * A project's video played as the page can (`useVideoPlayback`: its playable copy made when the browser cannot decode
  * it, and how far that is); the theme changed (`useThemeChanges`, a count that grows each time, for what draws with
@@ -103,5 +111,7 @@ export { ConversationScope, usePageInFront } from '@/lib/page-front';
 export { usePartTabs } from '@/lib/part-tabs';
 /** The library's index and what the person added (`useLibraryIndex`, `useLibraryAdded`); a recording made (`useRecorder`); the sound of the library playing now (`useAssetPlaybackKey`). */
 export { useLibraryAdded, useLibraryIndex } from '@/lib/library';
+/** A filter of the person's own, by what a film calls it (its table of colors, read from their library): it is in no index. */
+export { useOwnFilter } from '@/lib/own-look';
 export { useRecorder } from '@/components/RecordPane';
 export { useAssetPlaybackKey } from '@/components/library/AudioList';

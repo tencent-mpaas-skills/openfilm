@@ -1,6 +1,6 @@
 /* A work's page, one layout for every kind (WorkPage.tsx): what it is at the left and it shown large at the right,
    then its tabs across, what the tab says beside its details; a bar at the top once its head is scrolled away. */
-.scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; --page-bar: 1; scrollbar-width: none; }
 /* its own column, 1,280 at most, centred: the room either side is the page's 40 (32 where the Community's is), never the
    window's --page-x, whose share of a wide window inside 1,280 left the details over the things (a 2,000 px window) */
 .page { max-width: 1280px; margin: 0 auto; padding: 28px min(var(--page-x, 40px), 40px) 96px; }
@@ -87,12 +87,12 @@
 .quiet { display: inline-flex; align-items: center; gap: 6px; color: var(--text-faint); font-size: 13px; }
 .quiet:hover { color: var(--text); }
 
-/* buttons of the head: the main one filled, the square ones outlined (Figma's heart and bookmark) */
+/* buttons of the head: the main one filled, the square ones outlined (the heart and bookmark) */
 .primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 20px; border-radius: 10px; background: var(--text); color: var(--bg-panel, var(--bg-raised)); font-size: 14px; font-weight: 650; white-space: nowrap; transition: opacity .15s ease, transform .1s ease; }
 .primary:hover:not(:disabled) { opacity: .9; }
 .primary:active:not(:disabled) { transform: scale(.97); }
 .primary:disabled { opacity: .45; }
-.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: 10px; color: var(--text); font-size: 14px; font-weight: 550; white-space: nowrap; transition: background .15s ease, border-color .15s ease; }
+.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); border-radius: 10px; color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; transition: background .15s ease, border-color .15s ease; }
 .secondary:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 34%, transparent); background: var(--bg-hover); }
 .secondary:disabled { opacity: .45; }
 .secondary[data-danger]:hover:not(:disabled) { color: var(--err, #ff6b6b); }

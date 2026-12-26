@@ -17,9 +17,11 @@
  * to bring as panes of its own), and may change with any version; the rest changes only with `version`.
  */
 import { askToConnect } from '@/lib/service-connect';
-import { openPlugins } from '@/lib/plugins-window';
+import { FIRST_LINE, openPlugins } from '@/lib/plugins-window';
 import { api, projectEvents, type MediaMade } from '@/api';
 import { refreshSaved } from '@/lib/saved';
+import { assetLibrary } from '@/lib/asset-library';
+import { markUsed } from '@/lib/library-wall';
 import { connectPartTabs } from '@/lib/part-tabs';
 import { studioHost, type StudioCommand, type StudioRef } from '@/lib/host';
 import { readReference, type Reference, type ReferenceCard, type ReferenceImage, type ReferenceSelection } from '@/lib/references';
@@ -53,6 +55,8 @@ export type { ImportProgress, MediaSources, PluginApi, SettingsSection, TopBarTo
 export type ProjectFile = WorkspaceResource;
 /** How a file of the project was made by a service (`openfilm media get`): the words it was asked with, who made it. */
 export type FileMade = MediaMade;
+/** What is followed through a video, and where it is found (`filmApi.follow`). */
+export type { FollowEnd, FollowPlace, FollowRegion, FollowWhat } from '@/api';
 export type { Reference, ReferenceCard, ReferenceImage, ReferenceSelection };
 /** A part of the picture, in the stage's pixels (x, y, width, height). */
 export type { StageBox } from '@/lib/host';
@@ -98,6 +102,13 @@ export interface Project {
   fileFrom(from: string, path: string): Promise<string>;
   /** A thing of Saved (its `saved/` path) used here: a file imported (its place), or a bundle's files brought in. */
   takeSaved(path: string): ReturnType<typeof api.takeSaved>;
+  /** The same thing ready to be shown in this project's film before it goes in; nothing of the project changes. */
+  tryOut(path: string): ReturnType<typeof api.tryOut>;
+  /**
+   * A file of the Library used here as `takeSaved` uses one, and noted there as in this film (`link`: kept where it is,
+   * on another disk; `as`: a sound that is the film's music, or an effect).
+   */
+  bringSaved(path: string, how?: { link?: boolean | undefined; as?: 'music' | 'sfx' | undefined }): Promise<Awaited<ReturnType<typeof api.takeSaved>>>;
   /**
    * Its clips (by id), clips together (a group; `whole`: to go in as one where taken, a preset) or files put in Saved,
    * `into` a place of it (a `saved/` path); resolves with where each landed. Every place showing Saved reads it again.
@@ -168,6 +179,12 @@ export function project(id: string): Project {
     removeFile: async (path) => { await api.removeFile(id, path); },
     fileFrom: (from, path) => api.fromProject(id, from, path),
     takeSaved: (path) => api.takeSaved(id, path),
+    tryOut: (path) => api.tryOut(id, path),
+    bringSaved: async (path, how = {}) => {
+      const { taken } = await assetLibrary.add(id, path, how.link ? 'link' : 'copy', how.as) as { taken: Awaited<ReturnType<typeof api.takeSaved>> };
+      markUsed([path], id, true);
+      return taken;
+    },
     save: async (what) => { const paths = await api.save(id, what); refreshSaved(); return paths; },
     clipTool: (body) => api.clipTool(id, body),
   };
@@ -182,7 +199,7 @@ export function toast(message: string, options: { error?: boolean } = {}): void 
 }
 
 /** Open OpenFilm's Settings, on one of its sections (`models`: the services that make media; `storage`: General's Storage page). */
-export function openSettings(section: SettingsPlace = 'general'): void {
+export function openSettings(section: SettingsPlace = 'account'): void {
   const frame = frameStore.get();
   /* a project's page: its frame's Settings; the home (its Community): the page's own, told by an event (use-settings) */
   if (frame) frame.setSettingsOpen(section);
@@ -203,7 +220,7 @@ export function connectService(provider: string): void {
  * make media with the person's own key; `models`, the models that run on this computer). In Studio in a browser it
  * says what the desktop app adds instead.
  */
-export function openCommunity(line = 'featured', sub: string | null = null): void {
+export function openCommunity(line: string = FIRST_LINE, sub: string | null = null): void {
   openPlugins({ line, sub });
 }
 
@@ -240,13 +257,14 @@ function asSelection(given: ReferenceSelection): ReferenceSelection {
 /**
  * The app's chat, in an app that has one (the desktop app); in a browser each is undefined. A thing is given to it as
  * a reference (lib/references, plugins/README.md References): its link, its pill's words and mark, its card, what the
- * agent is told of it. `refer`: put in the message being written; `unrefer`: taken out of it again. `select`: what is
+ * agent is told of it. `refer`: put in the message being written (`instead` of one there: in its place, as a box moved on
+ * the picture); `unrefer`: taken out of it again. `select`: what is
  * selected now, the stretch marked and where the person is (the chat's "@current selection", "@current range",
  * "@current time"). `hover`: what the pointer is over (null: nothing), whose pills the chat lights. `ask`: words for the
  * chat with references, sent when the person sends them.
  */
 export const chat: {
-  readonly refer: ((reference: Reference | Ref) => void) | undefined;
+  readonly refer: ((reference: Reference | Ref, instead?: Reference | Ref) => void) | undefined;
   readonly unrefer: ((reference: Reference | Ref) => void) | undefined;
   readonly select: ((selection: ReferenceSelection) => void) | undefined;
   readonly hover: ((reference: Reference | Ref | null) => void) | undefined;
@@ -254,7 +272,10 @@ export const chat: {
 } = {
   get refer() {
     const refer = studioHost?.refer;
-    return refer && ((value: Reference | Ref) => { const reference = asReference(value); if (reference) refer(reference); });
+    return refer && ((value: Reference | Ref, instead?: Reference | Ref) => {
+      const reference = asReference(value), was = instead ? asReference(instead) : null;
+      if (reference) refer(reference, ...(was ? [was] : []));
+    });
   },
   get unrefer() {
     const unrefer = studioHost?.unrefer;
@@ -328,7 +349,7 @@ export { actions, type ActionAnswer, type ActionInfo } from '@/lib/actions';
  * gives them, `import.meta.glob('../i18n/*.json', { eager: true, import: 'default' })`), said then as
  * `plugin.<id>.<key>` in the person's language (`useT` in `openfilm/studio/react`), English where one lacks a word.
  */
-export { addPluginWords, lookup } from '@/i18n';
+export { addPluginWords, currentLanguage, lookup } from '@/i18n';
 /** What a reference's words are made of, as the chat says them: a moment as a clock (`0:15.4`), a link as a reference's id. */
 export { references } from '@/lib/references';
 
@@ -443,6 +464,7 @@ export { historyMoved } from '@/lib/project-history';
 export { savedSources } from '@/lib/saved';
 export { presetsPack } from '@/lib/own-packs';
 export { revealInLibrary } from '@/lib/library-reveal';
+export { speakWords, type WordsToSpeak } from '@/lib/speak-words';
 export { saveToEntry, useLibraryPlaces } from '@/lib/library-places';
 export const pickFolder = api.pickFolder;
 /**
@@ -471,17 +493,19 @@ export type SavedTaken = Awaited<ReturnType<typeof api.takeSaved>>;
 /**
  * OpenFilm's library as the assets drawer shows it (lib/library): its items (`LibraryItem`; `useLibraryIndex` in
  * openfilm/studio/react), one by its id, its path or the folder a project keeps it in (`itemByCid`, `builtInItem`,
- * `libraryItemByFolder`), its name in the person's language (`nameOf`), its files (`libraryUrl`, `pageUrl`, `posterUrl`,
+ * `libraryItemByFolder`; `librarySoundByFile`), its name in the person's language (`nameOf`), its files (`libraryUrl`, `pageUrl`, `posterUrl`,
  * `previewUrl`, `templatePreviewUrl`), a drag of it (`libraryDragItem`), what the person added (`inLibrary`, `setAdded`;
  * `useLibraryAdded`); `BUILT_IN`, where Saved names it; the text component and its first words (`TEXT_COMPONENT`,
- * `defaultTextWords`). The library drawer's: what a workbench does with a thing of it (`LibraryActions`), and making a
+ * `defaultTextWords`), the words a style is shown with (`sampleWords`), what a title that is a page of its own says in a film (`titleInFilm`). The library drawer's: what a workbench does with a thing of it (`LibraryActions`), and making a
  * thing with a model from it (asset-generation: `GenerationActions`, a slot's state, its prompt and file).
  */
 export {
-  BUILT_IN, TEXT_COMPONENT, builtInItem, defaultTextWords, inLibrary, itemByCid, libraryDragItem, libraryItemByFolder, libraryUrl, nameOf, pageUrl,
-  posterUrl, previewUrl, setAdded, templatePreviewUrl, type LibraryItem,
+  BUILT_IN, TEXT_COMPONENT, builtInItem, defaultTextWords, inLibrary, itemByCid, libraryDragItem, libraryItemByFolder, librarySoundByFile, libraryUrl, nameOf, pageUrl,
+  posterUrl, prepareLibraryItem, prepareTemplatePreview, previewUrl, sampleWords, setAdded, templatePreviewUrl, type LibraryIndex, type LibraryItem,
 } from '@/lib/library';
+export { titleInFilm } from '@/lib/title-page';
 export type { LibraryActions } from '@/components/library/LibraryDrawer';
+export { handKey, type FilmHand, type FilmShot, type FilmUse, type HandCarried, type HandKind, type HandNo, type HandPut, type HandThing, type HandWhere } from '@/lib/film-hand';
 export {
   GENERATION_VERBS, generationDesign, generationFile, generationPrompt, type GenerationActions, type GenerationInput, type GenerationStatus,
 } from '@/lib/asset-generation';
@@ -490,7 +514,7 @@ export {
  * What the editor's places take (studio/parts: what a plugin's page module fills as it is activated), and what such a
  * plugin's page side builds on beside the rest of this module: Studio's calls a project's work asks (`projectCalls`),
  * which browser the page runs in, the shape of a thing of the library on the picture (`libraryBox`), a key press as
- * the editor reads it (`KeyPress`, `letterOf`), a file of the project as the chat names it, the person's saved text looks, the picture with none of their own,
+ * the editor reads it (`KeyPress`, `letterOf`), a file of the project as the chat names it, a text file's words whatever letters it is in, the person's saved text looks, the picture with none of their own,
  * a version of the project as its history keeps it, a length as a clock says it, and the Library's look grades.
  */
 export { partNow, partsAll, provideParts, usePart, onParts, type PartName, type Parts } from './parts';
@@ -498,9 +522,11 @@ export { projectCalls, chromiumBased } from './base';
 export { libraryBox, isClipMotion, fromLibrary, type Grade, type LibraryNames } from '@/lib/library';
 export * from '@/lib/key-press';
 export { fileRef, frameUrl, stillUrl } from '@/lib/file-refs';
+export { lettersOf } from '@/lib/file-words';
 export { referenceOf } from '@/lib/own-references';
 export { useSavedLooks, type SavedLook } from '@/lib/saved-looks';
 export { useBeautyPresets, type BeautyPreset, type BeautyPresetsStore } from '@/lib/beauty-presets';
+export { colorPresetFile, useColorPresets, type ColorPreset, type ColorPresetInput, type ColorPresetsStore } from '@/lib/color-presets';
 export { PLAIN } from '@/lib/plain-picture';
 export { formatDuration } from '@/lib/duration';
 export type { VersionPreview } from '@/lib/project-history';

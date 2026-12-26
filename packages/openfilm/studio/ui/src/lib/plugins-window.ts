@@ -6,17 +6,16 @@
  */
 import * as React from 'react';
 
-import type { FeatureKind } from '@/components/feature-kinds';
+import type { FeatureKind } from '../components/feature-kinds';
 import { studioHost } from './host';
-import { sideHistory } from './side-history';
+import { isKind, type LibraryKind } from './library-kinds';
+import { sideHistory, type HomeSelection } from './side-history';
 
 /**
- * A place in the window: Mine (the person's plugins and skills); Featured (the Community's first page: the shelves a
- * maintainer picked, then some of each kind); the Community's plugins, its skills, its things for the library
- * (`assets`, or one kind of them, `kind:<kind>`); its examples (whole projects, made to start from); Publish; the
- * Community's sources; an author.
+ * A place in the window: Mine (what the person bookmarked); films (`examples`: whole projects, made to start from); the stores, of plugins, of skills,
+ * of things for the library (`assets`, or one kind of them, `kind:<kind>`); Publish; the stores' sources; an author.
  */
-export type PluginsLine = 'mine' | 'featured' |
+export type PluginsLine = 'mine' |
   /* the Library page's own, drawn by the Community's pane: its Tools (plugins, skills, connectors) and its saved packs */
   'tools' | 'packs' | 'plugins' | 'skills' | 'assets' | 'examples' | `kind:${FeatureKind}` | 'publish' | 'sources' | `author:${string}`
   /* the person's own profile (made there when they have none); their creator studio (its dashboard, comments and
@@ -26,8 +25,10 @@ export type PluginsLine = 'mine' | 'featured' |
      version); a film being published, by its project (library/FilmPublishPage) */
   | 'write' | `write:${string}` | `film-publish:${string}` | `code-publish:${string}`
   /* the desktop page's own places: OpenFilm's guides, the model leaderboard, the makers (library/CommunityHome) */
-  | 'tutorials' | 'benchmark' | 'creators';
-export interface PluginsWindowState { open: boolean; line: PluginsLine; page: string | null; query?: string; /** the place's sub-level (a kind of plugin, a category of skill) */ sub?: string | null }
+  | 'tutorials' | 'benchmark' | 'creators'
+  /* what one takes part in (lib/activities), each on its page (library/ActivityPage) */
+  | `activity:${string}`;
+export interface PluginsWindowState { open: boolean; fromHome?: HomeSelection | undefined; line: PluginsLine; page: string | null; query?: string; /** the place's sub-level (a kind of plugin, a category of skill) */ sub?: string | null }
 
 /** The Community's kinds of plugins. The services and the models on this computer are Settings' (Settings › Services). */
 export const PLUGIN_CATEGORIES = [
@@ -35,14 +36,27 @@ export const PLUGIN_CATEGORIES = [
   { key: 'connectors', title: 'assetDrawer.shelfConnectors' },
 ] as const;
 
-/** Where it opens: what the Community puts forward. */
-export const FIRST_LINE: PluginsLine = 'featured';
+/**
+ * A store: what is got there is worked with, and is used in the Library's own places (its skills, its plugins and
+ * services, its things). So it is come to from there, and its pages stand under it, not under the Community.
+ */
+export const isStore = (line: PluginsLine): boolean => line === 'skills' || line === 'plugins' || line === 'assets' || line.startsWith('kind:');
+/** Where in the Library what a store has is used (lib/library-kinds). */
+export function placeOfStore(line: PluginsLine, sub: string | null | undefined): LibraryKind {
+  if (line === 'skills') return 'skill';
+  if (line === 'plugins') return sub === 'connectors' ? 'connector' : 'plugin';
+  const kind = line.slice('kind:'.length);
+  return isKind(kind) ? kind : 'template';
+}
+
+/** Unqualified community links and older bookmarks open the film catalog. */
+export const FIRST_LINE: PluginsLine = 'examples';
 /**
  * A place by a name it had before (a link kept from then): what the person has is Mine; workbenches and connectors
  * are plugins; the starred are gone (what one keeps is added).
  */
 const OLD: Record<string, PluginsLine> = {
-  discover: 'plugins', 'kind:plugins': 'plugins', 'kind:skills': 'skills', 'kind:workbenches': 'plugins', 'kind:connectors': 'plugins', added: 'mine', favorites: 'mine',
+  featured: FIRST_LINE, discover: 'plugins', 'kind:plugins': 'plugins', 'kind:skills': 'skills', 'kind:workbenches': 'plugins', 'kind:connectors': 'plugins', added: 'mine', favorites: 'mine',
   'added:plugins': 'mine', 'added:skills': 'mine', 'added:assets': 'assets', 'favorites:plugins': 'mine', 'favorites:skills': 'mine', 'favorites:assets': 'assets',
 };
 const named = (line: string): PluginsLine => OLD[line] ?? line as PluginsLine;
@@ -59,9 +73,9 @@ let desktopOffer: (() => void) | null = null;
 export function setDesktopOffer(fn: (() => void) | null): void { desktopOffer = fn; }
 
 /** Open the window: on a list, and on a page in it (none: the list); `query`: what its search starts with. */
-export function openPlugins(how: { line?: PluginsLine | string; page?: string | null; query?: string; sub?: string | null } = {}): void {
+export function openPlugins(how: { fromHome?: HomeSelection | undefined; line?: PluginsLine | string; page?: string | null; query?: string; sub?: string | null } = {}): void {
   if (!studioHost) { desktopOffer?.(); return; }
-  set({ open: true, line: how.line ? named(how.line) : how.page ? state.line : FIRST_LINE, page: how.page ?? null, ...(how.query ? { query: how.query } : {}), sub: how.sub ?? null });
+  set({ open: true, fromHome: how.fromHome, line: how.line ? named(how.line) : how.page ? state.line : FIRST_LINE, page: how.page ?? null, ...(how.query ? { query: how.query } : {}), sub: how.sub ?? null });
 }
 export function closePlugins(): void { set({ ...state, open: false, page: null }); }
 /**
@@ -74,7 +88,7 @@ export function openYourSkills(): void {
   if (studioHost?.conversations) sideHistory.open({ page: 'library', place: 'tools:skills', at: '' });
   else openPlugins({ line: 'tools', sub: 'skills' });
 }
-export function showPluginsLine(line: PluginsLine | string, sub: string | null = null): void { set({ ...state, line: named(line), page: null, sub }); }
+export function showPluginsLine(line: PluginsLine | string, sub: string | null = null): void { set({ ...state, fromHome: undefined, line: named(line), page: null, sub }); }
 export function showPluginsPage(page: string | null): void { set({ ...state, page }); }
 
 /** The page of an example film in the Community: `example:` and its id. */

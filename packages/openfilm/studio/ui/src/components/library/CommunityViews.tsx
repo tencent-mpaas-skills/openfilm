@@ -62,7 +62,7 @@ export interface BenchTileItem {
 
 /**
  * The person's workbenches as tiles, in their order: dragged to another place (or moved with ⌥ and an arrow), the
- * order is kept (`onOrder`), and the top right's menu and its keys follow it. One turned off is shown faint.
+ * order is kept (`onOrder`), and the top right's menu and its keys follow it.
  */
 export function BenchGrid({ items, onOrder }: { items: readonly BenchTileItem[]; onOrder: (ids: string[]) => void }) {
   const t = useT();
@@ -86,7 +86,6 @@ export function BenchGrid({ items, onOrder }: { items: readonly BenchTileItem[];
       {shown.map((id, i) => {
         const it = byId.get(id);
         if (!it) return null;
-        const on = it.plugin.on;
         return (
           <div key={id} {...opener(it.onOpen)} draggable data-bench-tile={id} aria-roledescription={t('assetDrawer.benchSortable')}
             onDragStart={(e) => { setDragging(id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); }}
@@ -110,9 +109,9 @@ export function BenchGrid({ items, onOrder }: { items: readonly BenchTileItem[];
               requestAnimationFrame(() => (document.querySelector(`[data-bench-tile="${CSS.escape(id)}"]`) as HTMLElement | null)?.focus());
             }}
             className={`${GROUP_ROW} ${dragging === id ? 'bg-[var(--bg-hover)] opacity-70' : ''}`}>
-            <span className={`shrink-0 ${on ? '' : 'opacity-45 grayscale-[.6]'}`}><WorkbenchMark plugin={it.plugin} size={36} /></span>
-            <RowText first={i === 0} title={it.title} badges={it.badges} summary={it.summary} dim={!on}
-              end={it.keyHint && on ? <kbd className="shrink-0 rounded-[5px] bg-[var(--bg-pressed)] px-1.5 py-0.5 font-sans text-[11px] tabular-nums text-[var(--text-muted)]">{it.keyHint}</kbd> : null}
+            <span className="shrink-0"><WorkbenchMark plugin={it.plugin} size={36} /></span>
+            <RowText first={i === 0} title={it.title} badges={it.badges} summary={it.summary}
+              end={it.keyHint ? <kbd className="shrink-0 rounded-[5px] bg-[var(--bg-pressed)] px-1.5 py-0.5 font-sans text-[11px] tabular-nums text-[var(--text-muted)]">{it.keyHint}</kbd> : null}
               control={it.control} />
           </div>
         );
@@ -337,7 +336,7 @@ export function AssetTile({ item, lang, onOpen, maker = true, from, saved = fals
   const [playing, setPlaying] = React.useState(false);
   const shape = shapeOf(item.cat);
   const frame = frameOf(shape);
-  /* what moves plays while it is pointed at or focused, as stock sites and CapCut's panels preview one. Not every one in
+  /* what moves plays while it is pointed at or focused, as stock sites preview one. Not every one in
      view at once: those videos held the connections the posters waited on, and a page of tiles stayed grey */
   const moving = near && !still ? movingOf(item) : null;
   const framed = moving ? framedPoster(item, frame) : null;

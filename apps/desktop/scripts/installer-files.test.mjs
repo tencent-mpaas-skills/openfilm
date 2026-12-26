@@ -8,11 +8,29 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { ownNode } from '../src/node-runtime.mjs';
 import { execFileSync } from 'node:child_process';
-import { ADDED_AFTER_PACK, INSTALLER_7Z_METHODS, PACKAGE_FILTER, PACKAGE_RECORD, countPackageFiles, namedIn, programFiles, undecodableFiles, unlistedProgramFiles, writePackageRecord } from './installer-files.mjs';
+import { ADDED_AFTER_PACK, INSTALLER_7Z_METHODS, PACKAGE_FILTER, PACKAGE_RECORD, WINDOWS_DEPENDENCY_EXCLUDE, addShaderCompiler, countPackageFiles, namedIn, programFiles, undecodableFiles, unlistedProgramFiles, writePackageRecord } from './installer-files.mjs';
 import { NODE_ENTRIES } from './node-programs.mjs';
 
 const nsh = readFileSync(new URL('../build/installer.nsh', import.meta.url), 'utf8');
 const words = readFileSync(new URL('../build/i18n/installer.nsh', import.meta.url), 'utf8');
+
+test('the Windows builder omits only third-party dependency declarations and source maps', () => {
+  const require = createRequire(import.meta.url);
+  const { getNodeModuleFileMatcher } = createRequire(require.resolve('electron-builder'))('app-builder-lib/out/fileMatcher');
+  const root = join(tmpdir(), 'stage');
+  const filter = getNodeModuleFileMatcher(root, '', s => s, {}, {
+    config: { files: ['node_modules/**/*', WINDOWS_DEPENDENCY_EXCLUDE] }, debugLogger: { isEnabled: false },
+  }).createFilter();
+  const included = name => filter(join(root, 'node_modules', name), { isDirectory: () => false });
+  for (const file of ['openai/paging.js.map', '@scope/sdk/lib/schema.d.mts', 'sdk/node_modules/x/index.d.cts',
+    'api/client.d.ts.map', 'api/index.d.mts.map', 'api/test.d.cts.map', 'api/main.cjs.map', 'api/module.mjs.map']) {
+    assert.equal(included(file), false, file);
+  }
+  for (const file of ['openfilm/plugins/foo/api.d.mts', 'openfilm/example.js.map', 'x/data.map', 'x/index.ts',
+    'x/package.json', 'x/LICENSE', 'x/main.js', 'x/utils.mjs', 'x/lib.cjs', 'x/helper.exe', 'x/win32.node', 'x/ort.wasm']) {
+    assert.equal(included(file), true, file);
+  }
+});
 /** a function of installer.nsh, from `Function <name>` to its `FunctionEnd` */
 const fn = (/** @type {string} */ name) => new RegExp(`Function ${name.replace('.', '\\.')}\\r?\\n([\\s\\S]*?)FunctionEnd`).exec(nsh)?.[1] ?? '';
 
@@ -223,3 +241,18 @@ test('electron-builder runs OpenFilm\'s installation in place of its own (patche
 function require_resolve_builder() {
   return createRequire(new URL('../package.json', import.meta.url)).resolve('electron-builder/package.json');
 }
+
+test('a packaged app has Electron\'s shader compiler beside its headless browser too', async (t) => {
+  const app = await mkdtemp(join(tmpdir(), 'of-shader-compiler-'));
+  t.after(() => rm(app, { recursive: true, force: true }));
+  const browsers = join(app, 'resources', 'runtime', 'ms-playwright');
+  await mkdir(join(browsers, 'ffmpeg-1013'), { recursive: true });
+  await writeFile(join(app, 'dxcompiler.dll'), 'compiler');
+  assert.throws(() => addShaderCompiler(app), /no headless browser/, 'a release never goes out without it');
+
+  const shell = join(browsers, 'chromium_headless_shell-1248', 'chrome-headless-shell-win64');
+  await mkdir(shell, { recursive: true });
+  addShaderCompiler(app);
+  assert.equal(await readFile(join(shell, 'dxcompiler.dll'), 'utf8'), 'compiler');
+  assert.equal(await readFile(join(app, 'dxcompiler.dll'), 'utf8'), 'compiler', 'the app\'s own window keeps its copy');
+});

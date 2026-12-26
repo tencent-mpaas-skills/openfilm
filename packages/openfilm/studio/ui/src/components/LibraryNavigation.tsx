@@ -1,0 +1,225 @@
+/**
+ * The desktop Assets branch: a tree under its row. A thin line goes from Assets to its three groups and from each group
+ * to what is in it, bent into the last row and the one shown; the way to that one is a little brighter. The groups'
+ * headings disclose them without navigating. The groups, and the rows of each, are dragged into the order the person wants
+ * (lib/asset-order; with the keyboard: ⌥ and the arrows).
+ */
+import * as React from 'react';
+import { useT } from '@/i18n';
+import { ASSET_SECTIONS, assetSection, type AssetSection } from '@/lib/asset-sections';
+import { placeAssets, placed, stepped, useAssetOrder, type AssetList } from '@/lib/asset-order';
+import { diskOf } from '@/lib/library-away';
+import { showLibrarySpot, useLibrarySpot, type LibraryRowKind } from '@/lib/library-kinds';
+import { useLibraryAway } from '@/lib/library-wall';
+import { changeSpace, reloadSpaces, useFileSpaces } from '@/lib/file-spaces';
+import { useSubjectSections } from './library-page/subject-sections';
+import { useSpaceText } from '@/i18n/library-files';
+import { FileLibraryAction } from './library-page/SpacePicker';
+import { AssetMark } from './library-page/asset-marks';
+import { LibraryIcon } from './LibraryIcon';
+import { Unfold } from './Unfold';
+import { useSorting } from './use-sorting';
+import { LeftDrops } from './library-page/LeftDrops';
+import { queryCell } from './library-page/desk';
+import styles from './LibraryNavigation.module.css';
+
+type Branch = { open: boolean; listId: string; shown: boolean; onShow: () => void };
+
+/* What belongs together stands together: people, where and with what, what is sold and whose, the look; then what a film
+   is laid out with, its sound, what lies on the picture, what is done to it. */
+const SUBJECTS = ['person', 'avatar', 'place', 'object', 'product', 'brand', 'style', 'other'] as const;
+const MATERIALS = ['template', 'text', 'music', 'sound', 'sticker', 'effect', 'transition', 'filter'] as const;
+const GROUPS = ASSET_SECTIONS.map(({ id }) => id);
+
+/** Where what is dragged would land: over the row, or under it. */
+const Landing = ({ edge }: { edge: 'before' | 'after' | undefined }) => (edge ? <i className={styles.landing} data-edge={edge} aria-hidden /> : null);
+
+/** Open Assets or toggle its navigation while keeping the current page. */
+export function LibraryHub({ open, listId, shown, lit = false, onShow, setOpen }: Branch & {
+  lit?: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  const t = useT();
+  const hub = React.useRef<HTMLDivElement>(null);
+  const name = t('desktopNavigation.library');
+  const current = lit || (shown && !open);
+  return (
+    <div ref={hub} className={styles.hub} data-lit={current || undefined} data-open={open || undefined} data-own-keys=""
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        if (event.key === 'ArrowRight' && open) {
+          document.getElementById(listId)?.querySelector<HTMLButtonElement>('button')?.focus();
+        } else setOpen(event.key === 'ArrowRight');
+      }}>
+      <LeftDrops within={hub} onExpand={() => setOpen(true)} onShow={() => { if (!shown) onShow(); }} />
+      <button type="button" className={styles.hubName} data-navigation-page="library" aria-expanded={open} aria-controls={listId}
+        aria-current={current ? 'page' : undefined}
+        onClick={() => { if (shown) setOpen(!open); else onShow(); }}>
+        <LibraryIcon /><span>{name}</span>
+      </button>
+    </div>
+  );
+}
+
+export function LibraryList({ open, listId, shown, onShow, column }: Branch & { column: React.RefObject<HTMLElement | null> }) {
+  const t = useT();
+  const spaceText = useSpaceText();
+  const labels = { files: spaceText('spaces'), subjects: t('libraryKinds.role'), materials: t('desktopNavigation.materials') };
+  const spot = useLibrarySpot('page');
+  const lost = useLibraryAway();
+  const current = shown ? assetSection(spot.kind) : null;
+  const subjects = useSubjectSections();
+  const [collapsed, setCollapsed] = React.useState<Partial<Record<AssetSection, boolean>>>({});
+  const fold = (id: AssetSection, value: boolean) => setCollapsed(previous => ({ ...previous, [id]: value }));
+
+  React.useLayoutEffect(() => {
+    if (open) {
+      setCollapsed({});
+      column.current?.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  }, [open, column]);
+
+  // History can select an item in a group the user put away. Leave its siblings untouched.
+  React.useLayoutEffect(() => { if (current) fold(current, false); }, [current]);
+
+  const order = useAssetOrder();
+  const groups = placed(GROUPS, order.groups);
+  const kinds = { subjects: placed(SUBJECTS, order.subjects), materials: placed(MATERIALS, order.materials) };
+  const sorting = useSorting<AssetList>(placeAssets);
+  const rowOf = (list: AssetList, id: string) => ({ ...sorting.row(list, id), ...sorting.grip(list, id) });
+
+  const go = (kind: LibraryRowKind, at = '') => {
+    queryCell.set('', 'page');
+    showLibrarySpot({ kind, at }, 'page');
+    if (!shown) onShow();
+  };
+  const destination = (kind: (typeof MATERIALS)[number] | 'brand') => (
+    <button key={kind} type="button" className={styles.child} data-asset-kind={kind} {...rowOf(kind === 'brand' ? 'subjects' : 'materials', kind)}
+      aria-current={shown && spot.kind === kind ? 'page' : undefined} onClick={() => go(kind)}>
+      <AssetMark name={kind} /><span>{t('libraryKinds.' + kind)}</span><Landing edge={sorting.edge(kind === 'brand' ? 'subjects' : 'materials', kind)} />
+    </button>
+  );
+  const showSubjects = (type: string) => { subjects.select(type); if (!shown) onShow(); };
+  /* The page shows no single thing of the group (every subject, what one starred): the group itself is where one is. */
+  const whole = shown && ((spot.kind === 'role' && !subjects.current) || spot.kind === 'fav');
+  const at = groups.findIndex((id) => id === current);
+  return (
+    <Unfold id={listId} open={open} inert={!open}>
+      <div className={styles.list} role="navigation" aria-label={t('desktopNavigation.library')} data-library-list="" data-own-keys="" {...sorting.around}
+        onKeyDown={event => {
+          const target = event.target as HTMLElement;
+          if (event.defaultPrevented || target.closest('dialog, input')) return;
+          const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+          if (event.altKey && step && !event.metaKey && !event.ctrlKey) {
+            const row = target.closest<HTMLElement>('[data-sort-row]');
+            const list = row?.parentElement?.closest<HTMLElement>('[data-sort-list]');
+            if (!row || !list) return;
+            event.preventDefault();
+            const ids = [...list.children].flatMap(one => (one instanceof HTMLElement && one.dataset.sortRow) || []);
+            const next = stepped(ids, row.dataset.sortRow!, step);
+            if (next) placeAssets(list.dataset.sortList as AssetList, next);
+            /* moved, it may have let go of the keyboard */
+            /* moved, it may have lost the keyboard; one who has gone on to another row by then keeps that one */
+            requestAnimationFrame(() => { if (document.activeElement === document.body) target.focus(); });
+            return;
+          }
+          const group = target.closest<HTMLElement>('[data-library-row]');
+          const heading = group?.querySelector<HTMLButtonElement>('[data-asset-section]');
+          if (!event.key.startsWith('Arrow') || event.altKey || event.metaKey || event.ctrlKey) return;
+          event.preventDefault();
+          // Tab reaches the row actions. The arrows skip them, including hidden ones.
+          const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])')].filter(row =>
+            !row.closest('[inert], dialog') && row.tabIndex >= 0 && (row === target || !row.hasAttribute('aria-haspopup')));
+          const section = heading?.dataset.assetSection as AssetSection | undefined;
+          if (section && target === heading && event.key === 'ArrowLeft') {
+            if (heading.ariaExpanded === 'true') fold(section, true);
+            else event.currentTarget.closest('[data-project-navigator]')?.querySelector<HTMLButtonElement>('[data-navigation-page="library"]')?.focus();
+          } else if (section && target === heading && event.key === 'ArrowRight') {
+            if (heading.ariaExpanded !== 'true') fold(section, false);
+            else group?.querySelector<HTMLElement>('[data-asset-items] button')?.focus();
+          } else if (event.key === 'ArrowLeft') heading?.focus();
+          else if (step) rows[rows.indexOf(target) + step]?.focus();
+        }}>
+        <div data-sort-list="groups" {...sorting.area('groups', groups)}>
+        {groups.map((id, index) => {
+          const { kind } = ASSET_SECTIONS.find(one => one.id === id)!;
+          const unfolded = !collapsed[id];
+          const controls = listId + '-' + id;
+          const here = current === id && (whole || !unfolded);
+          return (
+            <section key={id} className={styles.group} data-library-row={kind} {...sorting.row('groups', id)} data-way={index === at ? 'here' : index < at ? 'past' : undefined}>
+              <Landing edge={sorting.edge('groups', id)} />
+              <div className={styles.heading} data-lit={here || undefined}>
+                <h3 {...sorting.grip('groups', id)}>
+                  <button type="button" className={styles.rowName} data-library-kind={kind} data-asset-section={id}
+                    aria-controls={controls} aria-expanded={unfolded} aria-current={here ? 'page' : undefined} onClick={() => fold(id, unfolded)}>
+                    <AssetMark name={id} /><span>{labels[id]}</span>
+                    {id === 'files' && lost ? <small>{t(diskOf(lost) ? 'libraryKinds.away' : 'libraryKinds.lost')}</small> : null}
+                  </button>
+                </h3>
+                {id === 'files' && !lost ? <FileLibraryAction className={styles.create} onCreated={() => { fold('files', false); go('files'); }} /> : null}
+              </div>
+              <Unfold id={controls} open={unfolded} inert={!unfolded}>
+                {id === 'files' ? <FileLibraries active={current === 'files'} onSelect={() => go('files')} order={order.files} sorting={sorting} />
+                  : <div className={styles.items} data-asset-items="" data-sort-list={id} {...sorting.area(id, kinds[id])}>
+                    {id === 'materials' ? kinds.materials.map(destination)
+                      : kinds.subjects.map(type => {
+                        if (type === 'brand') return destination(type);
+                        return <button key={type} className={styles.child} type="button" data-asset-subject={type} {...rowOf('subjects', type)}
+                          aria-current={shown && spot.kind === 'role' && subjects.current === type ? 'page' : undefined} onClick={() => showSubjects(type)}>
+                          <AssetMark name={type} /><span>{subjects.items.find(one => one.id === type)?.label}</span><Landing edge={sorting.edge('subjects', type)} />
+                        </button>;
+                      })}
+                  </div>}
+              </Unfold>
+            </section>
+          );
+        })}
+        </div>
+      </div>
+    </Unfold>
+  );
+}
+
+/** Folders, tags and smart folders belong to the open library. */
+function FileLibraries({ active, onSelect, order, sorting }: {
+  active: boolean;
+  onSelect: () => void;
+  order: readonly string[] | undefined;
+  sorting: ReturnType<typeof useSorting<AssetList>>;
+}) {
+  const { scope, failed } = useFileSpaces();
+  const t = useSpaceText();
+  const [switching, setSwitching] = React.useState(false);
+  const [error, setError] = React.useState(false);
+  const visit = async (id: string) => {
+    if (switching) return;
+    setError(false);
+    if (scope.active.id === id) { onSelect(); return; }
+    setSwitching(true);
+    try {
+      await changeSpace({ action: 'switch', id });
+      onSelect();
+    } catch { setError(true); }
+    finally { setSwitching(false); }
+  };
+  const ids = placed(scope.spaces.map(({ id }) => id), order);
+  return <div className={styles.items} data-asset-items="" data-sort-list="files" {...sorting.area('files', ids)}>
+    {ids.map(id => {
+      const library = scope.spaces.find(one => one.id === id)!;
+      const name = library.name || t('primary');
+      return <div key={library.id} className={styles.library} {...sorting.row('files', library.id)}>
+        <Landing edge={sorting.edge('files', library.id)} />
+        <button type="button" className={styles.child} data-file-library={library.id} {...sorting.grip('files', library.id)}
+          title={name} aria-current={active && scope.active.id === library.id ? 'page' : undefined}
+          onClick={() => void visit(library.id)} disabled={switching}>
+          <AssetMark name="library" /><span>{name}</span>
+        </button>
+        {!failed && <FileLibraryAction className={styles.rename} library={library} disabled={switching} />}
+      </div>;
+    })}
+    {failed && <button type="button" className={styles.retry} onClick={() => void reloadSpaces()}>{t('failed')} · {t('retry')}</button>}
+    {error && <div className={styles.retry} role="alert">{t('failed')}</div>}
+  </div>;
+}

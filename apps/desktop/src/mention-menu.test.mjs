@@ -51,7 +51,7 @@ test('each group is cut on its own: many files keep the skills after them, each 
 test('the skills menu ends in Manage skills while something matches, a row that names nothing and drops what was typed', () => {
   let managed = 0;
   const skills = {
-    id: 'skills', groupLabel: 'Skills', trigger: '/', detailed: true, search: 'Type to find a skill',
+    id: 'skills', groupLabel: 'Skills', trigger: '/', detailed: true, search: 'Type to find a tool',
     footer: { id: 'skills:manage', label: 'Manage skills', run: () => { managed += 1; } },
     items: [{ id: 'skill:cut', kind: 'skill', label: 'Cut to the beat', select: () => null }, { id: 'skill:dub', kind: 'skill', label: 'Dub', select: () => null }],
   };
@@ -65,4 +65,18 @@ test('the skills menu ends in Manage skills while something matches, a row that 
   assert.equal(managed, 1);
   /* nothing matches: no menu at all, so the arrow keys stay the caret's */
   assert.deepEqual(buildMentionMenu([skills], 'zzz', '/'), []);
+});
+
+test('broad @ search keeps compact suggestions but finds every library item and prioritises a direct match', () => {
+  const item = (label, keywords = []) => ({ id: label, label, keywords, kind: 'thing', select: () => ({ label }) });
+  const providers = [
+    { id: 'asset', items: [item('intro.mp4', ['assets/june/intro.mp4'])] },
+    { id: 'saved', emptyLimit: 1, items: [item('title.png'), item('June.png')] },
+    { id: 'voices', items: [item('June')] },
+    { id: 'library', emptyLimit: 0, items: [item('Sunrise')] },
+  ];
+  const search = query => buildMentionMenu(providers, query);
+  assert.deepEqual(search('').map(e => e.item.label), ['intro.mp4', 'title.png', 'June']);
+  assert.deepEqual(search('june').map(e => e.providerId), ['voices', 'saved', 'asset']);
+  assert.equal(search('sunrise')[0].item.select().label, 'Sunrise');
 });

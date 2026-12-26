@@ -6,7 +6,8 @@
  */
 import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
-import { chromium } from 'playwright-core';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { guard } from './browser-memory.mjs';
 import { engineArgs } from './engine.mjs';
 
@@ -52,6 +53,9 @@ export async function waitForHeadlessInstallation(signal) {
  * memory (browser-memory.mjs): a page whose drawing takes more ends it.
  */
 export async function launch({ headed = false, channel = headed ? 'chromium' : null, args: extra = [], env } = {}) {
+  /* Studio registers the installation gate before it starts listening. Load
+     Playwright only when the browser probe or another caller needs Chromium. */
+  const { chromium } = await import('playwright-core');
   /* The engine's switches, the desktop preview's too (engine.mjs): HTML-in-Canvas, pages rastered on the GPU, and on a
      Mac Skia Graphite with a 2D canvas flushed in small batches. Playwright starts the browser with
      `--enable-features=CDPScreenshotNewSurface` (screenshots from a new surface) ahead of these, and Chromium keeps
@@ -67,6 +71,7 @@ export async function launch({ headed = false, channel = headed ? 'chromium' : n
   const featuresOf = (/** @type {string} */ a) => (a.startsWith('--enable-features=') ? a.slice('--enable-features='.length).split(',').filter(Boolean) : []);
   const features = [...(process.env.PLAYWRIGHT_LEGACY_SCREENSHOT ? [] : ['CDPScreenshotNewSurface']), ...extra.flatMap(featuresOf)];
   const args = ['--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--hide-scrollbars',
+    ...(headed || channel ? [] : dawnSwitches(extra)),
     ...engineArgs(process.platform, { features }), ...extra.filter((a) => !featuresOf(a).length)];
   const open = async (/** @type {string[]} */ angle) => {
     const switches = [...args, ...angle];
@@ -99,10 +104,27 @@ export async function launch({ headed = false, channel = headed ? 'chromium' : n
   return browser;
 }
 
+/**
+ * The switch a headless browser needs to compile WebGPU shaders on Windows. Dawn compiles them with dxcompiler.dll,
+ * which the desktop app puts beside the browser (apps/desktop/scripts/installer-files.mjs addShaderCompiler).
+ * Playwright's own download comes without it: Dawn still reports an adapter there, but requestDevice() fails, so its
+ * shaders are compiled with the compiler in Windows. That one has no 16-bit floats (shader-f16), which the portrait and
+ * subject models are made of: they run on the CPU. A caller's own Dawn switch is left as it is.
+ * @param {string[]} [extra] @param {{ platform?: NodeJS.Platform, browsers?: string }} [on] the folder of Playwright's browsers
+ * @returns {string[]}
+ */
+export function dawnSwitches(extra = [], { platform = process.platform, browsers = process.env.PLAYWRIGHT_BROWSERS_PATH } = {}) {
+  if (platform !== 'win32' || extra.some((arg) => /^--(?:enable|disable)-dawn-features=/.test(arg))) return [];
+  const folder = browsers && existsSync(browsers) ? browsers : null;
+  const compiler = folder && readdirSync(folder).some((name) => name.startsWith('chromium_headless_shell-')
+    && existsSync(join(folder, name, 'chrome-headless-shell-win64', 'dxcompiler.dll')));
+  return compiler ? [] : ['--disable-dawn-features=use_dxc'];
+}
+
 /** The switches each browser launch opened was given that decide how it draws, by browser. @type {WeakMap<import('playwright-core').Browser, string[]>} */
 const DRAWING = new WeakMap();
 /** Its backend, its chip, where its pages are rastered, where its videos are decoded, Skia's renderer */
-const DRAWING_SWITCH = /^--(use-angle=.+|force_high_performance_gpu|disable-accelerated-video-decode|(enable|disable)-gpu-rasterization|disable-skia-graphite)$/;
+const DRAWING_SWITCH = /^--(use-angle=.+|force_high_performance_gpu|disable-accelerated-video-decode|(enable|disable)-gpu-rasterization|disable-skia-graphite|(?:enable|disable)-dawn-features=use_dxc)$/;
 /**
  * How `browser` draws, as its switches say (an export's log says it): its backend, its chip, where its pages are
  * rastered and its videos decoded. None for a browser launch did not open.

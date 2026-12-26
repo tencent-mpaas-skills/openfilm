@@ -10,6 +10,7 @@ import { filmSrcIsStill, parseFilmDocLoc } from './film.ts';
 import type { StageElement } from './stage-types.ts';
 import type { SubtitleCue } from './subtitles.ts';
 import { formatTimecode } from './timecode.ts';
+import { sourceMsAt } from './clip-clock.ts';
 import type { TimelineBlock, TimelineTrack } from './timeline-layout.ts';
 
 type Stage = { w: number; h: number };
@@ -45,11 +46,8 @@ export function clipFrameUrl(block: TimelineBlock, at: ClipFrameSource): string 
   if (!src || (block.kind !== 'video' && block.kind !== 'mg')) return null;
   const v = at.version?.(src);
   if (filmSrcIsStill(src)) return stillUrl(at.projectId, src, v);
-  const speed = block.speed && block.speed > 0 ? block.speed : 1;
-  const peek = Math.min(CLIP_PEEK_MS, (block.endMs - block.startMs) / 2) * speed;
   const last = block.sourceDurMs != null ? block.sourceDurMs - 40 : Infinity;
-  const offset = block.reverse ? (block.endMs - block.startMs) * speed - peek : peek;
-  const ms = Math.max(0, Math.min(inPointMs(block) + offset, last));
+  const ms = Math.max(0, Math.min(sourceMsAt({ ...block, inMs: inPointMs(block) }, Math.min(CLIP_PEEK_MS, (block.endMs - block.startMs) / 2)), last));
   return `${media(at.projectId, src, ms, 320)}${v != null ? `&v=${v}` : ''}`;
 }
 
@@ -59,6 +57,10 @@ function inPointMs(block: TimelineBlock): number {
 }
 
 export function clipRef(block: TimelineBlock, at: ClipFrameSource): FilmRef {
+  /* The cue's stand-in clip exists only on the timeline. Refer to the subtitle on its own track instead. */
+  if (block.cue) return subtitleRef(at.projectId, {
+    startMs: block.startMs, durMs: block.endMs - block.startMs, text: block.words ?? block.title,
+  }, { index: block.cue.index, track: block.cue.track });
   const loc = block.loc ?? null;
   const track = loc ? parseFilmDocLoc(loc)?.track : undefined;
   const image = clipFrameUrl(block, at);
@@ -187,7 +189,7 @@ export function trackRef(tracks: readonly TimelineTrack[], docIndex: number): Fi
 export function subtitleRef(
   _projectId: string,
   cue: Pick<SubtitleCue, 'startMs' | 'durMs' | 'text' | 'words'>,
-  at: { index?: number; lang?: string | null; text?: string; pick?: { from: number; to: number } | null } = {},
+  at: { index?: number; track?: number; lang?: string | null; text?: string; pick?: { from: number; to: number } | null } = {},
 ): FilmRef {
   const text = at.text ?? cue.text;
   const timed = at.lang ? null : cueWordSpans(text, cue.words);
@@ -215,6 +217,7 @@ export function subtitleRef(
     kind: 'subtitle', start: sec(startMs), end: sec(endMs), text: said.replace(/\s+/g, ' ').trim(),
     ...(at.lang ? { lang: at.lang } : {}),
     ...(at.index != null ? { index: at.index } : {}),
+    ...(at.track != null ? { track: at.track } : {}),
     ...(words?.length ? { words: words.map((w) => ({ text: w.text, start: sec(w.startMs), end: sec(w.startMs + w.durMs) })) } : {}),
   };
 }

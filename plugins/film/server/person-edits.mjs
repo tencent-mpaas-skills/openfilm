@@ -20,6 +20,11 @@
  * agent mid-turn (it asks when its turn starts, and when it runs `openfilm`). Either way, what the note named that
  * Studio's film changed again since stays.
  *
+ * What one write says over another's is less sure: with two agents about, a thing the other added or changed since the
+ * copy a write is nearest stays, as the writer may not have seen it. With one about (no other has asked for notes in the last hour), those
+ * writes are its own, and where the person changed nothing since, its latest is what it means: a shot it took out again
+ * is gone, whatever else it changed.
+ *
  * Where versions were let go (past the caps) before the one a write is nearest, its copy may have been one of them:
  * what changed from before them on stays the person's.
  *
@@ -40,13 +45,13 @@ import { NONE, compare, hashOf, keepFilm, keptClips, keptHash, keptSize, keptVal
 /**
  * A version of a file Studio has seen: its content's hash, and the content: film.html's kept as a film (`film`, sharing
  * what is alike with the version before), another file's compressed (`data`, null: no file). `person`: written by
- * Studio for the person. An `anchor` outlives the others (VERSIONS_KEPT of those), let go only past the project's
- * bytes: the first seen, the version before each run of the person's edits (the copy an agent had while the person
+ * Studio for the person; `studio`: by Studio by itself. An `anchor` outlives the others (VERSIONS_KEPT of those), let
+ * go only past the project's bytes: the first seen, the version before each run of the person's edits (the copy an agent had while the person
  * worked), and the versions an agent asked for notes at (about to read) and passed one on at. `changed`: what a person's version changed from
  * the one before (its units), so edits of one thing in a row are kept as one version (a drag, say).
  * `over`: a write Studio wrote a merge over (what it had there was kept out of the film), and never was. `gap`: versions right before
- * it were let go. The first version is never let go.
- * @typedef {{ hash: string, film?: KeptFilm, data?: Buffer | null, size: number, person: boolean, anchor: boolean, changed?: string, over?: boolean, gap?: boolean }} Version
+ * it were let go. `stood`: a write with edits of the person's kept over it. The first version is never let go.
+ * @typedef {{ hash: string, film?: KeptFilm, data?: Buffer | null, size: number, person: boolean, studio?: boolean, anchor: boolean, changed?: string, over?: boolean, stood?: boolean, gap?: boolean }} Version
  */
 /**
  * One file's record: its versions (oldest first), what Studio has now (`ours`: the last it wrote or took in; `film`
@@ -61,14 +66,14 @@ import { NONE, compare, hashOf, keepFilm, keptClips, keptHash, keptSize, keptVal
 /**
  * `film`: film.html's record; `files`: the other files Studio wrote for the person; `said`: what the agents are to be
  * told, by unit (`file␀path` for a file), and `told`, which agents were; `acks`: the notes passed on about film.html
- * (the newest last), and `acked` about each file; `asked`: when each agent last asked for notes; `edited`: when the
+ * (the newest last), and `acked` about each file; `asked`: when each agent last asked for notes (`about`: by the clock on the wall); `edited`: when the
  * person last changed each unit of film.html; `added`: the clips the person added to it; `mine`: the units Studio has
  * as the person left them (a write that changed them since made them the writer's: `taken`, inside a clip or an
  * entry the person added, too); `renames`: the clips writes renamed, old id to new; `studio`: Studio's own writes the
  * agents are to be told of (studioWrote); `seen`: for each agent, the clock up to which it has the person's edits (a
  * note of them passed on, or an ask with nothing to tell).
  * @typedef {{ film: Kept, files: Map<string, Kept>, said: Map<string, string>, told: Map<string, Set<string>>,
- *   acks: Ack[], acked: Map<string, Ack>, asked: Map<string, number>, edited: Map<string, number>, added: Set<string>, mine: Set<string>, taken: Set<string>, renames: string[][],
+ *   acks: Ack[], acked: Map<string, Ack>, asked: Map<string, number>, about: Map<string, number>, edited: Map<string, number>, added: Set<string>, mine: Set<string>, taken: Set<string>, renames: string[][],
  *   studio: Map<string, StudioWrite>, seen: Map<string, number> }} State
  */
 /**
@@ -90,6 +95,8 @@ const NOTE_MS = 10 * 60 * 1000;
 /** How long an agent that had not asked before Studio's own write is told of it; how many such writes are kept. */
 const STUDIO_NOTE_MS = 60 * 60 * 1000;
 const STUDIO_KEPT = 50;
+/** How long an agent that asked for notes is taken to be about: one that works asks at each turn and each command. */
+const ABOUT_MS = 60 * 60 * 1000;
 
 /** @type {Map<string, State>} by project folder */
 const projects = new Map();
@@ -128,7 +135,7 @@ export async function keepAside(/** @type {string} */ root, /** @type {Record<st
 const record = () => /** @type {Kept} */ ({ versions: [], ours: null, seen: null, film: null });
 const state = (/** @type {string} */ root) => {
   let s = projects.get(root);
-  if (!s) projects.set(root, (s = { film: record(), files: new Map(), said: new Map(), told: new Map(), acks: [], acked: new Map(), asked: new Map(), edited: new Map(), added: new Set(), mine: new Set(), taken: new Set(), renames: [], studio: new Map(), seen: new Map() }));
+  if (!s) projects.set(root, (s = { film: record(), files: new Map(), said: new Map(), told: new Map(), acks: [], acked: new Map(), asked: new Map(), about: new Map(), edited: new Map(), added: new Set(), mine: new Set(), taken: new Set(), renames: [], studio: new Map(), seen: new Map() }));
   return s;
 };
 
@@ -140,14 +147,14 @@ const state = (/** @type {string} */ root) => {
  * units it changed; such a version right after one of the person's that changed the same takes its place, and the
  * version before a run of the person's is an anchor. Past the caps the oldest go first, never the first nor the last
  * two; anchors only past the project's bytes, when nothing else is left.
- * @param {State} s @param {Kept} kept @param {{ film?: KeptFilm, data?: Buffer | null, person?: boolean, changed?: string, anchor?: boolean }} content
+ * @param {State} s @param {Kept} kept @param {{ film?: KeptFilm, data?: Buffer | null, person?: boolean, studio?: boolean, changed?: string, anchor?: boolean }} content
  */
-function addVersion(s, kept, { film, data = null, person = false, changed, anchor = false }) {
+function addVersion(s, kept, { film, data = null, person = false, studio = false, changed, anchor = false }) {
   const hash = film ? keptHash(film) : data == null ? '-' : hashOf(data);
   const had = kept.versions.findIndex((v) => v.hash === hash);
   if (had >= 0) {
     const [v] = kept.versions.splice(had, 1);
-    kept.versions.push(Object.assign(v, { anchor: v.anchor || anchor, person: v.person && person }));
+    kept.versions.push(Object.assign(v, { anchor: v.anchor || anchor, person: v.person && person, studio }));
     return;
   }
   const last = kept.versions.at(-1);
@@ -155,7 +162,7 @@ function addVersion(s, kept, { film, data = null, person = false, changed, ancho
   else if (person && last && !last.person) last.anchor = true;
   const before = kept.versions.at(-1)?.film;
   const size = film ? keptSize(film, (t) => !before?.tracks.includes(t), before?.keyframes !== film.keyframes) : data == null ? 0 : deflateRawSync(data).length;
-  kept.versions.push({ hash, ...(film ? { film } : { data: data == null ? null : deflateRawSync(data) }), size, person, anchor: anchor || !kept.versions.length, ...(changed ? { changed } : {}) });
+  kept.versions.push({ hash, ...(film ? { film } : { data: data == null ? null : deflateRawSync(data) }), size, person, ...(studio ? { studio } : {}), anchor: anchor || !kept.versions.length, ...(changed ? { changed } : {}) });
   /* the oldest version that may go, but never the first nor the last two; its bytes, or -1 when none may. The one
      after it knows a version before it was let go */
   const mayDrop = (/** @type {Kept} */ k, /** @type {boolean | null} */ anchors) => (/** @type {Version} */ v, /** @type {number} */ n) =>
@@ -207,7 +214,7 @@ export function filmWritten(root, before, after, rev, { by } = {}) {
   }
   const now = keepFilm(after, was);
   if (by === 'studio') {
-    addVersion(s, kept, { film: now });
+    addVersion(s, kept, { film: now, studio: true });
     kept.film = now;
     kept.seen = rev;
     return;
@@ -287,7 +294,8 @@ export async function mergeFilmWrite(root, { rev, value }) {
   const notes = [...s.said.keys()].filter((k) => !k.startsWith('file\0'));
   /* (the clips the person added, there now) */
   const ourIds = new Set(ours.tracks.flatMap((t) => t.ids));
-  const input = { ours: keptValue(ours), write: value, versions, over: kept.versions.map((v) => Boolean(v.over)), gaps: kept.versions.map((v) => Boolean(v.gap)), added: [...s.added].filter((id) => ourIds.has(id)), acks, notes, mine: [...s.mine], taken: [...s.taken], renames: s.renames };
+  const input = { ours: keptValue(ours), write: value, versions, over: kept.versions.map((v) => Boolean(v.over)), gaps: kept.versions.map((v) => Boolean(v.gap)), added: [...s.added].filter((id) => ourIds.has(id)), acks, notes, mine: [...s.mine], taken: [...s.taken], renames: s.renames,
+    alone: [...s.about.values()].filter((at) => Date.now() - at < ABOUT_MS).length < 2, by: kept.versions.map((v) => (v.person || v.stood ? 'person' : v.studio ? 'studio' : '')) };
   /** @type {ReturnType<typeof mergeWrite>} */
   let merge;
   try {
@@ -422,6 +430,7 @@ export function filmMerged(/** @type {string} */ root, /** @type {FilmValue} */ 
   const s = state(root);
   s.film.film = keepFilm(value, s.film.versions.at(-1)?.film ?? s.film.film);
   addVersion(s, s.film, { film: s.film.film });
+  if (kept.length) /** @type {Version} */ (s.film.versions.at(-1)).stood = true;
   s.film.seen = rev;
   for (const { key, words: said } of kept) { s.said.set(key, said); s.told.delete(key); }
 }
@@ -649,6 +658,7 @@ function noteOne(root, agent) {
   const asked = s.asked.get(agent);
   const ask = ++clock;
   s.asked.set(agent, ask);
+  s.about.set(agent, now);
   /* the agent is about to read the project: the version it reads is kept while any is */
   if (s.film.film) {
     const hash = keptHash(s.film.film);
@@ -658,8 +668,8 @@ function noteOne(root, agent) {
   for (const [id, note] of notes) if (now - note.at > NOTE_MS) notes.delete(id);
   const due = [...s.said].filter(([key]) => !s.told.get(key)?.has(agent));
   const wrote = [...s.studio].filter(([, w]) => !w.told.has(agent) && ((asked !== undefined && asked < w.clock) || now - w.at < STUDIO_NOTE_MS));
-  /* what else the person changed since the agent last had their edits, as Claude Code tells its model of a file changed
-     on disk since it read it, so it takes the project as it is now (one asking for the first time reads it as it is) */
+  /* what else the person changed since the agent last had their edits, so it takes the project as it is now (one
+     asking for the first time reads it as it is) */
   const from = s.seen.get(agent) ?? asked;
   const named = new Set(due.map(([key]) => key));
   const since = from === undefined ? [] : [
@@ -680,8 +690,8 @@ function noteOne(root, agent) {
     lines.push([
       said.length ? `The person changed these in Studio while you worked, and they stand over what you wrote: ${listed(said)}.` : '',
       changed.length ? `The person changed these in Studio since you last looked: ${listed(changed)}.` : '',
-      /* Claude Code's rule for a change made outside its tools (its edited_text_file note), which ends a fight over them */
-      /* and as its older one (take it into account as you proceed): what the agent made may need to follow, and what it
+      /* on purpose, not to be undone: said so, it ends a fight over them */
+      /* and to be taken into account: what the agent made may need to follow, and what it
          looked at before is not the project now (bench, 2026-12-07: told the person had deleted a shot, an agent said
          its end card might be left after a gap rather than look, and left its music running six seconds past the end).
          A write that puts one back as it was is an older copy's (person-merge.mjs mergeWrite): the person undoes their
@@ -769,8 +779,8 @@ function clipWords(/** @type {{ clip: any, track: number }} */ { clip, track }) 
 }
 
 /**
- * What a unit the person changed is now, said after its words in a note, as Claude Code shows its model the change
- * made to a file on disk rather than only its name: a clip added (where it is) or removed (where it was), a clip's
+ * What a unit the person changed is now, said after its words in a note, for the change
+ * itself to be known and not only its name: a clip added (where it is) or removed (where it was), a clip's
  * field as it is now, the track a clip is on now, an @keyframes' body now. Nothing for the rest (their words say where
  * to look in film.html).
  * @param {{ film: Kept }} s @param {string} key
@@ -801,13 +811,13 @@ function asNow(s, key) {
 function words(/** @type {string} */ key) {
   const [kind, id, name, more] = key.split('\0');
   const at = (/** @type {string} */ n) => (n ? `overrides at ${JSON.parse(n)[0]}` : 'fade');
-  /* the clip's own entry (no `at`): its fades and its volume over time */
-  const own = (/** @type {string} */ prop) => (prop === 'volume' ? 'volume over time' : prop === 'fade' ? 'fades' : prop);
+  /* the clip's own entry (no `at`): its fades, its volume over time and how its sound is changed */
+  const own = (/** @type {string} */ prop) => (prop === 'volume' ? 'volume over time' : prop === 'fade' ? 'fades' : prop === 'audio' ? 'sound (its audio)' : prop);
   switch (kind) {
     case 'clip': return `clip ${id}`;
     case 'field': return `clip ${id} ${name}`;
     case 'box': case 'attrs': return `clip ${id} ${kind}.${name}`;
-    case 'entry': return name ? `clip ${id} ${at(name)}` : `clip ${id} fades and volume over time`;
+    case 'entry': return name ? `clip ${id} ${at(name)}` : `clip ${id} fades, volume over time and audio`;
     case 'prop': return name ? `clip ${id} ${at(name)} ${more}` : `clip ${id} ${own(more)}`;
     case 'style': return `clip ${id} ${at(name)} style.${more}`;
     case 'track': return `clip ${id} track`;

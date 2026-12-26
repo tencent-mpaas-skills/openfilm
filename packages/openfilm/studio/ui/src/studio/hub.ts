@@ -120,6 +120,8 @@ export function provide(name: string, workbench: Workbench): () => void {
   const asked = waiting.get(name) ?? [];
   waiting.delete(name);
   for (const what of asked) give(workbench, what);
+  /* the message being written may have pointed at its things before it was there */
+  if (workbench.draft && drafted.length) draftReferences(drafted);
   takers.tell();
   return () => { if (provided.get(name) === workbench) { provided.delete(name); takers.tell(); } };
 }
@@ -295,8 +297,10 @@ export function hoverReference(reference: Reference | null): void {
   for (const holder of holders) holder.hover?.(reference);
 }
 
+let drafted: readonly Reference[] = [];
 /** The shell's: the references of the message being written, in order, each workbench told of those that are its things. */
 export function draftReferences(references: readonly Reference[]): void {
+  drafted = references;
   const byHolder = new Map<Workbench, { references: Reference[]; numbers: number[] }>();
   references.forEach((reference, i) => {
     for (const holder of holdersOf(reference)) {
@@ -351,13 +355,15 @@ export const tellRestoredOf = (paths: readonly string[]): void => {
 
 /**
  * A button a workbench puts on the top bar, drawn by the shell as its own are: an icon (`icon`, a name as a plugin's
- * openfilm.json gives one) or a few words (`text`), with `label` as its tooltip and accessible name.
+ * openfilm.json gives one, or `export`, `close`) or a few words (`text`), with `label` as its tooltip and accessible
+ * name. `primary`: the one thing to do there, drawn filled.
  */
 export interface TopBarTool {
   id: string;
   label: string;
   icon?: string;
   text?: string;
+  primary?: boolean;
   pressed?: boolean;
   disabled?: boolean;
   onClick: () => void;

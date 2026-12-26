@@ -11,7 +11,7 @@ import { providerOrder, type OwnProvider, type ProviderVerb, type ProvidersState
 
 export type Pays = 'key' | 'credits' | 'free';
 /** One way a model can be run: who runs it (`via`), its id there, who pays, whether it can run now. */
-export interface Way { via: string; model: string; pays: Pays; ready: boolean; spec?: import('./make').ModelSpec }
+export interface Way { via: string; model: string; pays: Pays; ready: boolean; spec?: import('./make').ModelSpec; /** below its maker's price for a time; null: it is not; undefined: the service does not say */ offer?: import('./home-cards').Offer | null }
 /** A model, one per model whoever runs it: `key` is `<maker>/<its id there>`; its ways, the person's own key first. */
 export interface CatalogModel { key: string; name: string; maker: string; ways: Way[]; recommended?: true; clones?: 'also' | 'only'; dialogue?: true }
 /** What a kind of media is made with now: a model and the way it runs (`via` null: it cannot run now), turned off, or nothing. */
@@ -75,14 +75,14 @@ const kindOf = (verb: string) => (verb === 'voice' ? 'tts' : verb === 'web-fetch
 /**
  * A kind's models by service, as a model menu lists them: the connected services (OpenFilm's own first), each with its
  * models; then those not connected (the recommended first: lib/providers providerOrder), whose models connecting would
- * bring.
+ * bring. A model a newer one took the place of is not listed; what already makes with it shows it (shownPickOf).
  * `filter`: only the models a place can use.
  */
 export function menuGroupsOf(state: ProvidersState | null, verb: string, filter?: (model: MenuModel) => boolean) {
   const kind = kindOf(verb);
   const order = providerOrder((state?.providers ?? []).filter((p) => p.verbs.includes(kind)));
   const group = (p: OwnProvider) => {
-    const named = (p.models[kind] ?? []).map((m) => ({ id: m.id, name: m.name, ...(m.spec ? { spec: m.spec } : {}) }));
+    const named = (p.models[kind] ?? []).filter((m) => !m.legacy).map((m) => ({ id: m.id, name: m.name, ...(m.spec ? { spec: m.spec } : {}) }));
     const models: MenuModel[] = named.length ? named : [{ id: '', name: p.name }];
     return { id: p.id, name: p.name, models: filter ? models.filter(filter) : models };
   };

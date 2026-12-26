@@ -10,14 +10,15 @@
  * (src/preload.cjs). Imported before Studio's modules and the chat's: Studio reads its host as it loads.
  */
 import { flushSync } from 'react-dom';
-import type { HostSkillKept, HostSkillLook } from 'openfilm/studio-ui/lib/host.ts';
-import { linkIntoPart, referenceIntoPart, referenceOutOfPart } from 'openfilm/studio-ui/lib/references.ts';
+import type { HostSkillElsewhere, HostSkillKept, HostSkillLook } from 'openfilm/studio-ui/lib/host.ts';
+import { parseLink } from 'openfilm/studio-ui/lib/links.ts';
+import { fileAroundPart, linkIntoPart, referenceId, referenceIntoPart, referenceOutOfPart } from 'openfilm/studio-ui/lib/references.ts';
 import { answerPartTabs, partTabs, setPartAim, setRunningTurns, showPart, type PartAimBy, type PartTabsAsk, type PartTabsShown, type PartTurn } from 'openfilm/studio-ui/lib/part-tabs.ts';
 import { typedAddress } from '../src/browser-policy.mjs';
 import { macInset, windowsInset } from '../src/titlebar.mjs';
 import { windowRect } from '../src/page-zoom.mjs';
 import { DESKTOP_TITLEBAR_HEIGHT, workspaceChatWidth } from 'openfilm/studio-ui/lib/workspaces.ts';
-import type { CommunityItem, HostAgent, HostAsk, ConversationManagerSlot, HostConversationEdit, HostConversationList, HostProjectConversations, HostProject as Project, HostUpdate, HostUpdateState, HostWorkbench, HostWorkbenchWindow, Reference, ReferenceSelection, StudioCommand, StudioHost, StudioReferences } from 'openfilm/studio-ui/lib/host.ts';
+import type { CommunityItem, FirstMessage, HostAgent, HostAsk, ConversationManagerSlot, HostConversationEdit, HostConversationList, HostProjectConversations, HostProject as Project, HostUpdate, HostUpdateState, HostWatching, HostWorkbench, HostWorkbenchWindow, Reference, ReferenceSelection, StudioCommand, StudioHost, StudioReferences } from 'openfilm/studio-ui/lib/host.ts';
 
 type Listener<T> = (value: T) => void;
 type Stop = () => void;
@@ -32,6 +33,7 @@ interface Native {
   revealPath(path: string): Promise<void>;
   pickFolder(options?: { title?: string; button?: string; at?: string }): Promise<string | null>;
   pickFiles(options?: { title?: string; button?: string }): Promise<string[]>;
+  social: Omit<NonNullable<StudioHost['social']>, 'fromExport' | 'reveal'>;
   /* base64: a JPEG, or a PNG with `lossless` */
   capture(rect: { x: number; y: number; width: number; height: number }, how?: { lossless?: boolean }): Promise<string | null>;
   appFocused(): Promise<boolean>;
@@ -41,15 +43,14 @@ interface Native {
   /* the window's tabs (src/tabs.mjs) */
   conversations: Required<Pick<NonNullable<StudioHost['conversations']>, 'list' | 'listMany'>> & {
     /* `message`: a new conversation's first message, sent by its chat as it opens */
-    open(projectId: string, sessionId: string | null, message?: string): Promise<unknown>;
+    open(projectId: string, sessionId: string | null, message?: FirstMessage): Promise<unknown>;
     switching(): void;
-    onSelect(listener: Listener<{projectId: string; sessionId: string | null; message?: string}>): Stop;
+    onSelect(listener: Listener<{projectId: string; sessionId: string | null; message?: FirstMessage}>): Stop;
     edit(projectId: string, sessionId: string, edit: HostConversationEdit): Promise<boolean>;
     onEdit(listener: Listener<{projectId: string; sessionId: string; edit: HostConversationEdit}>): Stop;
     publish(projectId: string, list: HostConversationList | null): void;
     onChanged(listener: Listener<{projectId: string}>): Stop;
   };
-  repositoryProxy: StudioHost['repositoryProxy'];
   tabs: NonNullable<StudioHost['tabs']>;
   localAgents: Record<string, unknown>;
   chat: Record<string, (...args: never[]) => Promise<unknown>>;
@@ -70,6 +71,13 @@ interface Native {
   onStudioBrowser(listener: Listener<unknown>): Stop;
   /* the browser (src/browser.mjs): an agent drives a tab of this page's project (src/browser-door.mjs) */
   browser?: { open(text: string): Promise<string | null>; onShow?(listener: Listener<{ projectId: string }>): Stop };
+  /* pages of the web looked at out of sight (src/browser.mjs) */
+  library?: NonNullable<StudioHost['library']>;
+  sites?: Omit<NonNullable<StudioHost['sites']>, 'address'>;
+  /* the person's own browsers let in (src/extension-door.mjs) */
+  extension?: NonNullable<StudioHost['extension']>;
+  web?: { look(address: string): ReturnType<NonNullable<StudioHost['web']>['look']>; lookAway(): void; picture(address: string, page: string): Promise<{ type: string; bytes: Uint8Array<ArrayBuffer> } | null>;
+    watch?(address: string, name: string): ReturnType<NonNullable<NonNullable<StudioHost['web']>['watch']>>; watchAway?(name: string): void; onWatching?(listener: (now: HostWatching & { name: string }) => void): () => void };
   /* the editors in windows of their own (src/workbench-windows.mjs): this page's own (null: the main window's page) */
   window?: { projectId: string; workbench: string } | null;
   windows?: {
@@ -220,15 +228,15 @@ const conversationList = signal<HostProjectConversations | null>(null);
 const titleSlot = signal<HTMLElement | null>(null);
 const managerSlot = signal<ConversationManagerSlot | null>(null);
 /* a conversation asked for (with a new one's first message) before the project's chat listens, given to it once it does */
-let pendingConversation: { projectId: string; sessionId: string | null; message?: string } | null = null;
-let conversationAction: { projectId: string; select: (id: string | null, message?: string) => void } | null = null;
+let pendingConversation: { projectId: string; sessionId: string | null; message?: FirstMessage } | null = null;
+let conversationAction: { projectId: string; select: (id: string | null, message?: FirstMessage) => void } | null = null;
 /* the chat of the project shown changes its own conversations (the sidebar asks it; another window's sidebar too) */
 let conversationEditor: { projectId: string; edit: (id: string, edit: HostConversationEdit) => boolean } | null = null;
 native.conversations.onEdit(request => {
   if (request.projectId === chatProjectId() && conversationEditor?.projectId === request.projectId) conversationEditor.edit(request.sessionId, request.edit);
 });
 
-function selectConversation(request: {projectId: string; sessionId: string | null; message?: string}) {
+function selectConversation(request: {projectId: string; sessionId: string | null; message?: FirstMessage}) {
   if (request.projectId !== chatProjectId()) return;
   setChatOpen(true);
   if (assets.open && layout.libraryDock === 'chat') setAssetsOpen(false);
@@ -380,6 +388,68 @@ function partsOfChat(): PartTabsShown | null {
 /** What Studio points at, as the chat names it; and the chat's references, as Studio does (null: not in the part shown). */
 const toChat = (reference: Reference) => referenceOutOfPart(reference, within);
 const toStudio = (reference: Reference) => referenceIntoPart(reference, within);
+/*
+ * What the chat points at in the film of one of the project's parts (a moment of a timeline, a clip of it), shown there:
+ * that part is brought to the front first when another is shown, and told once its page is the one in front. With no
+ * parts listed (another workbench shown), the edit is opened first, which lists them. Only the last thing asked for,
+ * asked of Studio once and not waited for long: a person who goes to another part meanwhile stays there.
+ */
+const GOING_MS = 10_000;
+const PART_FILM = /^(?:timelines\/[^/]+\/)?film\.html$/;
+let going: { file: string; until: number; asked?: boolean; tell: () => void } | null = null;
+function goOn() {
+  const parts = partsOfChat();
+  if (!going || !parts) return;
+  const part = Date.now() > going.until ? undefined : parts.tabs.find((tab) => tab.file === going!.file);
+  if (!part) { going = null; return; }
+  if (part.id === parts.shown) {
+    const { tell } = going;
+    going = null;
+    /* its page says so while it comes to the front: told once it has taken over the app's commands too */
+    void Promise.resolve().then(tell);
+  } else if (!going.asked) { going.asked = true; showPart(part.id); }
+}
+partTabs.subscribe(goOn);
+/** The folder of the part shown ('' the project itself): as the parts listed say, which a switch tells before `within`. */
+function shownFolder(): string {
+  const parts = partsOfChat();
+  const film = parts?.tabs.find((tab) => tab.id === parts.shown)?.file;
+  return film ? film.slice(0, film.lastIndexOf('/') + 1) : within;
+}
+/** `tell` given the link as its part names it, in that part; false when `link` names no part's film. */
+function inItsPart(link: string, tell: (link: string) => void): boolean {
+  const file = parseLink(link)?.path;
+  if (!file) return false;
+  const parts = partsOfChat();
+  if (parts ? !parts.tabs.some((tab) => tab.file === file) : !PART_FILM.test(file)) return false;
+  const hash = link.indexOf('#');
+  const own = `${file.slice(file.lastIndexOf('/') + 1)}${hash < 0 ? '' : link.slice(hash).trimEnd()}`;
+  going = null;
+  if (file === `${shownFolder()}film.html`) { tell(own); return true; }
+  going = { file, until: Date.now() + GOING_MS, tell: () => tell(own) };
+  if (parts) goOn(); else command?.({ type: 'open', link: 'film.html' });
+  return true;
+}
+/** A file of the project's outside the part shown (its media), pointed out in that part's library. */
+function showFileAround(link: string) {
+  const path = parseLink(link)?.path;
+  if (path) command?.({ type: 'show-file', path: fileAroundPart(path, shownFolder()) });
+}
+/** A reference of the chat's shown in Studio, in the part it is in. */
+function showReference(reference: Reference) {
+  const { link } = reference;
+  if (link && inItsPart(link, (own) => command?.({ type: 'show-reference', reference: { ...reference, link: own, ...(reference.id === referenceId(link) ? { id: own } : {}) } }))) return;
+  const shown = referenceIntoPart(reference, shownFolder());
+  if (shown) command?.({ type: 'show-reference', reference: shown });
+  else if (link) showFileAround(link);
+}
+/** A link of the chat's opened in Studio, in the part it is in. */
+function openLink(link: string) {
+  if (inItsPart(link, (own) => command?.({ type: 'open', link: own }))) return;
+  const shown = linkIntoPart(link, shownFolder());
+  if (shown !== null) command?.({ type: 'open', link: shown });
+  else showFileAround(link);
+}
 function selectionToChat(next: ReferenceSelection): ReferenceSelection {
   const around = project.get();
   if (!within || !around) return next;
@@ -397,7 +467,10 @@ projectReady = follow();
 
 /* ── between Studio and the chat: what is selected, what is referenced, what Studio is asked to show ── */
 const selection = signal<ReferenceSelection | null>(null);
-const refer = events<Reference>();
+/* a reference for the message being written; `instead`: one there whose place it takes */
+interface Referred { reference: Reference; instead?: Reference }
+const refer = events<Referred>();
+const referred = (reference: Reference, instead?: Reference): Referred => ({ reference: toChat(reference), ...(instead ? { instead: toChat(instead) } : {}) });
 /* a reference taken out of the message being written, from Studio (what it marked closed there) */
 const unrefer = events<Reference>();
 /* a skill tried in Studio's library, to be named in the message; and "Add a skill" */
@@ -409,6 +482,8 @@ const hover = signal<Reference | null>(null);
 /** what Studio answers about references (StudioHost `serve`): what a link names, where a picture is taken from */
 let studio: StudioReferences | null = null;
 let command: ((command: StudioCommand) => void) | null = null;
+/** what the message being written points at, as last told (draftInStudio) */
+let drafted: Reference[] = [];
 const fullScreen = signal(false);
 native.onFullScreen((full) => fullScreen.set(full));
 
@@ -532,8 +607,15 @@ addEventListener('resize', () => {
 native.zoomed();
 const macRoom = () => (fullScreen.get() ? 0 : macInset(zoom.get()));
 
+/** The web address that is typed, or null: words are none. */
+const webAddress = (text: string): string | null => {
+  const address = typedAddress(text, { search: () => '' });
+  return address && /^https?:\/\//i.test(address) ? address : null;
+};
+
 export const host: StudioHost = {
   version: 1,
+  manyConnections: true,
   name: 'OpenFilm',
   projectChanged,
   conversations: {
@@ -544,9 +626,9 @@ export const host: StudioHost = {
       return current?.projectId === id ? current : native.conversations.list(id);
     },
     listMany: native.conversations.listMany,
-    open: async (id, sessionId) => {
-      if (id !== chatProjectId()) return native.conversations.open(id, sessionId);
-      selectConversation({ projectId: id, sessionId });
+    open: async (id, sessionId, message) => {
+      if (id !== chatProjectId()) return native.conversations.open(id, sessionId, message);
+      selectConversation({ projectId: id, sessionId, ...(message ? { message } : {}) });
       return true;
     },
     edit: async (id, sessionId, change) => {
@@ -561,9 +643,9 @@ export const host: StudioHost = {
   ...(mac ? { titlebar: { get inset() { return macRoom(); }, onChange: (listener: Listener<number>) => { fullScreen.on(() => listener(macRoom())); zoom.on(() => listener(macRoom())); } } } : {}),
   ...(windows ? { titlebar: { inset: 0, get insetRight() { return windowsInset(zoom.get()); }, onChange: (listener: (inset: number, insetRight?: number) => void) => { zoom.on((z) => listener(0, windowsInset(z))); } } } : {}),
   /* in order, each with its picture: two pointed at quickly must not swap or share a screenshot */
-  refer: (reference) => {
+  refer: (reference, instead) => {
     setChatOpen(true);
-    pictured = pictured.then(() => withPicture(reference)).then((done) => refer.set(toChat(done)));
+    pictured = pictured.then(() => withPicture(reference)).then((done) => refer.set(referred(done, instead)));
   },
   /* after any reference still being pictured, so one closed at once is not put back after */
   unrefer: (reference) => { pictured = pictured.then(() => unrefer.set(toChat(reference))); },
@@ -590,6 +672,8 @@ export const host: StudioHost = {
   serve: (answers) => { studio = answers; },
   onCommand: (listener) => {
     command = listener;
+    /* the chat is there first when the page is loaded anew: what an unsent message points at is told again */
+    if (drafted.length) draftInStudio(drafted);
     /* an editor's own window: what the main window's chat points at is told to it by the app */
     if (ownWindow) return;
     /* an openfilm:// link opens the Community on what it names: the one that opened the app, once Studio listens */
@@ -599,13 +683,30 @@ export const host: StudioHost = {
     /* an agent drives a tab of the project's browser: its Browser workbench shown, so the person sees what it does */
     native.browser?.onShow?.((shown) => { if (typeof shown?.projectId === 'string') command?.({ type: 'show-workbench', projectId: shown.projectId, workbench: 'browser' }); });
   },
-  settings: { onOpen: (listener) => native.onOpenSettings(listener) },
+  settings: { accountView: !ownWindow, onOpen: (listener) => native.onOpenSettings(listener) },
   ...(native.browser ? { browser: {
-    address: (text: string) => {
-      const address = typedAddress(text, { search: () => '' });
-      return address && /^https?:\/\//i.test(address) ? address : null;
-    },
+    address: webAddress,
     open: (url: string) => native.browser!.open(url),
+  } } : {}),
+  ...(native.library ? { library: native.library } : {}),
+  ...(native.sites ? { sites: { ...native.sites, address: webAddress } } : {}),
+  ...(native.extension ? { extension: native.extension } : {}),
+  ...(native.web ? { web: {
+    async look(address: string, signal?: AbortSignal) {
+      if (signal?.aborted) return null;
+      signal?.addEventListener('abort', native.web!.lookAway, { once: true });
+      try { return await native.web!.look(address); } finally { signal?.removeEventListener('abort', native.web!.lookAway); }
+    },
+    async picture(address: string, page: string) {
+      const got = await native.web!.picture(address, page);
+      return got && new Blob([got.bytes], { type: got.type });
+    },
+    ...(native.web.watch ? { async watch(address: string, told: (now: HostWatching) => void, signal?: AbortSignal) {
+      if (signal?.aborted) return { failed: 'left' as const };
+      const name = crypto.randomUUID(), away = () => native.web!.watchAway?.(name), quiet = native.web!.onWatching?.((now) => { if (now.name === name) told(now); });
+      signal?.addEventListener('abort', away, { once: true });
+      try { return await native.web!.watch!(address, name); } finally { quiet?.(); signal?.removeEventListener('abort', away); }
+    } } : {}),
   } } : {}),
   /* read live: Studio may read the panel before or after the kept layout arrives */
   panel: {
@@ -636,7 +737,6 @@ export const host: StudioHost = {
     },
     onChange: (listener) => { panelListeners.add(listener); listener(panelState()); return () => { panelListeners.delete(listener); }; },
   },
-  repositoryProxy: native.repositoryProxy,
   agents: native.agents,
   connectors: native.connectors,
   asks: { show: (list, answer) => { answerAsk = answer; asks.set(list); } },
@@ -646,6 +746,29 @@ export const host: StudioHost = {
   ...(native.platform === 'win32' ? { tray } : {}),
   update,
   folders: { pick: native.pickFolder, pickFiles: native.pickFiles, pathOf: native.pathForFile },
+  social: {
+    bilibili: native.social.bilibili,
+    identity: native.social.identity,
+    load: native.social.load,
+    save: native.social.save,
+    open: native.social.open,
+    authorizeExport: native.social.authorizeExport,
+    derive: native.social.derive,
+    cancelDerive: native.social.cancelDerive,
+    async fromExport(source) {
+      const approved = await native.social.authorizeExport(source);
+      if (!approved) throw new Error('Export unavailable');
+      const { openSocialExport } = await import('openfilm/studio-ui/lib/social-open.ts');
+      openSocialExport(approved);
+    },
+    recent: native.social.recent,
+    pickVideo: native.social.pickVideo,
+    inspect: native.social.inspect,
+    frame: native.social.frame,
+    dragVideo: native.social.dragVideo,
+    dragCover: native.social.dragCover,
+    reveal: native.revealPath,
+  },
   tabs: native.tabs,
   useSkill: (skill) => { setChatOpen(true); skillPicked.set(skill); },
   skills: {
@@ -656,11 +779,13 @@ export const host: StudioHost = {
     previewFolder: (path, words) => (native.skills['previewFolder'] as unknown as (path: string | null, words: { title: string; button: string }) => Promise<HostSkillLook>)(path, words),
     commit: (id) => (native.skills['commit'] as unknown as (id: string) => Promise<HostSkillKept>)(id),
     discard: async (id) => { await (native.skills['discard'] as unknown as (id: string) => Promise<unknown>)(id); },
+    elsewhere: () => (native.skills['elsewhere'] as unknown as () => Promise<HostSkillElsewhere[]>)(),
   },
   ask: (request) => { setChatOpen(true); asked.set({ ...request, refs: request.refs.map(toChat) }); },
 };
 /** The references of the message being written, numbered in Studio by their place (one not in the part shown keeps its place as nothing there). */
 function draftInStudio(references: Reference[]) {
+  drafted = references;
   command?.({
     type: 'draft-references',
     references: references.map((r) => toStudio(r) ?? { id: `chat:${r.id}`, owner: r.owner, kind: r.kind, label: r.label, facts: r.facts }),
@@ -689,15 +814,8 @@ if (native.windows) {
     if (!ownWindow) return;
     /* what the main window's chat points at, in its words: taken into the part this page shows, as the chat's own page does */
     switch (kind) {
-      case 'show': { const shown = toStudio(value as Reference); if (shown) command?.({ type: 'show-reference', reference: shown }); break; }
-      case 'open': {
-        const link = String(value);
-        const part = partsOfChat()?.tabs.find((tab) => tab.file === link.replace(/[#?].*$/, ''));
-        if (part) { showPart(part.id); break; }
-        const shown = linkIntoPart(link, within);
-        if (shown !== null) command?.({ type: 'open', link: shown });
-        break;
-      }
+      case 'show': showReference(value as Reference); break;
+      case 'open': openLink(String(value)); break;
       case 'highlight': command?.({ type: 'highlight-reference', reference: value ? toStudio(value as Reference) : null }); break;
       case 'draft': draftInStudio(Array.isArray(value) ? value as Reference[] : []); break;
       case 'turns': turnsRunning = Array.isArray(value) ? value as typeof turnsRunning : []; tellTurns(); break;
@@ -711,7 +829,7 @@ if (native.windows) {
     delete host.conversations;
     /* what an agent asks before it spends is in the main window's chat */
     host.asks = { show: () => {} };
-    host.refer = (reference) => { pictured = pictured.then(() => withPicture(reference)).then((done) => benchApi.toChat('refer', toChat(done))); };
+    host.refer = (reference, instead) => { pictured = pictured.then(() => withPicture(reference)).then((done) => benchApi.toChat('refer', referred(done, instead))); };
     host.unrefer = (reference) => { pictured = pictured.then(() => benchApi.toChat('unrefer', toChat(reference))); };
     host.onSelection = (next) => benchApi.toChat('selection', selectionToChat(next));
     host.onHover = (reference) => benchApi.toChat('hover', reference ? toChat(reference) : null);
@@ -724,7 +842,7 @@ if (native.windows) {
     /* what this project's editors in windows of their own point at, for the chat (pictured and in its words there) */
     benchApi.onFromWindow(({ kind, value }) => {
       switch (kind) {
-        case 'refer': setChatOpen(true); pictured = pictured.then(() => refer.set(value as Reference)); break;
+        case 'refer': setChatOpen(true); pictured = pictured.then(() => refer.set(value as Referred)); break;
         case 'unrefer': pictured = pictured.then(() => unrefer.set(value as Reference)); break;
         case 'selection': if (value && typeof value === 'object') selection.set(value as ReferenceSelection); break;
         case 'hover': hover.set((value ?? null) as Reference | null); break;
@@ -796,7 +914,7 @@ export const ready = hello.then((h) => {
     conversationEditor = editor;
     return () => { if (conversationEditor === editor) conversationEditor = null; };
   },
-  onSelectConversation: (projectId: string, select: (id: string | null, message?: string) => void) => {
+  onSelectConversation: (projectId: string, select: (id: string | null, message?: FirstMessage) => void) => {
     const action = { projectId, select };
     conversationAction = action;
     if (pendingConversation?.projectId === projectId) {
@@ -811,27 +929,22 @@ export const ready = hello.then((h) => {
   showWorkbench: (projectId: string, id: string) => command?.({ type: 'show-workbench', projectId, workbench: id }),
   setEditorHidden: (projectId: string, hidden: boolean) => command?.({ type: 'set-editor-hidden', projectId, hidden }),
   /* a conversation of a project shown in its tab; a new one's first message sent by its chat (the chat at home) */
-  openConversation: (projectId: string, sessionId: string | null, message?: string) => native.conversations.open(projectId, sessionId, message),
+  openConversation: (projectId: string, sessionId: string | null, message?: FirstMessage) => native.conversations.open(projectId, sessionId, message),
   onChatOpen: chatOpenSignal.on,
   onStudioBrowser: native.onStudioBrowser,
   /* Studio failing to start leaves no page to tell: the app shows that itself (src/main.mjs) */
   onStudioFailed: () => () => {},
-  onRefer: refer.on,
+  onRefer: (listener: (reference: Reference, instead?: Reference) => void) => refer.on(({ reference, instead }) => listener(reference, instead)),
   onUnrefer: unrefer.on,
   onSelection: (listener: Listener<ReferenceSelection>) => selection.on((s) => { if (s) listener(s); }),
   onFfmpeg: native.onFfmpeg,
   showInStudio: (reference: Reference) => {
     toWindows('show', reference);
-    const shown = toStudio(reference);
-    if (shown) command?.({ type: 'show-reference', reference: shown });
+    showReference(reference);
   },
   openInStudio: (link: string) => {
     toWindows('open', link);
-    /* a part's own file (a timeline's film): that part shown */
-    const part = partsOfChat()?.tabs.find((tab) => tab.file === link.replace(/[#?].*$/, ''));
-    if (part) { showPart(part.id); return; }
-    const shown = linkIntoPart(link, within);
-    if (shown !== null) command?.({ type: 'open', link: shown });
+    openLink(link);
   },
   /** the folder of the project Studio shows, a part of the chat's ('' the project itself: lib/references linkOutOfPart) */
   shownPart: () => within,

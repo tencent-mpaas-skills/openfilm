@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODEL_WAIT_MS, QUIET_MS, buildRuns, idleStatus } from '../chat/src/lib/agent-activity-runs.ts';
+import { MODEL_WAIT_MS, QUIET_MS, buildRuns, idleStatus, plainRows } from '../chat/src/lib/agent-activity-runs.ts';
 
 test('quiet, any agent says "Working", then "Still working" after half a minute', () => {
   for (const ownAgent of [false, true]) {
@@ -37,4 +37,19 @@ test('status words stay out of the rows', () => {
     { kind: 'act', label: 'act.command.run' },
   ]);
   assert.deepEqual(runs.map((run) => run.items.map((item) => item.label)), [['act.command.run', 'act.command.run']]);
+});
+
+test('told plainly, a turn is what the agent says and the steps about the film: no command, no file', () => {
+  const said = { kind: 'text', text: 'Making it' };
+  const music = { kind: 'act', label: 'act.audio.music', query: 'soft piano' };
+  const scene = { kind: 'act', label: 'act.scene.write', detail: 'greeting.html', pending: true };
+  const rows = [said, { kind: 'act', label: 'act.command.run', detail: 'ls; cat film.html' }, { kind: 'act', label: 'act.files.read', detail: 'film.html' }, music, scene, { kind: 'thought', text: 'Hm' }];
+  const plain = plainRows(rows);
+  assert.deepEqual(plain, [said, music, { kind: 'act', label: 'act.scene.write', pending: true }, { kind: 'thought', text: 'Hm' }]);
+  assert.equal(plain[0], said);
+  assert.equal(plainRows(rows)[2], plain[2], 'the same row each time');
+  assert.equal(scene.detail, 'greeting.html', 'the turn\'s own left as it is');
+  /* a command that made something is told by what it made */
+  const made = { kind: 'act', label: 'act.command.run', asset: { kind: 'image', src: 'assets/a.png' } };
+  assert.deepEqual(plainRows([made]), [made]);
 });

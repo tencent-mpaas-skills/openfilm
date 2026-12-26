@@ -16,6 +16,9 @@
  */
 import * as React from 'react';
 import { shareApi, type CommunityProfile } from './community-share.ts';
+import { namesOf } from './community-names.ts';
+
+export { namesOf };
 
 const KEY = 'openfilm.community.profiles';
 /** How many others' pages are kept (the ones opened last). */
@@ -262,6 +265,14 @@ function keepMaker(name: string, profile: CommunityProfile): void {
   }, 500);
 }
 
+/** Match the handle or the display name already shown on a creator card, without fetching more profiles. */
+export function matchesMaker(name: string, words: string): boolean {
+  const key = name.toLowerCase();
+  if (!words || ('@' + key).includes(words)) return true;
+  const profile = profilesSeen.of(key)?.profile ?? makers.get(key);
+  return Boolean(profile?.displayName?.toLowerCase().includes(words));
+}
+
 /** The same public identity for creator cards, bylines and profile pictures. */
 export function usePublicMaker(name: string): CommunityProfile | null {
   const key = name.toLowerCase();
@@ -303,11 +314,22 @@ export function useOwnCommunityProfile(account: string | null): CommunityProfile
 }
 
 /**
- * The person's own @name in the Community (null: signed out, no page, or not known yet): what tells their own works'
- * pages from anyone else's.
+ * The person's own @name in the Community (null: signed out, no page, or not known yet). To tell their own works from
+ * anyone else's, ask useIsMine: what they shared before a rename is listed under the name they had then.
  */
 export function useMyName(): string | null {
   const seen = useOwnProfileSeen();
   React.useEffect(() => { void refreshOwnProfile(); }, []);
   return seen?.profile?.name ?? null;
+}
+
+/**
+ * Whether a name in the Community is the person's own, as they are named now or were before a rename (false while not
+ * known): their own works' pages have no Follow, and are theirs to edit.
+ */
+export function useIsMine(): (name: string | null | undefined) => boolean {
+  const seen = useOwnProfileSeen();
+  React.useEffect(() => { void refreshOwnProfile(); }, []);
+  const names = React.useMemo(() => namesOf(seen?.profile), [seen?.profile]);
+  return React.useCallback((name: string | null | undefined) => Boolean(name && names.has(name.toLowerCase())), [names]);
 }

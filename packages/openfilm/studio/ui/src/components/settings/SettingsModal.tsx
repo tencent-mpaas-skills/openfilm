@@ -1,12 +1,12 @@
 /**
- * Settings, opened from the app menu at the top left: a search and the sections in groups on the left, the section on the
- * right as a page of titled groups. General (the account, the theme and the language), Agents (in an app with a chat: the agents
+ * Settings, opened from the app menu at the top left: on the left a search, the person's account by its picture and
+ * name, and the other sections; on the right the section, titled groups of rows on cards. Account (including usage and billing), General (the theme and the language), Agents (in an app with a chat: the agents
  * it can use), Services (which model makes each kind of media, and the services connected for it), the keyboard
  * shortcuts, Advanced and Developer; the search finds a section by any phrase on it. At the
  * foot of the nav, links to OpenFilm's code and website.
  */
 import React from 'react';
-import { Settings2, Sun, Moon, Monitor, Boxes, Bot, SquareTerminal, Loader2, ChevronLeft, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Bot, Boxes, ChevronLeft, CircleUserRound, Loader2, Settings2, SquareTerminal } from 'lucide-react';
 import { SOURCE_REPO } from '@/lib/product-links';
 import { LANGUAGES, phrasesUnder, useLanguage, useLanguageChoice, useT, type LanguageChoice } from '@/i18n';
 import { studioHost, type HostDeveloper, type HostUpdateState } from '@/lib/host';
@@ -19,10 +19,11 @@ import { AgentsSection } from './AgentsSection';
 import { DiagnosticsGroup } from './DiagnosticsGroup';
 import { ModelsSection } from './ModelsSection';
 import { SettingsSelect } from './SettingsSelect';
-import { SettingsButton, SettingsGroup, SettingsItem, SettingsPage, SettingsSegmented, SettingsSwitch } from './ui';
-import { useThemeMode, type ThemeMode } from './theme';
-import { AccountGroup } from './AccountGroup';
-import { RepositoryProxySettings } from './RepositoryProxySettings';
+import { SettingsButton, SettingsGroup, SettingsItem, SettingsPage, SettingsSwitch } from './ui';
+import { useThemeMode } from './theme';
+import { ThemePicker } from './ThemePicker';
+import { ProviderMark } from './ProviderMark';
+import { AccountGroup, useSignedIn } from './AccountGroup';
 import { StorageAreaPage, StorageGroup, StorageEntry, type StorageArea } from './StorageGroup';
 import { LargeDialog, LargeDialogGroup, LargeDialogPage, LargeDialogPlace, LargeDialogSearch } from '../LargeDialog';
 
@@ -30,16 +31,16 @@ import { LargeDialog, LargeDialogGroup, LargeDialogPage, LargeDialogPlace, Large
  * A page of Settings: OpenFilm's own only. A plugin's settings, its keyboard shortcuts among them, are its own, opened
  * from its toolbar at the top bar's right (components/settings/PluginSettings), never mixed in here.
  */
-export type SettingsSection = 'general' | 'agents' | 'models' | 'developer';
+export type SettingsSection = 'account' | 'general' | 'agents' | 'models' | 'developer';
 /** Where Settings opens: a section, or General's Storage page (the desktop sidebar's storage card). */
 export type SettingsPlace = SettingsSection | 'storage';
 type OwnSection = SettingsSection;
 
-/* the nav, in groups: OpenFilm's own, then help (Agents only inside an app with a chat: lib/host.ts `agents`;
+/* the nav, in groups: OpenFilm's own (the account first), then help (Agents only inside an app with a chat: lib/host.ts `agents`;
    Developer always, for its diagnostics). Read as it is shown: the app may give Studio its host after this module
    has run (a build split into several files) */
 const ownNav = (): Array<{ group: 'settings' | 'help'; sections: OwnSection[] }> => [
-  { group: 'settings', sections: ['general', ...(studioHost?.agents ? ['agents' as const] : []), 'models'] },
+  { group: 'settings', sections: ['account', 'general', ...(studioHost?.agents ? ['agents' as const] : []), 'models'] },
   { group: 'help', sections: ['developer'] },
 ];
 
@@ -51,17 +52,18 @@ const LINKS = [
 ];
 
 const SECTION_ICON: Record<OwnSection, React.ReactNode> = {
-  general: <Settings2 size={18} strokeWidth={1.75} />,
-  agents: <Bot size={18} strokeWidth={1.75} />,
-  models: <Boxes size={18} strokeWidth={1.75} />,
-  developer: <SquareTerminal size={18} strokeWidth={1.75} />,
+  account: <CircleUserRound size={16} strokeWidth={1.6} />,
+  general: <Settings2 size={16} strokeWidth={1.6} />,
+  agents: <Bot size={16} strokeWidth={1.6} />,
+  models: <Boxes size={16} strokeWidth={1.6} />,
+  developer: <SquareTerminal size={16} strokeWidth={1.6} />,
 };
 
 /** Search only the groups offered by this host, which can be installed after this module loads. */
 const SECTION_WORDS: Record<OwnSection, string | string[]> = {
+  account: ['settings.account', 'settings.usage'],
   get general() {
-    return ['settings.account', 'settings.appearance', 'settings.storage',
-      ...(studioHost?.repositoryProxy ? ['settings.repositoryProxy'] : []),
+    return ['settings.appearance', 'settings.storage',
       ...(studioHost?.notifications ? ['settings.notifications'] : [])];
   },
   agents: 'settings.agents',
@@ -72,78 +74,77 @@ const SECTION_WORDS: Record<OwnSection, string | string[]> = {
 export interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
-  /** Where it opens (General when not given; `storage`: General's Storage page). */
+  /** Where it opens (Account when not given; `storage`: General's Storage page). */
   section?: SettingsPlace;
 }
 
-/** Opens on General each time, or on the section asked for. */
-export function SettingsModal({ open, onClose, section: opening }: SettingsModalProps) {
+/** Mount the requested page on the first paint. A closed dialog keeps no previous search or account page. */
+export function SettingsModal({ open, onClose, section = 'account' }: SettingsModalProps) {
+  return open ? <OpenSettings key={section} section={section} onClose={onClose} /> : null;
+}
+
+function OpenSettings({ onClose, section: opening }: { onClose: () => void; section: SettingsPlace }) {
   const t = useT();
   const language = useLanguage();
-  const [section, setSectionNow] = React.useState<SettingsSection>('general');
+  const [section, setSectionNow] = React.useState<SettingsSection>(opening === 'storage' ? 'general' : opening);
   /* a page under General (Storage), opened from its row; any other section shown leaves it */
-  const [sub, setSubNow] = React.useState<'storage' | null>(null);
+  const [sub, setSubNow] = React.useState<'storage' | null>(opening === 'storage' ? 'storage' : null);
   /* under Storage, one of its areas' pages (its projects, the cache…) */
   const [area, setArea] = React.useState<StorageArea | null>(null);
   const setSub = (to: 'storage' | null) => { setSubNow(to); setArea(null); };
   const setSection = (id: SettingsSection) => { setSectionNow(id); setSub(null); };
   const [query, setQuery] = React.useState('');
   const search = React.useRef<HTMLInputElement>(null);
-
-  React.useEffect(() => {
-    if (open) { setSectionNow(opening === 'storage' ? 'general' : opening ?? 'general'); setSubNow(opening === 'storage' ? 'storage' : null); setArea(null); setQuery(''); }
-  }, [open, opening]);
+  const signedIn = useSignedIn();
 
   const nameOf = (id: SettingsSection) => t(`settings.sections.${id}`);
 
   /* the sections a search finds: by their names and by every phrase on them */
   const words = React.useMemo(() => Object.fromEntries((Object.keys(SECTION_WORDS) as OwnSection[]).map((id) => [
     id, [t(`settings.sections.${id}`), ...[SECTION_WORDS[id]].flat().flatMap((under) => phrasesUnder(under, language))].join('\n').toLowerCase(),
-  ])) as Record<SettingsSection, string>, [t, language, studioHost?.repositoryProxy, studioHost?.notifications]);
+  ])) as Record<SettingsSection, string>, [t, language, studioHost?.notifications]);
   const needle = query.trim().toLowerCase();
   const nav = ownNav().map((group) => ({ ...group, sections: group.sections.filter((id) => !needle || words[id].includes(needle)) }))
     .filter((group) => group.sections.length > 0);
   const found = nav.flatMap((group) => group.sections);
   const showing: SettingsSection | null = found.includes(section) ? section : found[0] ?? null;
-  const iconOf = (id: SettingsSection) => SECTION_ICON[id];
-
-  if (!open) return null;
 
   return (
-    <LargeDialog labelledBy="settings-title" label={t('settings.title')} closeLabel={t('settings.done')} onClose={onClose} focusFirst={search}
+    <LargeDialog labelledBy="settings-title" label={t('settings.title')} closeLabel={t('settings.done')} onClose={onClose} focusFirst={search} compact
       side={(
         <>
           <LargeDialogSearch ref={search} value={query} onChange={setQuery} placeholder={t('settings.search')} />
           {nav.map((group) => (
-            <LargeDialogGroup key={group.group} title={t(group.group === 'help' ? 'settings.groups.help' : 'settings.title')}>
+            <LargeDialogGroup key={group.group}>
               {group.sections.map((id) => (
-                <LargeDialogPlace key={id} active={showing === id} onClick={() => setSection(id)} icon={iconOf(id)}>
+                <LargeDialogPlace key={id} active={showing === id} onClick={() => setSection(id)} icon={SECTION_ICON[id]}>
                   {nameOf(id)}
                 </LargeDialogPlace>
               ))}
             </LargeDialogGroup>
           ))}
-          {found.length === 0 ? <p className="px-2.5 pt-4 text-[14px] text-[var(--text-faint)]">{t('settings.noResults')}</p> : null}
-          <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 px-2.5 pt-6 text-[13px] text-[var(--text-faint)]">
+          {found.length === 0 ? <p className="px-2.5 pt-4 text-[13px] text-[var(--text-faint)]">{t('settings.noResults')}</p> : null}
+          <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 px-2.5 pt-6 text-[12px] text-[var(--text-faint)]">
             {LINKS.map((link) => (
               <a key={link.href} href={link.href} target="_blank" rel="noreferrer" className="rounded-[4px] transition hover:text-[var(--text)]">{t(link.label)}</a>
             ))}
           </div>
         </>
       )}>
-      {/* one column in the middle of whatever room the window gives */}
       <LargeDialogPage pageKey={`${showing ?? 'none'}${showing === 'general' && sub ? `/${sub}${area ? `/${area}` : ''}` : ''}`} titleId="settings-title"
         title={showing === 'general' && sub ? (
           /* a page under General: the way back (to Storage from one of its areas, else to General), then the pages above it, then its own name */
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 items-center">
             <button type="button" onClick={() => (area ? setArea(null) : setSub(null))} data-settings-back=""
-              className="-ml-2 flex items-center gap-0.5 rounded-[8px] px-2 py-0.5 text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]">
-              <ChevronLeft size={20} aria-hidden />{t(area ? 'settings.storage.group' : 'settings.sections.general')}
+              className="-ml-2 flex items-center gap-0.5 rounded-[8px] py-1 pl-1 pr-1.5 font-medium text-[var(--text-muted)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]">
+              <ChevronLeft size={18} aria-hidden />{t(area ? 'settings.storage.group' : 'settings.sections.general')}
             </button>
-            <span className="text-[var(--text-faint)]">/</span>
+            <span className="mr-1.5 font-normal text-[var(--text-faint)]">/</span>
             {area ? t(`settings.storage.area.${area}`) : t('settings.storage.group')}
           </span>
-        ) : showing ? nameOf(showing) : undefined}>
+        ) : showing ? nameOf(showing) : undefined}
+        untitled={showing === 'account' && signedIn}>
+        {showing === 'account' && <AccountGroup onClose={onClose} />}
         {showing === 'general' && (sub === 'storage'
           ? (area ? <StorageAreaPage area={area} /> : <StorageGroup titled={false} onArea={setArea} />)
           : <GeneralSection onStorage={() => setSub('storage')} />)}
@@ -162,27 +163,13 @@ function GeneralSection({ onStorage }: { onStorage: () => void }) {
 
   return (
     <SettingsPage>
-      <AccountGroup />
       <SettingsGroup title={t('settings.appearance.group')}>
         <SettingsItem
           title={t('settings.appearance.theme')}
-          description={t('settings.appearance.themeHint')}
-          control={(
-            <SettingsSegmented<ThemeMode>
-              label={t('settings.appearance.theme')}
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: 'system', label: t('settings.appearance.system'), icon: <Monitor size={15} /> },
-                { value: 'light', label: t('settings.appearance.light'), icon: <Sun size={15} /> },
-                { value: 'dark', label: t('settings.appearance.dark'), icon: <Moon size={15} /> },
-              ]}
-            />
-          )}
+          control={<ThemePicker value={mode} onChange={setMode} />}
         />
         <SettingsItem
           title={t('settings.appearance.language')}
-          description={t('settings.appearance.languageHint')}
           control={(
             /* each language named in itself, so a person who cannot read the one shown still finds theirs */
             <SettingsSelect<LanguageChoice>
@@ -201,7 +188,6 @@ function GeneralSection({ onStorage }: { onStorage: () => void }) {
       <SettingsGroup title={t('settings.storage.group')}>
         <StorageEntry onOpen={onStorage} />
       </SettingsGroup>
-      {studioHost?.repositoryProxy && <RepositoryProxySettings proxy={studioHost.repositoryProxy} />}
       {studioHost?.tray ? <WindowGroup /> : null}
       {studioHost?.notifications ? <NotificationsGroup /> : null}
       {studioHost?.update?.onState ? <AppAboutGroup /> : <AboutGroup />}
@@ -291,14 +277,16 @@ function AboutGroup() {
   return (
     <SettingsGroup title={t('settings.about.group')}>
       <SettingsItem
+        mark={<ProviderMark id="openfilm" size={20} />}
         title={info ? `OpenFilm ${info.version}` : 'OpenFilm'}
         description={status}
-        control={inApp || !info?.checking ? null : (
-          <SettingsButton disabled={state === 'checking'} onClick={check}>{t('settings.about.check')}</SettingsButton>
+        control={(
+          <>
+            {hasNotes(info?.version) ? <WhatsNewLink /> : null}
+            {inApp || !info?.checking ? null : <SettingsButton disabled={state === 'checking'} onClick={check}>{t('settings.about.check')}</SettingsButton>}
+          </>
         )}
-      >
-        {hasNotes(info?.version) ? <WhatsNewLink /> : null}
-      </SettingsItem>
+      />
       {!inApp && !info?.source && info?.newer ? (
         <SettingsItem
           title={t('settings.about.howTitle')}
@@ -324,12 +312,7 @@ function AboutGroup() {
 /** This release's notes again (components/WhatsNew). */
 function WhatsNewLink() {
   const t = useT();
-  return (
-    <button type="button" onClick={() => showWhatsNew()}
-      className="mb-2 text-[13.5px] text-[var(--text-muted)] underline underline-offset-2 transition hover:text-[var(--text)]">
-      {t('settings.about.whatsNew')}
-    </button>
-  );
+  return <SettingsButton variant="quiet" onClick={() => showWhatsNew()}>{t('settings.about.whatsNew')}</SettingsButton>;
 }
 
 /** A check that answered this long ago is still news: opening About within it looks again only on a click. */
@@ -391,12 +374,12 @@ function AppAboutGroup() {
   return (
     <SettingsGroup title={t('settings.about.group')}>
       <SettingsItem
+        mark={<ProviderMark id="openfilm" size={20} />}
         title={`OpenFilm ${s?.version ?? ''}`.trim()}
-        badge={s?.channel === 'beta' ? <span className="rounded-full bg-[var(--bg-field)] px-2 py-0.5 text-[11.5px] text-[var(--text-muted)]">beta</span> : null}
+        badge={s?.channel === 'beta' ? <span className="rounded-full bg-[var(--bg-field)] px-2 py-px text-[11px] font-medium text-[var(--text-muted)]">beta</span> : null}
         description={description}
-        control={control}
+        control={<>{hasNotes(s?.version) ? <WhatsNewLink /> : null}{control}</>}
       >
-        {hasNotes(s?.version) ? <WhatsNewLink /> : null}
         {/* a build of its own source never updates: where that source is, to pull and build again */}
         {s?.status === 'off' ? (
           <a href={SOURCE_REPO} target="_blank" rel="noreferrer"

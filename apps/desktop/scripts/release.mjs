@@ -48,7 +48,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { modelWeights } from '../../../scripts/model-weights.mjs';
 import { checkSignedNode, fetchNode, nodeEntitlements, nodeSignedByItsMakers } from './bundled-node.mjs';
-import { PACKAGE_FILTER, PACKAGE_RECORD, countPackageFiles, programFiles, undecodableFiles, unlistedProgramFiles, writePackageRecord } from './installer-files.mjs';
+import { PACKAGE_FILTER, PACKAGE_RECORD, WINDOWS_DEPENDENCY_EXCLUDE, addShaderCompiler, countPackageFiles, programFiles, undecodableFiles, unlistedProgramFiles, writePackageRecord } from './installer-files.mjs';
 import { NODE_ENTRIES, nodeProgramFiles, unpackPatterns } from './node-programs.mjs';
 import { lockedOverrides, versionsOffLock } from './locked-versions.mjs';
 import { USAGE, strictTransport } from './mac-info.mjs';
@@ -205,6 +205,8 @@ await builder.build({
        (mac-info.mjs), then its Node signed apart (signNode); both before the app is signed */
     afterPack: win ? async (context) => {
       await windowsResources(context);
+      /* the headless browser is Playwright's x64 one on ARM computers too, which Electron's ARM compiler does not fit */
+      if (arch === 'x64') addShaderCompiler(context.appOutDir);
       /* the count of its files, which the installer checks what it unpacked against (build/installer.nsh) */
       writePackageRecord(context.appOutDir);
       windowsApp = context.appOutDir;
@@ -288,7 +290,8 @@ await builder.build({
     /* what the app's own Node runs (2b): the CLI the agents run, the agents' adapters, OpenFilm's own agent, what Studio
        starts, and every package they need. The rest (the main process's own code, the updater) stays in the archive */
     asarUnpack: unpackPatterns(unpacked),
-    files: ['src/**/*', 'shell/dist/**/*', 'package.json', 'node_modules/**/*', ...(linux ? ['build/icon.png'] : []), ...(win ? ['build/icon.ico'] : [])],
+    files: ['src/**/*', 'shell/dist/**/*', 'package.json', 'node_modules/**/*',
+      ...(linux ? ['build/icon.png'] : []), ...(win ? ['build/icon.ico', WINDOWS_DEPENDENCY_EXCLUDE] : [])],
     /* The runtime programs (2b) run as files of their own beside the archive. */
     extraResources: [{ from: runtime, to: 'runtime' }],
     directories: { output: out, buildResources: join(desktop, 'build') },
@@ -316,8 +319,11 @@ await builder.build({
       gatekeeperAssess: false,
       entitlements: join(desktop, 'build/entitlements.mac.plist'),
       entitlementsInherit: join(desktop, 'build/entitlements.mac.plist'),
-      /* The runtime programs are signed separately in afterPack. */
-      signIgnore: ['/Contents/Resources/runtime/node/node$', ...helpers.map(({ name }) => `/Contents/Resources/runtime/${name}$`)],
+      /* The runtime programs are signed separately in afterPack. Pictures, sound, fonts and the like are no code: the
+         app's signature seals them as they are. Signed one by one, each asks Apple's time server, over a thousand times,
+         and one answer that does not come starts the signing again from the first file. */
+      signIgnore: ['/Contents/Resources/runtime/node/node$', ...helpers.map(({ name }) => `/Contents/Resources/runtime/${name}$`),
+        '\\.(?:avif|gif|jpe?g|png|webp|icns|mp3|mp4|webm|ttf|woff2?|wasm|pak)$'],
       /* what macOS says when the app first asks for the microphone, the camera, and what it does not use (mac-info.mjs) */
       extendInfo: { ...USAGE },
       ...(unsigned ? { identity: null } : { identity: IDENTITY, notarize: true }),

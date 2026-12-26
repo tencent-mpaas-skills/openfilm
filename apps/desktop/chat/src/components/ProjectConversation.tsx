@@ -9,7 +9,7 @@ import { AgentIcon, hasAgentIcon } from './AgentIcons';
 import { BrandLogo } from './BrandLogo';
 import { ChatBoundary } from './ChatBoundary';
 import { StickToBottomContext } from './useStickToBottom';
-import { answerStart, countedSteps } from '@/lib/agent-activity-runs';
+import { answerStart, countedSteps, plainRows } from '@/lib/agent-activity-runs';
 import {
   preferTranscript,
   toTraceLogItems,
@@ -28,17 +28,14 @@ import { relativeTime, useMinuteTick } from '@/lib/relative-time';
 import { isPendingAssetId } from '@/lib/asset-lists';
 import { TurnLogButton } from './TurnLog';
 import { FileChangesList } from './FileChangesList';
-import { ChatProjectContext, useDeveloperMode, useShowChanges } from '@/lib/developer';
+import { ChatProjectContext, useDeveloperMode, usePlainSteps, useShowChanges } from '@/lib/developer';
 import { isVideoAttachment } from '@/lib/composer-attachments';
 import { desktopBridge, type LocalStall } from '@/lib/desktop-bridge';
 import { attachmentPlace } from '@/lib/attachment-place';
 import { displayWithAttachments, storedFolderPath, withoutAttachmentTargets } from '@/lib/attachment-pills';
 import { ATTACHMENT_CARD, ATTACHMENT_THUMB, AttachmentCardBody, PlayMark } from './AttachmentCard';
-import { readChatQuotes, type ChatQuoteItem, type ChatQuoteStoredAnchor } from '@/lib/chat-quotes';
-import { flashAnchorInViewport } from '@/lib/chat-quote-dom';
-
-/** Callback to scroll to and briefly highlight a quoted assistant passage from a sent bubble. */
-export const ChatQuoteLocateContext = React.createContext<((anchor: ChatQuoteStoredAnchor) => void) | null>(null);
+import { readChatQuotes, type ChatQuoteItem } from '@/lib/chat-quotes';
+import { flashAnchors } from '@/lib/chat-quote-dom';
 
 /** What past turns get as "no live process". One constant: a new array each time would defeat the memo. */
 const NO_TRANSCRIPT: TranscriptItem[] = [];
@@ -56,7 +53,7 @@ const BENCH_REBUILD_LIST = typeof window !== 'undefined'
 /**
  * A project's whole conversation.
  *
- * Each turn is what the user said and what the agent did for it, as in Cursor. The film plays in the viewer and
+ * Each turn is what the user said and what the agent did for it. The film plays in the viewer and
  * hot-reloads, so the conversation shows no film thumbnail and no version switcher: versions belong to the top
  * bar (undo / redo / save version).
  *
@@ -239,7 +236,7 @@ function useLiveTranscriptStore(items: TranscriptItem[]): LiveTranscriptStore {
  * `memo` here works with the list's: while streaming only the last turn changes, and the earlier ones must not
  * re-render. A turn can have over two hundred rows, so dozens of turns are thousands, identical to the last frame.
  *
- * A running and a finished turn are the same component, as in ChatGPT: the streamed message is the final one.
+ * A running and a finished turn are the same component: the streamed message is the final one.
  * Switching component types would unmount it, and the process would vanish, show "Loading process", then return.
  */
 const ConversationTurn = React.memo(function ConversationTurn({
@@ -312,7 +309,12 @@ const ConversationTurn = React.memo(function ConversationTurn({
   );
   /* Converts two hundred-odd objects once. Without the memo it reruns on every render with new identities, which
      defeats the memo of the whole list below (see toTraceLogItems). */
-  const rows = React.useMemo(() => (items.length ? toTraceLogItems(items) : null), [items]);
+  const plain = usePlainSteps();
+  const rows = React.useMemo(() => {
+    if (!items.length) return null;
+    const all = toTraceLogItems(items);
+    return plain ? plainRows(all) : all;
+  }, [items, plain]);
   /* Two users need this node: one measures its distance from the viewport (whether to fetch the process), the
      other the last turn's height (held while it runs). One callback rather than a wrapper div, which would change
      the flex gaps. */
@@ -333,6 +335,7 @@ const ConversationTurn = React.memo(function ConversationTurn({
   return (
     <div
       ref={attach}
+      data-turn-id={entry.assetId}
       className="group/turn flex min-w-0 flex-col gap-2"
       /**
        * Turns scrolled out of view skip layout.
@@ -467,69 +470,27 @@ function guessHeight(items: TranscriptItem[] | null): number {
 }
 
 /**
- * Quoted assistant passages attached to a sent user message: expandable 2-line preview, optional comment,
- * and a button to jump back and briefly highlight the original passage.
+ * The passages a sent message is about, each with what was said of it. Pressing one goes back to the words in the
+ * reply; when they are no longer there it opens to its full length instead.
  */
 function SentQuoteCards({ items }: { items: ChatQuoteItem[] }) {
   const t = useT();
-  const locate = React.useContext(ChatQuoteLocateContext);
   const thread = React.useContext(StickToBottomContext);
-  const [expanded, setExpanded] = React.useState<ReadonlySet<number>>(() => new Set());
-
-  const toggle = (index: number) => {
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) next.delete(index);
-      else next.add(index);
-      return next;
-    });
+  const [whole, setWhole] = React.useState<number | null>(null);
+  const go = (index: number) => {
+    if (!window.getSelection()?.isCollapsed) return;
+    if (!flashAnchors(thread?.viewport ?? null, items[index]!.anchors)) setWhole((is) => (is === index ? null : index));
   };
-
-  const handleLocate = (event: React.MouseEvent, anchor: ChatQuoteStoredAnchor | undefined) => {
-    event.stopPropagation();
-    if (!anchor) return;
-    if (locate) locate(anchor);
-    else flashAnchorInViewport(thread?.viewport ?? null, anchor);
-  };
-
   return (
     <>
-      {items.map((item, idx) => {
-        const isExpanded = expanded.has(idx);
-        const refNum = item.ref > 0 ? item.ref : idx + 1;
-        return (
-          <div
-            key={`${item.messageId}-${refNum}-${idx}`}
-            data-testid="sent-quote-card"
-            data-sent-quote-ref={refNum}
-            data-sent-quote-message-id={item.messageId}
-            className={`sent-quote${isExpanded ? ' expanded' : ''}`}
-            title={t('chatQuote.sentQuoteTitle')}
-            onClick={() => toggle(idx)}
-          >
-            <div className="sent-quote-head">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                <path d="M7 7h10v4H7z" />
-              </svg>
-              <span>{t('chatQuote.sentQuoteRef').replace('{n}', String(refNum))}</span>
-              <button
-                type="button"
-                className="loc"
-                onClick={(event) => handleLocate(event, item.anchors[0])}
-              >
-                {t('chatQuote.sentQuoteLocate')}
-              </button>
-            </div>
-            <div className="sent-quote-text">{item.quotedText}</div>
-            {item.comment ? (
-              <div className="sent-quote-comment">
-                <span className="cmt-label">{t('chatQuote.commentLabel')}</span>
-                {item.comment}
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
+      {items.map((item, index) => (
+        <div key={`${item.messageId}-${index}`} className="sent-quote" data-testid="sent-quote-card" data-whole={whole === index || undefined}
+          role="button" tabIndex={0} title={t('chatQuote.sentTitle')} onClick={() => go(index)}
+          onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) go(index); }}>
+          <div className="sent-quote-words">{item.quotedText}</div>
+          {item.comment ? <div className="sent-quote-said">{item.comment}</div> : null}
+        </div>
+      ))}
     </>
   );
 }

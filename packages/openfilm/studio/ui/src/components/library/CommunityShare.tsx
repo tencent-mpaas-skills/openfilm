@@ -38,6 +38,7 @@ const NAME = /^(?=.{3,30}$)(?=[a-z0-9_]*[a-z])[a-z0-9]+(?:_[a-z0-9]+)*$/;
 export const FIELD = 'h-9 min-w-0 rounded-[8px] border border-[var(--border)] bg-transparent px-3 text-[14px] text-[var(--text)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--text-muted)] disabled:opacity-50';
 export const AREA = 'min-h-[72px] w-full resize-y rounded-[8px] border border-[var(--border)] bg-transparent px-3 py-2 text-[14px] leading-relaxed text-[var(--text)] outline-none placeholder:text-[var(--text-faint)] focus:border-[var(--text-muted)] disabled:opacity-50';
 export const PROBLEM: Record<ShareProblem, string> = {
+  'no-film': 'shareProblemFormat', outside: 'shareProblemFormat', 'no-look': 'shareProblemFormat',
   'not-media': 'shareProblemNotMedia', nested: 'shareProblemNested', format: 'shareProblemFormat', 'too-big': 'shareProblemTooBig', 'too-long': 'shareProblemTooLong', codec: 'shareProblemCodec', 'too-large': 'shareProblemTooLarge',
 };
 /** The refusals the editor says in its own words; any other is said as the service said it. */
@@ -294,9 +295,10 @@ export function useDraft<T>(scope: string): { kept: T | null; keep: (value: T) =
 /** The kinds of film the Community's examples are sorted by (lib/film-kinds). */
 export { FILM_KINDS } from '@/lib/film-kinds';
 export const FILM_PROBLEM: Record<string, string> = {
-  'no-film': 'shareFilmProblem_no_film', 'no-length': 'shareFilmProblem_no_length', 'too-big': 'shareFilmProblem_too_big', 'render-long': 'shareFilmProblem_render_long', 'too-many': 'shareFilmProblem_too_many', secret: 'shareFilmProblem_secret', poster: 'shareFilmProblem_poster',
+  'playback-long': 'shareFilmProblem_playback_long', 'playback-large': 'shareFilmProblem_playback_large',
+  'project-changed': 'shareFilmProblem_project_changed', 'no-film': 'shareFilmProblem_no_film', 'no-length': 'shareFilmProblem_no_length', 'too-big': 'shareFilmProblem_too_big', 'render-long': 'shareFilmProblem_render_long', 'too-many': 'shareFilmProblem_too_many', secret: 'shareFilmProblem_secret', poster: 'shareFilmProblem_poster',
   'left-empty': 'shareFilmProblem_left_empty', 'left-name': 'shareFilmProblem_left_name', 'left-too-big': 'shareFilmProblem_left_too_big',
-  unreadable: 'shareFilmProblem_unreadable', 'render-name': 'shareFilmProblem_render_name', 'render-memory': 'shareFilmProblem_render_memory', 'render-graphics': 'shareFilmProblem_render_graphics', 'remix-missing': 'shareFilmProblem_remix_missing', 'remix-page': 'shareFilmProblem_remix_page',
+  unreadable: 'shareFilmProblem_unreadable', 'render-name': 'shareFilmProblem_render_name', 'render-memory': 'shareFilmProblem_render_memory', 'render-graphics': 'shareFilmProblem_render_graphics', 'remix-missing': 'shareFilmProblem_remix_missing', 'remix-outside': 'shareFilmProblem_remix_outside', 'video-unavailable': 'shareFilmProblem_video_unavailable', 'remix-page': 'shareFilmProblem_remix_page',
 };
 
 /**

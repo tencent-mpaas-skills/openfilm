@@ -8,7 +8,8 @@
  * Which clips speak: sound and video clips that have a transcript, when they can be heard (not on a muted track,
  * volume above 0). A clip says the part of its source it plays: a line belongs to a clip when one of its words starts
  * inside the clip's trim, a line cut by the trim keeps only the words inside it, and everything is moved to where the
- * clip sits on the film and scaled by its speed. So subtitles follow every cut, trim, move and speed change with
+ * clip sits on the film and scaled by its speed. A cut inside a line, its two sides one after the other on the film (a
+ * recording parted to be framed anew, an "um" taken out), leaves the line one subtitle (joinedCues). So subtitles follow every cut, trim, move and speed change with
  * nothing to keep in sync. Speech with no transcript yet is listed as `untranscribed`: Studio transcribes it on the
  * person's word (POST subtitles/transcribe).
  *
@@ -22,6 +23,7 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { clipKind, clipSpan, declarations, kindOf, readFilmFile, soundRole } from '../lib/film-doc.mjs';
+import { clockFilm } from '../lib/speed-curve.mjs';
 import { probe } from 'openfilm/kernel/server/derived';
 import { readProjectFilm } from './film.mjs';
 import { HttpError, json, readJson } from 'openfilm/kernel/server/http';
@@ -199,22 +201,27 @@ function placeOf(at, index) {
 
 /**
  * One clip's subtitles. `span` is where it plays: source ms from `fromMs`, on the film from `startMs` for `durMs`, at
- * `speed` source ms per film ms. Each line is cut into subtitles first (segmentLine), its translations to follow
+ * `speed` source ms per film ms (its average along `clock`, when its speed changes). Each line is cut into subtitles first (segmentLine), its translations to follow
  * (alignTranslation); each cue says which piece of which line of which source it shows (`src`, `line`: the line's
  * start in the source, `part`: the piece, when the line has more than one), so the person's correction goes back into
  * that transcript.
  * @param {readonly SpokenLine[]} lines
- * @param {{ fromMs: number, startMs: number, durMs: number, speed: number }} span
+ * @param {{ fromMs: number, startMs: number, durMs: number, speed: number, clock?: [number, number, number][] }} span
  * `cut`: the transcript was cut by hand (transcripts.mjs CUT_NOTE): each line is one subtitle, as it is.
  * `umWord`: "um" is a word in this transcript (umIsWord of all its lines); without it each piece tells by itself.
- * @param {{ alt?: AltLines, speaker?: string, clip?: string, src?: string, cut?: boolean, umWord?: boolean }} [extra]
- * @returns {FilmSubtitleCue[]}
+ * `halves`: what a trim leaves of a subtitle says so (`half`), a scrap of one too: joinedCues puts them together again.
+ * @param {{ alt?: AltLines, speaker?: string, clip?: string, src?: string, cut?: boolean, umWord?: boolean, halves?: boolean }} [extra]
+ * @returns {(FilmSubtitleCue & { half?: CueHalf })[]}
  */
 export function clipCues(lines, span, extra = {}) {
   const speed = span.speed > 0 ? span.speed : 1;
   const until = span.fromMs + span.durMs * speed;
-  const film = (/** @type {number} */ sourceMs) => Math.round(span.startMs + (sourceMs - span.fromMs) / speed);
-  /** @type {FilmSubtitleCue[]} */
+  const { clock } = span;
+  /* film ms from the clip's start to a source ms, and between two */
+  const into = (/** @type {number} */ sourceMs) => (clock ? clockFilm(clock, sourceMs / 1000) * 1000 : (sourceMs - span.fromMs) / speed);
+  const film = (/** @type {number} */ sourceMs) => Math.round(span.startMs + into(sourceMs));
+  const lasts = (/** @type {number} */ fromMs, /** @type {number} */ toMs) => (clock ? into(toMs) - into(fromMs) : (toMs - fromMs) / speed);
+  /** @type {(FilmSubtitleCue & { half?: CueHalf })[]} */
   const out = [];
   for (const line of lines) {
     const { pieces, alts } = piecesOf(line, extra);
@@ -230,7 +237,8 @@ export function clipCues(lines, span, extra = {}) {
       const { text: said, at } = captionPrint(trimmed, extra.umWord);
       /* what a trim leaves of a piece can be a scrap; a piece itself is as long as segmentLine made it */
       const cut = from > piece.startMs || to < piece.endMs;
-      if (!mine || !said || to <= from || (cut && (to - from) / speed < MIN_CAPTION_MS)) continue;
+      const scrap = cut && lasts(from, to) < MIN_CAPTION_MS;
+      if (!mine || !said || to <= from || (scrap && !extra.halves)) continue;
       /* the words printed: those the trim left in the text (trimToWindow), as the subtitle writes them, without the
          fillers and false starts it leaves out (nor a mark one of them leaves behind); each from its mark to the next (the last to the piece's end, or to
          where the trim cuts it), on the film */
@@ -243,22 +251,60 @@ export function clipCues(lines, span, extra = {}) {
         const endMs = i < last - first ? Math.min(to, next.startMs) : to;
         const text = said.slice(placeOf(at, m.index - origin), next ? placeOf(at, next.index - origin) : undefined).trim();
         const left = HAS_WORD.test(text) || !HAS_WORD.test(piece.text.slice(m.index, next?.index));
-        return { text: left ? text : '', startMs: film(startMs), durMs: Math.max(1, Math.round((endMs - startMs) / speed)) };
+        return { text: left ? text : '', startMs: film(startMs), durMs: Math.max(1, Math.round(lasts(startMs, endMs))) };
       }).filter((w) => w.text);
       const alt = Object.fromEntries(alts.map(([language, parts]) => [language, subtitleEnd(parts[piece.part].text)]).filter(([, text]) => text));
       out.push({
         startMs: film(from),
-        durMs: Math.round((to - from) / speed),
+        durMs: Math.round(lasts(from, to)),
         text: said,
-        ...(last > first && words.length ? { words } : {}),
+        ...((last > first || (extra.halves && cut)) && words.length ? { words } : {}),
         ...(extra.speaker ? { speaker: extra.speaker } : {}),
         ...(Object.keys(alt).length ? { alt } : {}),
         ...(extra.clip ? { clip: extra.clip } : {}),
         ...(extra.src ? { src: extra.src, line: line.startMs, ...(pieces.length > 1 ? { part: piece.part } : {}) } : {}),
+        ...(extra.halves && cut ? { half: { line: piece.text, from: origin, to: origin + trimmed.length, scrap } } : {}),
       });
     }
   }
   return out;
+}
+
+/** Whether two words side by side stand without a space. @param {string} a @param {string} b */
+const cjkEdge = (a, b) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]$/u.test(a) && /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(b);
+/** Two clips follow each other on the film when this little is between them. */
+const ADJOIN_MS = 50;
+/**
+ * What a trim left of a subtitle: from where to where in its whole text (what is left is `text` when words between two
+ * of its sides are gone), and whether it is too short to be shown alone.
+ * @typedef {{ line: string, from: number, to: number, scrap: boolean, text?: string }} CueHalf
+ */
+
+/**
+ * The subtitles of all clips in the film's order, with the two sides of a cut inside one, played one after the other,
+ * made one subtitle again: no word is lost to a side too short to show, and no line is parted by a cut nobody hears.
+ * A side alone that is too short is left out.
+ * @param {readonly (FilmSubtitleCue & { half?: CueHalf })[]} cues sorted by start @param {(src: string | undefined) => boolean} umWord
+ * @returns {FilmSubtitleCue[]}
+ */
+function joinedCues(cues, umWord) {
+  /** @type {(FilmSubtitleCue & { half?: CueHalf })[]} */
+  const out = [];
+  for (const cue of cues) {
+    const { half } = cue;
+    const before = half && cue.src !== undefined
+      ? out.findLast((c) => c.half && c.src === cue.src && c.line === cue.line && c.part === cue.part && c.half.from < half.from && Math.abs(c.startMs + c.durMs - cue.startMs) <= ADJOIN_MS) : undefined;
+    if (!before?.half || !half) { out.push({ ...cue }); continue; }
+    const a = before.half, first = a.text ?? a.line.slice(a.from, a.to), second = half.line.slice(half.from, half.to), between = half.line.slice(a.to, half.from);
+    /* nothing but a mark between them: it stands there again; words that were cut out do not */
+    const both = !HAS_WORD.test(between) ? first + between + second : `${first}${cjkEdge(first, second) ? '' : ' '}${second}`;
+    before.durMs = cue.startMs + cue.durMs - before.startMs;
+    before.text = captionPrint(both, umWord(cue.src)).text || before.text + cue.text;
+    const words = [...(before.words ?? []), ...(cue.words ?? [])];
+    if (words.length > 1) before.words = words;
+    before.half = { ...a, to: half.to, text: both, scrap: false };
+  }
+  return out.filter((c) => !c.half?.scrap).map(({ half, words, ...cue }) => ({ ...cue, ...(words && (words.length > 1 || !half) ? { words } : {}) }));
 }
 
 /**
@@ -351,8 +397,8 @@ export async function filmCaptions(root, options = {}) {
     if (!lengths.has(src)) lengths.set(src, duration(src));
     return /** @type {Promise<number | undefined>} */ (lengths.get(src));
   };
-  /** @type {FilmSubtitleCue[]} */
-  const cues = [];
+  /** @type {(FilmSubtitleCue & { half?: CueHalf })[]} */
+  const halves = [];
   const untranscribed = new Set();
   for (const clip of heardClips(root, doc)) {
     const said = await transcriptOf(clip.src);
@@ -364,11 +410,12 @@ export async function filmCaptions(root, options = {}) {
     const native = clip.time?.length === 2 ? undefined : await lengthOf(clip.src) ?? (said.lines.at(-1)?.endMs ?? 0) / 1000;
     let span;
     try { span = clipSpan(clip, native ?? NaN); } catch { continue; }
-    cues.push(...clipCues(said.lines, {
-      fromMs: span.from * 1000, startMs: (clip.at ?? 0) * 1000, durMs: span.length * 1000, speed: span.speed,
-    }, { alt: said.alt, ...(said.speaker ? { speaker: said.speaker } : {}), clip: clip.id, src: clip.src, ...(said.cut ? { cut: true } : {}), umWord: said.umWord }));
+    halves.push(...clipCues(said.lines, {
+      fromMs: span.from * 1000, startMs: (clip.at ?? 0) * 1000, durMs: span.length * 1000, speed: span.speed, ...(span.clock ? { clock: span.clock } : {}),
+    }, { alt: said.alt, ...(said.speaker ? { speaker: said.speaker } : {}), clip: clip.id, src: clip.src, ...(said.cut ? { cut: true } : {}), umWord: said.umWord, halves: true }));
   }
-  cues.sort((a, b) => a.startMs - b.startMs);
+  halves.sort((a, b) => a.startMs - b.startMs);
+  const cues = joinedCues(halves, (src) => known.get(src ?? '')?.umWord ?? false);
   /* a speaker's name tells voices apart; with one voice in the film it tells nothing, and would open every line */
   if (new Set(cues.map((c) => c.speaker).filter(Boolean)).size <= 1) for (const c of cues) delete c.speaker;
   return {

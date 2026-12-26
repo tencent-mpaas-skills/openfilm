@@ -40,7 +40,8 @@ import { dropTranscripts, readTranscript, transcriptIsCurrent, transcriptPath, w
 import { readable } from './files.mjs';
 import { HttpError, errorText, json, readJson } from './http.mjs';
 import { kindOf, providerKey } from './keys.mjs';
-import { keyOf } from './providers/catalog.mjs';
+import { CREDITS_FILE, addCredits } from './credits.mjs';
+import { keyOf, takesNoKey } from './providers/catalog.mjs';
 import { doorFor } from './providers/door.mjs';
 import { chooseProvider, chosenModel, freshProviders, listProviders, madeNowWith, providerSettings, runOfKey, servicesReady } from './providers/index.mjs';
 import { pluginsDir } from '../../src/plugins-dir.mjs';
@@ -245,7 +246,7 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
       frames: { value: 'n', min: 2, max: 16, integer: true, default: 9 }, 'frame-ms': { value: 'ms', min: 20, max: 2000, integer: true, default: 200 } },
   },
   video: {
-    help: 'Make one video clip. --resolution 480p to 4K, as the model makes them (its default when not asked): a bigger one costs more. --duration is seconds (0 to 60, as the model makes them); a model that plans to a length instead takes --target-seconds. Returns src, dur, its size and preview frames. It spends a lot: the person confirms it in Studio first (--yes when they already agreed). The same request again returns the same clip; --force makes a new one. A person who speaks on screen speaks in the clip, the voice and the lips made together, never a voice laid over a clip made without it: write the words in the prompt, in quotes, and keep the clip\'s own sound (--voice gives a recording of whose voice it is, the same across clips); or give a recording with --audio and the lips follow it word for word (at fal: omnihuman-v2 or kling-avatar-v2 from a picture of the person, --first-frame; sync-3 for a clip, --video). --video makes it from a clip in the project, trimmed to the part to make again (references/ is the place for another\'s footage); what it keeps is the model\'s way, chosen with --model: at fal, kling-o3-edit changes what the prompt names and keeps the rest; kling-o3-reference makes a new clip with its camera and motion; seedance-2.0 takes it as a reference (@Video1 in the prompt); luma-ray-3.2 redraws it, its performance kept; minimax-h3-max-recast puts the people of --input-reference in place of its own, one picture each; at OpenRouter, Seedance, HeyGen Video and Muse Video 2 take it as a reference too, given a web address (OpenFilm\'s service gives one; your own key cannot); at Google and OpenRouter, gemini-omni-1.2-flash edits it as the prompt says, or continues it when the prompt asks (a clip of 15 s at most to edit, 30 s in all once continued; --duration: the 3 to 10 s a continuation adds, else the clip\'s own length).',
+    help: 'Make one video clip. --resolution 480p to 4K, as the model makes them (720p, or its nearest, when not asked): a bigger one costs more. --duration is seconds (0 to 60, as the model makes them); a model that plans to a length instead takes --target-seconds. Returns src, dur, its size and preview frames. It spends a lot: the person confirms it in Studio first (--yes when they already agreed). The same request again returns the same clip; --force makes a new one. A person who speaks on screen speaks in the clip, the voice and the lips made together, never a voice laid over a clip made without it: write the words in the prompt, in quotes, and keep the clip\'s own sound (--voice gives a recording of whose voice it is, the same across clips); or give a recording with --audio and the lips follow it word for word (only at fal, with the person\'s own fal key, never with OpenFilm\'s service: omnihuman-v2 or kling-avatar-v2 from a picture of the person, --first-frame; sync-3 for a clip, --video). --video makes it from a clip in the project, trimmed to the part to make again (references/ is the place for another\'s footage); what it keeps is the model\'s way, chosen with --model: at fal, kling-o3-edit changes what the prompt names and keeps the rest; kling-o3-reference makes a new clip with its camera and motion; seedance-2.0 takes it as a reference (@Video1 in the prompt); luma-ray-3.2 redraws it, its performance kept; minimax-h3-max-recast puts the people of --input-reference in place of its own, one picture each; at OpenRouter, Seedance, HeyGen Video and Muse Video 2 take it as a reference too, given a web address (OpenFilm\'s service gives one; your own key cannot); at Google and OpenRouter, gemini-omni-1.2-flash edits it as the prompt says, or continues it when the prompt asks (a clip of 15 s at most to edit, 30 s in all once continued; --duration: the 3 to 10 s a continuation adds, else the clip\'s own length).',
     dir: 'assets/video', timeoutSec: 1200,
     options: { out, prompt: { value: 'text' }, force: {}, duration: { value: 'seconds', min: 0, max: 60, integer: true, default: 5 },
       resolution: { value: 'size', choices: ['360p', '480p', '540p', '720p', '768p', '1080p', '2K', '4K'] },
@@ -294,6 +295,15 @@ for (const kind of ['tts', 'sts', 'clone', 'design', 'sfx', 'music', 'image', 'v
 /** What is not connected here, which services make each, and where the person connects one. @param {string[]} verbs */
 const notConnected = (verbs) => `Not connected here: ${verbs.map((v) => `${v} (${makers(v)})`).join(', ')}. `
   + `Each works only once the person connects a service that makes it. ${WHERE_TO_CONNECT}`;
+/** What is said when the service the person chose for `verb` makes it no more, or OpenFilm has not said yet what it makes; else null. @param {string} verb @param {import('./keys.mjs').ProviderSettings} settings */
+const choiceGone = (verb, settings) => {
+  const kind = kindOf(verb);
+  const chosen = listProviders().find((p) => p.id === settings.use[kind]);
+  if (!chosen || /** @type {readonly string[]} */ (chosen.verbs).includes(kind)) return null;
+  const instead = 'Nothing is sent, and no other service is used in its place.';
+  if (chosen.id === 'openfilm' && !chosen.verbs.length) return `The person chose ${chosen.name} for ${WORDS[kind] ?? kind}, and its service cannot be reached now. ${instead} Try again later, or tell the person.`;
+  return `The person chose ${chosen.name} for ${WORDS[kind] ?? kind}, and it does not make that now. ${instead} Stop and tell the person to choose another model. ${WHERE_TO_CONNECT}`;
+};
 /** Whether any of the services, connected or not, can make `verb`. */
 const offered = (/** @type {string} */ verb) => listProviders().some((p) => /** @type {readonly string[]} */ (p.verbs).includes(verb));
 /** The whole of `openfilm media get` when nothing is connected. */
@@ -313,7 +323,7 @@ const WORDS = /** @type {Record<string, string>} */ ({
 });
 /**
  * The media services `get` can use, by name (none comes first), what each makes, and where the person connects them:
- * those used with the person's own key, then those on their own computer that take none (Local services, their
+ * those used with the person's own key, those open to everyone, then those on their own computer (Local services, their
  * ComfyUI), named only while they can run (a model installed, a workflow added).
  */
 export const services = () => {
@@ -322,8 +332,10 @@ export const services = () => {
     .filter((p) => p.makes)
     .sort((a, b) => a.name.localeCompare(b.name)).map((p) => `${p.name} (${p.makes})`).join(', ');
   const all = listProviders();
+  const open = listed(all.filter((p) => !p.ready && takesNoKey(p)));
   const own = listed(all.filter((p) => p.ready?.()));
-  return `Media services, each used with the person's own key: ${listed(all.filter((p) => !p.ready))}. `
+  return `Media services, each used with the person's own key: ${listed(all.filter((p) => !takesNoKey(p)))}. `
+    + `${open ? `Free, open to everyone, connected with no key: ${open}. ` : ''}`
     + `${own ? `On the person's own computer, free, with no key: ${own}. ` : ''}${WHERE_TO_CONNECT} ${ADD_ONE()}`;
 };
 
@@ -728,6 +740,8 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
     throw usage(audio ? `${e.message} Stop and tell the person before using another service.` : e.message);
   });
   if (!provider) {
+    const gone = via === undefined ? choiceGone(verb, settings) : null;
+    if (gone) throw new GetError(gone);
     if (audio) throw new GetError(`${notConnected([verb])} Tell the person, or use the free library.`);
     throw new GetError(`${notConnected([verb])} Tell the person. Until then, make it in code, or use a service the person has a key for (with its API docs), and save it under assets/.`);
   }
@@ -827,6 +841,14 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
       const files = args[flag];
       const max = typeof count === 'number' ? count : 1;
       if (Array.isArray(files) && files.length > max) throw usage(`--${flag} accepts up to ${max} inputs with this model.`);
+    }
+    /* a recording the lips follow, asked of a model of OpenFilm's service that makes none: said before the person is asked to
+       approve it, and nothing is sent (the service refuses it too, before its charge) */
+    if (typeof args.audio === 'string' && provider.id === 'openfilm' && videoSpec?.needs !== 'audio') {
+      const speaks = offered.filter((m) => m.spec?.needs === 'audio').map((m) => m.id);
+      throw usage(`--audio: ${(offered.find((m) => m.id === runModel) ?? offered[0])?.name ?? 'this model'} cannot make lips follow a recording word for word. ${speaks.length ? `Use --model ${speaks.join(' or ')}`
+        : 'No model of OpenFilm\'s service does: that takes the person\'s own fal key (--via fal --model omnihuman-v2 or kling-avatar-v2)'}, `
+        + 'or write the words in the prompt, in quotes, and the person speaks them; --voice gives a recording of whose voice it is. Nothing was made or charged.');
     }
   }
 
@@ -947,7 +969,8 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
     const noted = await noteMade(root, { verb, args, paths: Object.keys(spec.options).filter((name) => spec.options[name].path), via: provider.id, by: provider.name,
       model: runModel, files, index: result.index });
     if (noted) made?.(root);
-    const receipt = await receiptFor(root, verb, args, result.receipt);
+    const credited = await addCredits(root, creditsOf(result.index, files)).catch(() => false);
+    const receipt = { ...await receiptFor(root, verb, args, result.receipt), ...(credited ? { creditsIn: CREDITS_FILE } : {}) };
     await result.complete?.();
     await journal?.finish();
     const other = madeWith(provider, runModel, offered, settings, kind, verb);
@@ -1045,7 +1068,7 @@ export async function recoverRuns(root, { made, signal } = {}) {
  * TokenHub a clip or picture worked on by its video or image tools).
  * @type {Map<string, string[] | null>}
  */
-const RESUMABLE = new Map([['fal', null], ['openrouter', null], ['volcengine', null], ['google', ['video']], ['dashscope', ['asr', 'music', 'sfx']], ['tokenhub', ['erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty']]]);
+const RESUMABLE = new Map([['fal', null], ['openrouter', null], ['volcengine', null], ['google', ['video']], ['dashscope', ['asr', 'sfx']], ['tokenhub', ['erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty']]]);
 const resumable = (/** @type {string} */ id, /** @type {string} */ verb) => RESUMABLE.has(id) && (RESUMABLE.get(id)?.includes(verb) ?? true);
 
 /** A key's short, one-way tag: a record is the key's, without the key written anywhere. @param {string} key */
@@ -1290,6 +1313,34 @@ async function land(root, verb, args, result) {
 }
 
 /**
+ * One thing a search found and the person picked (the Library's free footage, stock.mjs): got and landed as a run's
+ * finds are, on record and with its credit. A look needs no choice of a service, and neither does taking what it showed.
+ * @param {string} root @param {Provider} provider @param {Verb} verb @param {Record<string, unknown>} args @param {{ made?: (root: string) => void, signal: AbortSignal }} o
+ */
+export async function getFound(root, provider, verb, args, { made, signal }) {
+  const result = await provider.run(verb, args, { door: doorFor(provider, providerKey(provider, await providerSettings())?.key ?? ''), root, signal, say: () => {}, read: (path) => readInput(root, path, false, signal) });
+  try {
+    const files = await land(root, verb, args, result);
+    if (await noteMade(root, { verb, args, paths: [], via: provider.id, by: provider.name, files, index: result.index })) made?.(root);
+    await addCredits(root, creditsOf(result.index, files)).catch(() => false);
+    await result.complete?.();
+    return { files, index: result.index };
+  } finally { await result.cleanup?.(); }
+}
+
+/**
+ * What was found where each thing has a licence of its own (a public collection, common.mjs Found): its credit, page and
+ * licence, for the project's CREDITS.md. @param {RunResult['index']} index @param {string[]} landed
+ */
+function creditsOf(index, landed) {
+  return (index ?? []).flatMap((row) => {
+    const from = /** @type {{ credit?: string, license?: string, sourceUrl?: string } | undefined} */ (row?.from);
+    if (!from?.credit || !from.license || typeof row.src !== 'string' || !landed.includes(row.src)) return [];
+    return [{ of: row.src, says: [`${from.credit}.`, from.sourceUrl, /^https?:/.test(from.license) ? from.license : ''].filter(Boolean).join(' ') }];
+  });
+}
+
+/**
  * The receipt as the agent reads it. Voice-over and transcripts say the same few things whoever made them: what was
  * said comes from the transcript, when there is one. What the provider sent beyond that stays out of the agent's way.
  * @param {string} root @param {string} verb @param {Record<string, unknown>} args @param {Record<string, unknown> | unknown[]} receipt
@@ -1363,9 +1414,11 @@ export async function catalog(only, { web = false } = {}) {
       usable: verb === 'call' ? own.length > 0 : Boolean(provider),
     };
   }));
-  const missing = all.filter((v) => !v.usable && v.verb !== 'call').map((v) => v.verb);
-  if (only === undefined && !all.some((v) => v.usable)) return { verbs: [], note: nothing(), services: services() };
-  const notes = [...(missing.length ? [notConnected(missing)] : []), ...(only === 'call' && !own.length ? [NO_OWN_SERVICES] : [])];
+  const lacking = all.filter((v) => !v.usable && v.verb !== 'call').map((v) => v.verb);
+  const missing = lacking.filter((verb) => !choiceGone(verb, settings));
+  const gone = [...new Set(lacking.flatMap((verb) => choiceGone(verb, settings) ?? []))];
+  if (only === undefined && !all.some((v) => v.usable)) return { verbs: [], note: [...gone, nothing()].join(' '), services: services() };
+  const notes = [...gone, ...(missing.length ? [notConnected(missing)] : []), ...(only === 'call' && !own.length ? [NO_OWN_SERVICES] : [])];
   return {
     verbs: all.filter((v) => only !== undefined || v.usable).map(({ usable: _, ...v }) => v),
     note: notes.length ? notes.join(' ') : null,

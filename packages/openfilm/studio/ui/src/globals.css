@@ -34,8 +34,8 @@
   --radius-lg: 16px;
   --bg-topbar-popover: var(--bg-raised);
 
-  /* Popup menus: a menu, a context menu, a dropdown's list, everywhere one size, measured off the Claude app's menus
-     (a 2x screenshot, pixel for pixel): the system's own type (SF Pro on a Mac), a card a step lighter than what it
+  /* Popup menus: a menu, a context menu, a dropdown's list, everywhere one size:
+     the system's own type (SF Pro on a Mac), a card a step lighter than what it
      opens over with a hairline edge, 28 px rows whose content starts 15 px in, an icon in a 20 px box (16 px of ink,
      a 1.3 px line) 8 px before the words, lines inset as far as the content. The .of-menu classes below draw it; the
      colors per theme. */
@@ -71,10 +71,16 @@
   --overlay-line: var(--border-strong);
   --dialog-side: var(--bg-panel);
   --dialog-main: var(--bg-raised);
+  /* Settings' window: one sheet, its side a breath darker, a hairline between two rows (apps/desktop/src/account/style.css
+     has the line again, for the account's own frame) */
+  --settings-side: #fafafa;
+  --settings-page: #ffffff;
+  --settings-line: rgb(0 0 0 / 0.07);
+  --segment-on: #ffffff;
   /* every dialog, large or small, Studio's or the Community's: the shade over the page under it, then its surface
      (--dialog-bg, which a side page or the Community's frame does not change as they do --dialog-main) with this edge
      and this shadow (River, 2026-12-05: dialogs' backdrops and colours were all different) */
-  --dialog-shade: rgb(0 0 0 / 0.5);
+  --dialog-shade: rgb(0 0 0 / 0.6);
   --dialog-bg: var(--bg-raised);
   --dialog-line: var(--border);
   --dialog-shadow: 0 24px 64px -12px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.14);
@@ -101,6 +107,7 @@
 
   --accent: #006b73;
   --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --text-marked: color-mix(in srgb, var(--text) 12%, transparent);
   --on-accent: #ffffff;
   --switch-on: #007d85;
   --bg-picked: var(--bg-selected);
@@ -195,7 +202,11 @@
   /* large windows use the panel color for the sidebar and the raised color for the page */
   --dialog-side: var(--bg-panel);
   --dialog-main: var(--bg-raised);
-  --dialog-shade: rgb(0 0 0 / 0.5);
+  --settings-side: #1d1d1d;
+  --settings-page: #202020;
+  --settings-line: rgb(255 255 255 / 0.065);
+  --segment-on: #4a4a4c;
+  --dialog-shade: rgb(0 0 0 / 0.76);
   --dialog-bg: var(--bg-raised);
   --dialog-line: var(--border);
   --dialog-shadow: 0 24px 64px -12px rgb(0 0 0 / 0.5), 0 4px 16px rgb(0 0 0 / 0.14);
@@ -224,6 +235,7 @@
   /* what is picked: words in this cyan, plainly apart from the others' white */
   --accent: #00bec8;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --text-marked: color-mix(in srgb, var(--text) 20%, transparent);
   --on-accent: #00262a;
   --switch-on: #009aa4;
   --bg-picked: var(--bg-selected);
@@ -248,7 +260,7 @@
   --menu-badge: #3b3b3b;
   --menu-switch-off: #595959;
   --menu-segment: #4b4b4b;
-  /* as the Claude app's sidebar draws them (rgb 49 51 52, 66 67 68, 79 81 82; its … pressed 105 106 107) */
+  /* the sidebar's own (rgb 49 51 52, 66 67 68, 79 81 82; its … pressed 105 106 107) */
   --nav-hover: rgb(49, 51, 52);
   --nav-selected: rgb(66, 67, 68);
   --nav-selected-hover: rgb(79, 81, 82);
@@ -358,6 +370,14 @@ body {
   background: var(--text-faint);
   background-clip: padding-box;
 }
+/* a page that asks for the bar that lies over it (ScrollThumb): its own is put away with `scrollbar-width: none`. What
+   scrolls inside such a page asks for itself */
+@property --page-bar { syntax: '<integer>'; inherits: false; initial-value: 0; }
+/* a page's bar that is there while the pointer is on the page, and thinner */
+.quiet-scroll::-webkit-scrollbar { width: 12px }
+.quiet-scroll::-webkit-scrollbar-thumb { border-width: 4px; background-color: transparent }
+.quiet-scroll:hover::-webkit-scrollbar-thumb { background-color: var(--border-strong) }
+.quiet-scroll::-webkit-scrollbar-thumb:hover { background-color: var(--text-faint) }
 
 /* ── keyframes ── */
 /* the desktop dialog's drawn window: its playhead walks the timeline */
@@ -452,6 +472,8 @@ html[data-focus-nav='tab'] :where(a, button, [role='button'], select, summary):f
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+  /* a motion stopped on its way, for its picture (a card of the library's): nothing moves, so it stays where it is */
+  [data-posed] { animation-duration: var(--posed) !important; }
 }
 
 .skeleton {
@@ -506,6 +528,10 @@ html[data-focus-nav='tab'] :where(a, button, [role='button'], select, summary):f
       9 11,
     crosshair !important;
 }
+
+/* A clip that has just gone in from the Library: lit for a moment where it lies. */
+.tl-placed { animation: tl-placed 900ms ease-out both; }
+@keyframes tl-placed { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 0 transparent; } }
 
 /* Blocks carry their own cursor inline, so near the playhead and while scrubbing the whole subtree is held. */
 .tl-playhead-hot,
@@ -985,7 +1011,7 @@ html[data-file-drag] iframe { pointer-events: none; }
   gap: var(--menu-gap);
   width: 100%;
   min-height: var(--menu-row-h);
-  /* a pixel under the words: they sit half a pixel above the line's middle, as Claude's do */
+  /* a pixel under the words: they sit half a pixel above the line's middle */
   padding: 0 var(--menu-row-px) 1px;
   border-radius: var(--menu-row-radius);
   color: var(--menu-text);

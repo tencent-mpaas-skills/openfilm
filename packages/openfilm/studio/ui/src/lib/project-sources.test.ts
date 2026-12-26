@@ -104,6 +104,35 @@ test('a pre-addition request or closed gallery cannot publish a stale list', asy
   assert.deepEqual(lists, [added]);
 });
 
+test('a list that did not come is read again later, until it comes, and not once the gallery is closed', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const lists: SkillEntry[][] = [], skill: SkillEntry = { name: 'late', description: '', source: 'mine', scripts: 0 };
+  let reads = 0, comes = false;
+  t.mock.method(globalThis, 'fetch', async () => { reads++; if (!comes) throw new TypeError('no answer'); return new Response(JSON.stringify({ skills: [skill] })); });
+  const turn = () => new Promise(setImmediate);
+  const stop = watchSkills('late', (list) => lists.push(list), new EventTarget());
+  await turn();
+  assert.deepEqual([reads, lists], [1, [[]]]);
+  t.mock.timers.tick(2000);
+  await turn();
+  assert.equal(reads, 2);
+  comes = true;
+  t.mock.timers.tick(2000);
+  assert.equal(reads, 2, 'later each time');
+  t.mock.timers.tick(2000);
+  await turn();
+  assert.deepEqual([reads, lists.at(-1)], [3, [skill]]);
+  t.mock.timers.tick(120_000);
+  assert.equal(reads, 3, 'once it came it is not asked for again');
+  stop();
+  comes = false;
+  const closed = watchSkills('closed', () => {}, new EventTarget());
+  await turn();
+  closed();
+  t.mock.timers.tick(120_000);
+  assert.equal(reads, 4);
+});
+
 test('what looks like a repository address enables "Get"', () => {
   assert.ok(looksLikeRepoUrl('https://github.com/openfilm/examples/tree/main/one-prompt'));
   assert.ok(looksLikeRepoUrl('  github.com/openfilm/examples '));
@@ -152,6 +181,10 @@ test('each failure code has its own words; others say the server\'s message', ()
   assert.equal(fetchErrorKey('not-a-project'), 'projects.fetch.error.notAProject');
   assert.equal(fetchErrorKey('access'), 'projects.fetch.error.access');
   assert.equal(fetchErrorKey('too-big'), 'projects.fetch.error.tooBig');
+  assert.equal(fetchErrorKey('community-network'), 'projects.fetch.error.communityNetwork');
+  assert.equal(fetchErrorKey('community-access'), 'projects.fetch.error.communityAccess');
+  assert.equal(fetchErrorKey('remix-video'), 'projects.fetch.error.videoOnly');
+  assert.equal(fetchErrorKey('remix-incomplete'), 'projects.fetch.error.incomplete');
   assert.equal(fetchErrorKey('failed'), null);
   assert.equal(fetchErrorKey(undefined), null);
 });

@@ -5,7 +5,7 @@
  * Used by library/PluginsPane for plugins, skills and the library's packs alike.
  */
 import * as React from 'react';
-import { Check, ChevronLeft, ChevronRight, Settings } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Ellipsis } from 'lucide-react';
 import { useT } from '@/i18n';
 import { ContextMenu, type ContextMenuEntry } from '../ContextMenu';
 import { Own, opener } from './CommunityViews';
@@ -83,9 +83,9 @@ export function StoreCard({ icon, cover, title, prefix, badges, by, summary, met
         </div>
       </div>
     );
-    /* a light row, as Figma lists plugins and skills: a 48 px icon, 16 px from its name, whose it is with how many like
+    /* a light row: a 48 px icon, 16 px from its name, whose it is with how many like
        and use it, what it is for in two lines, the next step at the right beside the name (River, 2026-12-07: the
-       home's cards were too heavy; "图标大小可以参考figma", sizes measured from his Figma screenshots) */
+       home's cards were too heavy) */
     return (
       <div {...opener(onOpen)} data-store-card={title} data-store-row="" title={summary || undefined}
         className="-mx-3 flex min-w-0 cursor-pointer items-start gap-4 rounded-[12px] px-3 py-3 outline-none transition-colors hover:bg-[var(--bg-hover)] focus-visible:shadow-[inset_0_0_0_1.5px_var(--accent)]">
@@ -164,12 +164,10 @@ export function StoreCardSkeleton({ cover = false }: { cover?: boolean }) {
   );
 }
 
-/** Here already, as a card's foot says it: installed (a tick), or off. */
-export function StateMark({ off = false }: { off?: boolean }) {
+/** Here already, as a card's foot says it: installed (a tick). */
+export function StateMark() {
   const t = useT();
-  return off
-    ? <span data-state-mark="off" className="inline-flex h-7 items-center rounded-full border border-dashed border-[var(--border-strong)] px-2.5 text-[12.5px] font-medium text-[var(--text-faint)]">{t('assetDrawer.stateOff')}</span>
-    : <span data-state-mark="" className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--bg-field)] px-2.5 text-[12.5px] font-medium text-[var(--text-muted)]"><Check size={13} aria-hidden />{t('assetDrawer.stateInstalled')}</span>;
+  return <span data-state-mark="" className="inline-flex h-7 items-center gap-1 rounded-full bg-[var(--bg-field)] px-2.5 text-[12.5px] font-medium text-[var(--text-muted)]"><Check size={13} aria-hidden />{t('assetDrawer.stateInstalled')}</span>;
 }
 
 /** A page's button: the first thing to do filled, the others quiet, one that takes away in the warning's colour. */
@@ -186,7 +184,7 @@ export function PageButton({ kind = 'quiet', busy = false, children, ...props }:
   );
 }
 
-/** Manage: a gear opening what can be done with one of the person's own (Turn off, Remove, its page). */
+/** Manage: what else can be done with one of the person's own (its page, taking it out). */
 export function ManageButton({ label, items }: { label: string; items: readonly ContextMenuEntry[] }) {
   const [at, setAt] = React.useState<{ x: number; y: number; top: number } | null>(null);
   const button = React.useRef<HTMLButtonElement>(null);
@@ -195,7 +193,7 @@ export function ManageButton({ label, items }: { label: string; items: readonly 
       <button ref={button} type="button" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={Boolean(at)} data-manage=""
         onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt(at ? null : { x: r.right, y: r.bottom + 4, top: r.top - 4 }); }}
         className={`grid h-8 w-8 place-items-center rounded-[8px] transition hover:bg-[var(--bg-pressed)] hover:text-[var(--text)] ${at ? 'bg-[var(--bg-pressed)] text-[var(--text)]' : 'text-[var(--text-muted)]'}`}>
-        <Settings size={16} strokeWidth={1.7} aria-hidden />
+        <Ellipsis size={16} strokeWidth={1.7} aria-hidden />
       </button>
       {at ? <ContextMenu x={at.x} y={at.y} align="end" flipTo={at.top} trigger={button} items={items} onClose={() => setAt(null)} /> : null}
     </>
@@ -203,7 +201,7 @@ export function ManageButton({ label, items }: { label: string; items: readonly 
 }
 
 /**
- * A work page's parts as tabs, as Figma's resource pages have About | Comments: each its name and how many it holds
+ * A work page's parts as tabs (About | Comments): each its name and how many it holds
  * when that is counted; pressed, its part is shown under them. The one shown is bold with a line under it, and the
  * others keep their places (each keeps the width it has bold).
  */

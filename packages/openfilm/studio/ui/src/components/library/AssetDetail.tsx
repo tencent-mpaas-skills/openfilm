@@ -1,6 +1,6 @@
 /**
- * One of the Community's things, opened on its own (from a pack's page, a maker's page, a search), as Pinterest's and
- * Dribbble's pages of one piece are: a window over the page, the thing large on a dark stage at its left (Stage below),
+ * One of the Community's things, opened on its own (from a pack's page, a maker's page, a search):
+ * a window over the page, the thing large on a dark stage at its left (Stage below),
  * the arrows (and ← →) through the others it was opened
  * among with where it is among them; at its right, what it is and what to do with it: its kind, its name, whose, the
  * way to get it (the Community's unit is the pack: getting it gets its whole pack; got, where it is in the Library),
@@ -9,7 +9,8 @@
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Clapperboard, Flag, Quote, Ruler, Scale, Timer, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Clapperboard, Flag, Quote, Ruler, Scale, Timer, X } from 'lucide-react';
+import { LibraryIcon } from '../LibraryIcon';
 import { useT, type Language } from '@/i18n';
 import { TEXT_COMPONENT, byOpenFilm, libraryBox, makerName, nameOf, pageUrl, posterUrl, type LibraryItem, type LibraryPack } from '@/lib/library';
 import { ItemStage } from '../viewer/AssetViewer';
@@ -78,7 +79,7 @@ export function AssetDetail({ items, at, lang, onAt, onClose, packOf, packIn, pa
         <div className={styles.look}>
           <div className={styles.stage}>
             {items.length > 1 ? <span className={styles.count}>{at + 1} / {items.length}</span> : null}
-            {/* a sticker or a text drawn by its page: seen on a dark, a light or no ground (LottieFiles' backgrounds) */}
+            {/* a sticker or a text drawn by its page: seen on a dark, a light or no ground */}
             {drawnByPage(item) ? (
               <div role="radiogroup" aria-label={t('communityAssets.backdrop')} className={styles.grounds}>
                 {GROUNDS.map((g) => (
@@ -112,7 +113,7 @@ export function AssetDetail({ items, at, lang, onAt, onClose, packOf, packIn, pa
               {got ? (
                 <>
                   <span className={styles.got}><Check size={15} aria-hidden />{t('assetDrawer.stateGot')}</span>
-                  {onSeeInLibrary ? <button type="button" className={styles.ghost} onClick={() => onSeeInLibrary(pack)}><ArrowUpRight size={14} aria-hidden />{t('desktopNavigation.libSeeInLibrary')}</button> : null}
+                  {onSeeInLibrary ? <button type="button" className={styles.ghost} onClick={() => onSeeInLibrary(pack)}><LibraryIcon size={14} />{t('desktopNavigation.libSeeInLibrary')}</button> : null}
                 </>
               ) : <button type="button" className={onUse ? styles.secondary : styles.primary} onClick={() => onGetPack(pack)} data-asset-get-pack="">{t('assetDrawer.getPack')}</button>}
               {/* its address: its pack's page on openfilm.dev (a thing listed alone is a pack of its own, so the page is its own) */}
@@ -223,8 +224,8 @@ function readGround(): Ground {
 function keepGround(g: Ground) { try { localStorage.setItem(GROUND_KEY, g); } catch { /* not kept: dark next time */ } }
 
 /**
- * The things it was opened among, small in a strip under the stage (Flaticon's and Pinterest's "more of these"): the one
- * shown marked and kept in view, a click shows another. A window of them around the one shown, so a pack of 1,587 draws
+ * The things it was opened among, small in a strip under the stage: the one shown marked and kept in view, a click
+ * shows another. A window of them around the one shown, so a pack of 1,587 draws
  * some thirty.
  */
 function Strip({ items, at, lang, onAt, label }: { items: readonly LibraryItem[]; at: number; lang: Language; onAt: (at: number) => void; label: string | null }) {

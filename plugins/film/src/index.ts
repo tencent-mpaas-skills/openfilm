@@ -34,18 +34,34 @@ export * from './model';
 /* played */
 export * from './player/player';
 export * from './player/Preview';
-export { useSettledProblem } from './player/use-settled-problem';
+export { useFilmProblem, useSettledProblem } from './player/use-settled-problem';
 export * from './lib/preview-prefs';
+export { changesPicture, colorFiles, isCoverPath } from './lib/picture-files';
+export { useAgentWorking } from './lib/agent-working';
+/* the film being changed: as the server last wrote it, with the person's edits, drawn before it is shown, and their steps */
+export { emptyFilm, PRESENT_WITHIN_MS, useFilm, type FilmState, type Step } from './lib/use-film';
+/* its picture drawn again as the folder changes, and when the shell asks */
+export { useFilmFiles, useReloadPicture } from './lib/use-film-picture';
+/* the pictures of its clips along a strip, as they load */
+export { useLoadedThumbs } from './lib/use-loaded-thumbs';
+export { useThumbStrips } from './lib/use-thumb-strips';
+export { stillHasSmallCopy, stillThumbUrl, useStillThumbs } from './lib/still-thumbs';
 /* the player's controls, as the edit's and Screening's: play and pause, the sound's level, full screen, speed */
 export { FullscreenButton, mediaButton, SpeedFace } from './controls/MediaButtons';
 export {
   Icon, PATH_PAUSE, PATH_PLAY, PlayerControlsBar, VolumeControl, type PlayerControlsBarProps,
 } from './controls/controls-bar';
+export { FilmFullscreenBar, useFullscreenKeys } from './controls/FilmFullscreenBar';
 
 /* asked of Studio: export jobs, covers, the film's subtitles */
 export * from './lib/export-jobs';
 export * from './lib/covers';
 export * from './lib/subtitles';
+export * from './lib/caption-tracks';
+/* a line of words measured as its page draws it */
+export * from './lib/text-box';
+/* the thing of the library a clip is */
+export * from './lib/library-clip';
 /* Studio's subtitles answer; a subtitle track as film.html declares it is FilmCaptionTrack */
 export type { FilmCaptions } from './lib/subtitles';
 
@@ -80,6 +96,8 @@ export const filmApi = {
     film().post<{ text: string; rev: string; view?: string; value: FilmOfApi; doc: FilmOfApi; rebased: boolean }>(`${p(id)}/edit`, { base, ops, ...(undo ? { undo: true } : {}) }),
   /** the film started as it is, empty, in a project with no film yet: film.html written (nothing done to one with a film) */
   startFilm: (id: string) => film().post<{ rev: string }>(`${p(id)}/film`),
+  /** put back the last version of this film.html that read whole (refused 404 when none is saved) */
+  restoreLastGoodFilm: (id: string) => film().post<{ rev: string }>(`${p(id)}/film/restore-last-good`),
   get readPage() { return projectCalls.readPage; },
   get writePage() { return projectCalls.writePage; },
   /** a compound clip's film written in a folder of its own under parts/: that folder */
@@ -92,6 +110,7 @@ export const filmApi = {
   bringClip: (id: string, from: string, clip: Record<string, unknown> & { src: string }) =>
     film().post<{ clip: Record<string, unknown> & { src: string } }>(`${p(id)}/bring`, { from, clip }).then((r) => r.clip),
   get sceneCuts() { return projectCalls.sceneCuts; },
+  get follow() { return projectCalls.follow; },
   get loudness() { return projectCalls.loudness; },
   /** how loud the film's sound is as mixed, before any loudness target or limiter: integrated LUFS (null: silent) and true peak */
   mixLoudness: (id: string, sounds: readonly unknown[], duration: number) =>
@@ -143,10 +162,20 @@ export interface FilmTimeline { folder: string; name: string; main: boolean; id:
  * transition shown on a picture, a text style's sample.
  */
 export { CaptionsPane, type CaptionsActions, type CaptionsMake, type CaptionsSource } from './library/CaptionsPane.tsx';
-export { CaptionPresets, SavedLookTiles, captionLookVars, useSavedLooks } from './library/CaptionPresets.tsx';
 export { CoversPane, type CoversActions } from './library/CoversPane.tsx';
 export { TransitionOnPicture } from './library/OnPicture.tsx';
 export { TextStyleSample } from './library/TextStyleSample.tsx';
+/* a thing of the Library put into a film: made ready for it (its files lent for a try, or taken) */
+export { bring, NotBrought, tuneOf, type Bringing } from './library/hand-bring.ts';
+/* that film held out to the Library beside it, what is tried on the picture */
+export { useFilmHand, type FilmHandHere, type HandBench } from './library/use-film-hand.ts';
+export { Tried } from './library/Tried.tsx';
+/* one file looked at in the film's place: Cut's source viewer, and Screening's */
+export { partMarked, SourcePreview, viewedFile, type SourceAction, type SourceMarks, type SourcePreviewProps, type SourceShown } from './library/SourcePreview.tsx';
+/* its cover where it is played: the tile that opens the cover design, and the player lent to the design */
+export { CoverTile, type FilmCoverTile } from './library/CoverTile.tsx';
+export { liftedStyle, useFilmCover, type CoverFilm, type CoverLivePlace, type CoverPlayer, type FilmCoverBench } from './library/use-film-cover.ts';
+export { ofTrial } from './lib/film-trying.ts';
 export { VersionPreview } from './history/VersionPreview.tsx';
 
 /** film.html as read: its text, its revision, its value (null: it does not read; `problems` say why). */
@@ -184,7 +213,9 @@ export function filmOf(projectId: string): {
  * what the Community plays cut from it ahead, a moment of it drawn, and it shared.
  */
 const communityFilm: Parts['community.film'] = {
+  file: FILM,
   read: (projectId) => film().get(`${p(projectId)}/community`),
+  repair: async (projectId, from, to) => { await film().post(`${p(projectId)}/community/repair`, { from, to }); },
   preview: (filmId, submission) => film().get<{ source: string | null }>(`community/preview?film=${encodeURIComponent(filmId)}&submission=${encodeURIComponent(submission)}`).then((r) => r.source),
   bound: (owner, name, all) => film().get<{ project: { id: string; name: string } | null }>(`community/bound?owner=${encodeURIComponent(owner)}&name=${encodeURIComponent(name)}${all ? '&all=1' : ''}`).then((r) => r.project),
   render: async (projectId, onProgress, signal) => {
@@ -215,7 +246,6 @@ const communityFilm: Parts['community.film'] = {
   /* an export of it made before as its render (never a video picked: River, 2026-12-10, a film's render is what
      OpenFilm exported of the project) */
   use: async (projectId, from) => { await film().post(`${p(projectId)}/community/render/use`, { export: from.export }); },
-  prepare: (projectId) => film().post(`${p(projectId)}/community/playback`),
   /* a moment of it drawn as the strip a cover's moment is picked from in the editor draws it: a frame picked for its
      cover on the publish page, with or without its render */
   frame: (projectId, ms, w) => filmThumb(projectId, ms, Math.round(w)),
@@ -244,6 +274,12 @@ export function activate({ plugin }: { plugin: string }): void {
     'library.textSample': TextStyleSample as never,
     'library.lookFilter': (item) => (item.grade ? gradeFilter(item.id, item.grade as Grade) : undefined),
     'library.onPicture': TransitionOnPicture as never,
+    'film.takeOff': async (projectId, clips) => {
+      const film = filmOf(projectId);
+      const there = new Set((await film.read()).value?.tracks.flatMap((track) => track.clips.map((clip) => clip.id)));
+      const left = clips.filter((id) => there.has(id));
+      if (left.length) await film.write(left.map((clip) => ({ op: 'remove' as const, clip })), null);
+    },
     'project.create': () => { const subtitleStyle = readLastSubtitleStyle(); return subtitleStyle ? { subtitleStyle } : {}; },
     'community.film': communityFilm,
   });

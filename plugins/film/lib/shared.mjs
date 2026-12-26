@@ -12,12 +12,12 @@ import { outerProject, projectAround } from 'openfilm/kernel/project-folder';
 import { Bus, RATE, clipChain } from 'openfilm/kernel/sound-engine';
 import { renderSound } from 'openfilm/kernel/sound-render';
 import {
-  outDir, shown, fmt, hash, kill, renameWithRetry, ffmpeg, write, checkSound, audioClips, soundSources, soundIndex, audioChannels, knowAudioChannels, hasAudio, fadeFilter, mix, COMMAND_ROOM, audioDirection, mixGraph, filterScriptOption,
+  outDir, shown, fmt, hash, kill, renameWithRetry, ffmpeg, write, checkSound, curvedSound, audioClips, soundSources, soundIndex, audioChannels, knowAudioChannels, hasAudio, fadeFilter, mix, COMMAND_ROOM, audioDirection, mixGraph, filterScriptOption,
 } from 'openfilm/kernel/media-tools';
 
 /* the kernel's media tools (media-tools.mjs), as the film's code imports them from here */
 export {
-  outDir, shown, fmt, hash, kill, renameWithRetry, ffmpeg, write, checkSound, audioClips, soundSources, soundIndex, audioChannels, knowAudioChannels, hasAudio, fadeFilter, mix, COMMAND_ROOM, audioDirection, mixGraph, filterScriptOption,
+  outDir, shown, fmt, hash, kill, renameWithRetry, ffmpeg, write, checkSound, curvedSound, audioClips, soundSources, soundIndex, audioChannels, knowAudioChannels, hasAudio, fadeFilter, mix, COMMAND_ROOM, audioDirection, mixGraph, filterScriptOption,
 };
 
 /**
@@ -99,7 +99,8 @@ export function parseTarget(args) {
  * Serve the film's folder, open it in Chromium, wait for window.film and `ready`. `playable`: its picture is wanted,
  * so footage this browser does not decode (ProRes; HEVC without a chip for it) is served as a copy it plays, made
  * before the film opens (seekable.mjs): the film's video clips (`true`), or these files. `browser`: one to open it in
- * (a render's, from a BrowserPool), which close() leaves open: only the film's tab is closed.
+ * (a render's, from a BrowserPool), which close() leaves open: only the film's tab is closed. `skipMissing`: a clip or a
+ * caption track whose file is not there is left out, its time kept, as an editor's preview does it.
  */
 export async function open(target, opts = {}) {
   const dir = resolve(target);
@@ -127,12 +128,12 @@ export async function open(target, opts = {}) {
     // reading a disk snapshot, never to an already submitted in-memory edit.
     if (freeze && !readableFile(loc.root, file)) throw new FrameError(`${FILM_FILE}: a link out of the film's folder`);
     const text = (loc.entry === loc.main ? opts.timeline : undefined) ?? readFileSync(file, 'utf8');
-    const { problems } = readFilmFile(text);
+    const { problems, doc } = readFilmFile(text);
     if (problems.length) throw new FrameError(problems.length === 1 ? problems[0] : `${FILM_FILE} has ${problems.length} problems:\n  ${problems.join('\n  ')}`);
     if (freeze) frozenTimeline = text;
     const snapshot = loc.entry === loc.main && !opts.clipView && frozenTimeline === text
       ? { root: loc.root, entry: loc.entry } : undefined;
-    pageObserver = opts.onTimeline?.(text, snapshot)?.pageObserver ?? pageObserver;
+    pageObserver = opts.onTimeline?.(text, snapshot, snapshot ? doc?.stage : undefined)?.pageObserver ?? pageObserver;
   }
   /** @type {Map<string, string>} */
   const copies = new Map();
@@ -156,8 +157,8 @@ export async function open(target, opts = {}) {
     swap: (file, query, source, referer) => opts.swap?.(file, query, source, referer) ?? graded.get(query?.get('of-grade') ?? '') ?? copies.get(file)
       ?? (source && !query?.has('of-grade') ? matrix?.readyPreviewMatrix(source, loc.root) : null) ?? null,
     missed: opts.missed,
-    grade: opts.grade ?? ((file, luts, time, steady) => {
-      const range = keyOf?.range(time) ?? null, key = keyOf?.key(file, luts, false, range, steady ?? null);
+    grade: opts.grade ?? ((file, luts, time, treat) => {
+      const range = keyOf?.range(time) ?? null, key = keyOf?.key(file, luts, false, range, treat ?? null);
       return key && graded.has(key) ? { key, from: range?.from ?? 0 } : null;
     }),
   });
@@ -184,7 +185,7 @@ export async function open(target, opts = {}) {
   /** @type {FilmPage} */
   let film;
   const end = async () => { if (lent) await film?.close().catch(() => {}); else await browser.close(); await site.close(); };
-  try { film = await FilmPage.open(browser, site.url, loc.entry, { ...opts, pageObserver }); }
+  try { film = await FilmPage.open(browser, site.url, opts.skipMissing ? `${loc.entry}?film-missing=skip` : loc.entry, { ...opts, pageObserver }); }
   catch (e) { await end(); throw e; }
   return { ...loc, site, browser, film, frozenTimeline, close: end };
 }

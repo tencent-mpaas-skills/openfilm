@@ -8,6 +8,8 @@ import { cameraOf, cameraWords } from './canvas-camera.ts';
 import { presetOf } from './canvas-presets.ts';
 import { pictureRefs } from './picture-refs.mjs';
 import { pictureName } from './picture-mentions.ts';
+import { isVideoToolVerb } from './canvas-video-tools.ts';
+import { isImageToolVerb } from './canvas-image-tools.ts';
 import {
   forMode, frameRatio, GIF_FRAME_MS, GIF_FRAMES, lengthOf, MAKE_COUNTS, MAKE_KINDS, MAKE_MEDIA, modeOf, ratioOf, VIDEO_MODES, type MakeKind,
   type MakeOptions, type ModelSpec, type VideoMode,
@@ -132,6 +134,14 @@ export function readCanvasDoc(raw: unknown): CanvasDoc {
   return { nodes, edges: edges.map((e) => ({ id: e.id, from: e.from, to: e.to, ...(num(e.order) ? { order: e.order } : {}) })) };
 }
 
+/**
+ * Whether a making node's preset says itself how it is made, so its kind (`video`, `image`) names only what it makes
+ * and no model of that kind is to be chosen for it: the video and image tools, each its own verb; a cut-out, made here
+ * or by a service of its own; a clone or a design, made from a recording or from words.
+ */
+export const isOwnPreset = (preset: string | undefined): boolean => preset === 'cutout' || preset === 'erase' || preset === 'dub'
+  || preset === 'clone' || preset === 'design' || isVideoToolVerb(preset) || isImageToolVerb(preset);
+
 /** A making node's own fields, as sent (its kind aside). */
 function readMake(n: Record<string, unknown>): Omit<CanvasNode, 'id' | 'x' | 'y' | 'make'> {
   const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
@@ -177,6 +187,8 @@ function readMake(n: Record<string, unknown>): Omit<CanvasNode, 'id' | 'x' | 'y'
     ...(num(o.shortSide) ? { shortSide: o.shortSide } : {}),
     ...(str(o.aspectRatio) ? { aspectRatio: o.aspectRatio as string } : {}),
     ...(o.version === '1.0-lite' || o.version === '1.0-flash' ? { version: o.version } : {}),
+    ...(num(o.targetSeconds) ? { targetSeconds: o.targetSeconds } : {}),
+    ...(o.orientation === 'image' || o.orientation === 'video' ? { orientation: o.orientation } : {}),
   };
   const versions = Array.isArray(n.versions) ? n.versions.filter((v): v is string => typeof v === 'string' && v.length > 0) : [];
   const fields = {

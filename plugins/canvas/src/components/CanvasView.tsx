@@ -30,7 +30,7 @@ import type { NodeRef } from '../lib/node-reference';
 import { ContextMenu, type ContextMenuEntry } from 'openfilm/studio/ui';
 import { BoardSwitcher, boardName, nextBoardName } from './boards';
 import {
-  askedNode, repairNames, wiredVoice, CLONE_SAMPLE_ACCEPT, CLONE_SAMPLE_MAX, isCloneSample, CARD_H, CUT_W, FILE_W, GROUP_COLORS, MAKE_MEDIA, MAKE_W, NOTE_H, NOTE_W, canvasId, cardWidth, makeSize, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, wireSources, separateGroupEdges, isStale, makeName, makeRequest, modeOf, frameRatio, lengthOf, ratioOf, receiptOf,
+  askedNode, repairNames, wiredVoice, CLONE_SAMPLE_ACCEPT, CLONE_SAMPLE_MAX, isCloneSample, isOwnPreset, CARD_H, CUT_W, FILE_W, GROUP_COLORS, MAKE_MEDIA, MAKE_W, NOTE_H, NOTE_W, canvasId, cardWidth, makeSize, canvasKey, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, wireSources, separateGroupEdges, isStale, makeName, makeRequest, modeOf, frameRatio, lengthOf, ratioOf, receiptOf,
   mergeCanvasDocs, nextOrder, readCanvasDoc, redo, remember, reorder, undo, withVersion, madeFits,
   type CanvasDoc, type CanvasHistory, type MakeInput, type MediaOf,
 } from '../lib/canvas';
@@ -2291,7 +2291,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     const path = node.type === 'file' || node.type === 'make' ? (node.data as { path?: string }).path : undefined;
     const file = path ? board.fileOf(path) : null;
     const running = node.type === 'make' && board.run(node.id);
-    const issue = node.type === 'make' && node.data.preset !== 'cutout' ? modelIssue(providers, node.data.make, node.data.via, node.data.model) : null;
+    const issue = node.type === 'make' && !isOwnPreset(node.data.preset) ? modelIssue(providers, node.data.make, node.data.via, node.data.model) : null;
     const saveLabel = t('plugin.canvas.canvas.actions.saveLibrary');
     const saveEntry: ContextMenuEntry[] = !file ? [] : placesError ? [{
       id: 'save', label: saveLabel, icon: <BookmarkPlus size={15} />,
@@ -2349,7 +2349,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       ...(node.type === 'frame'
         ? [{ id: 'ungroup', label: t('plugin.canvas.canvas.ungroup'), shortcut: `${SHIFT}G`, onSelect: () => ungroup() }]
         : node.parentId ? [] : [{ id: 'group', label: t('plugin.canvas.canvas.groupThem'), shortcut: `${MOD}G`, onSelect: group }]),
-      ...(node.type === 'frame' ? [{ id: 'color', label: t('plugin.canvas.canvas.color'), submenu: GROUP_COLORS.map((c) => ({
+      ...(node.type === 'frame' ? [{ id: 'color', label: t('plugin.canvas.canvas.frameColor'), submenu: GROUP_COLORS.map((c) => ({
         id: c, label: t(`plugin.canvas.canvas.colors.${c}`), checked: (node.data as FrameData).color === c,
         icon: <span className="block h-3 w-3 rounded-full" style={{ background: FRAME_COLOR[c].dot }} />,
         onSelect: () => { willChange(); board.setData(node.id, { color: c }); },

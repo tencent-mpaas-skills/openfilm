@@ -287,7 +287,7 @@
       "trimHint": "拖动两端选出要保留的部分 · 空格播放 · I / O 设入点出点 · 回车截取",
       "working": "正在处理视频…"
     },
-    "color": "颜色",
+    "frameColor": "颜色",
     "colors": {
       "blue": "蓝色",
       "gray": "灰色",

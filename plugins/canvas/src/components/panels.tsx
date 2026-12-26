@@ -13,7 +13,7 @@ import { NodeToolbar, Position, useStore } from '@xyflow/react';
 import {
   ArrowUp, ArrowUpRight, Camera, ChevronLeft, ChevronRight, FileText, AudioLines, Brush, Palette, UserRound, Film, Grid2x2, LayoutDashboard, Orbit, Check, ChevronDown, Clapperboard, CopyPlus, Download, FolderSearch, Group, Images, LayoutGrid, Maximize2, Mic, Minimize2, Music, Plus, Sparkles, Square, Trash2, Ungroup, Video, X, Type as TypeIcon, MessageSquareQuote, Shapes, ChevronUp, AtSign, Scissors, Upload, Image as ImageIcon, SunMedium, Expand, Layers, Repeat, Wand2, Crop, SlidersHorizontal, MessageSquareText, Lightbulb, GalleryHorizontal, Settings2, SkipBack, SkipForward, ScissorsLineDashed, RectangleHorizontal, ChevronsRight, PersonStanding, GripVertical, RotateCcw, Replace, Eraser, Languages, Zap, EyeOff, Wrench, Frame, Smile,
 } from 'lucide-react';
-import { GIF_FRAMES, GIF_FRAME_MS, IMAGE_RATIOS, MAKE_COUNTS, MAKE_MEDIA, VIDEO_RATIOS, forMode, frameRatio, lengthOf, lengthRange, modeOf, modesFor, ratioOf, wiredVoice, isCloneSample, spokenText, switchSound, type SoundKind, type VideoMode } from '../lib/canvas';
+import { GIF_FRAMES, GIF_FRAME_MS, IMAGE_RATIOS, MAKE_COUNTS, MAKE_MEDIA, VIDEO_RATIOS, forMode, frameRatio, isOwnPreset, lengthOf, lengthRange, modeOf, modesFor, ratioOf, wiredVoice, isCloneSample, spokenText, switchSound, type SoundKind, type VideoMode } from '../lib/canvas';
 import { PRESETS, PRESET_GROUPS, presetOf, type CanvasPreset, type PresetGroup } from '../lib/canvas-presets';
 
 /** each preset's picture of what it makes (made for OpenFilm), by its id */
@@ -24,8 +24,6 @@ import { CLIP_TOOLS, clipModels, type ClipToolKey } from '../lib/canvas-clip';
 import { BAR_DEFAULT, barLayout, keepBar as keepBarLayout, type BarKind } from '../lib/bar-layout';
 import { MENU } from './menu-style';
 import { isPick, keepLastModel, lastModel, modelIssue, modelIssueHint, useBoard, type InputView, type MakeData } from './board';
-import { isVideoToolVerb } from '../lib/canvas-video-tools';
-import { isImageToolVerb } from '../lib/canvas-image-tools';
 import { useDraft } from './words';
 import { pictureRefs } from '../lib/picture-refs.mjs';
 import { canAddPicture, matchesPicture, pictureMentions } from '../lib/picture-mentions';
@@ -1260,7 +1258,7 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
   const fallback = board.fallback(data.make);
   const picked = choices.find((c) => isPick(c, data.via, data.model)) ?? null;
   const issue = modelIssue(board.providers ?? null, data.make, data.via, data.model);
-  const customPreset = data.preset === 'cutout' || data.preset === 'erase' || data.preset === 'dub' || data.preset === 'clone' || data.preset === 'design' || isVideoToolVerb(data.preset) || isImageToolVerb(data.preset);
+  const customPreset = isOwnPreset(data.preset);
   const blocked = !customPreset && issue;
   const openFilmPending = issue === 'loading' || issue === 'unavailable';
   const modelLabel = issue === 'connect' ? t('plugin.canvas.canvas.panel.connect') : issue ? t(modelIssueHint(issue)) : (picked ?? fallback)?.name;

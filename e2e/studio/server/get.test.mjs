@@ -779,6 +779,11 @@ test('color: TokenHub enhances a clip\'s colors at the level asked and lands it;
   assert.deepEqual(JSON.parse(submitted.body), { video_url: `data:video/mp4;base64,${b64('mp4')}`, level: 'Strong' });
   assert.ok(calls.some((c) => c.path === '/v1/wand/tool/video-enhance-color/tasks/color-e2e'));
   await assert.rejects(runGet(root, 'color', { src: 'talk.mp4', out: 'x', level: 'strong' }, { via: 'tokenhub' }), /--level is one of Weak, Normal, Strong/);
+  /* the canvas's color tool sends the output settings beside the level, as the guide takes them */
+  const settings = JSON.parse(await runGet(root, 'color', { src: 'talk.mp4', out: 'graded', level: 'Normal', resolution: '1920x1080', codec: 'H264', fps: '30', 'max-video-bitrate': '5000' }, { via: 'tokenhub' }));
+  assert.equal(settings.level, 'Normal');
+  const withSettings = calls.filter((c) => c.path === '/v1/wand/tool/video-enhance-color').at(-1);
+  assert.deepEqual(JSON.parse(withSettings.body), { video_url: `data:video/mp4;base64,${b64('mp4')}`, level: 'Normal', resolution: '1920x1080', codec: 'H264', fps: 30, max_video_bitrate: 5000 });
 });
 
 test('privacy: TokenHub masks faces and plates in a clip of the project and lands it; --target and --effect are the guide\'s own', async () => {

@@ -2285,16 +2285,21 @@ const urlOf = (answer, kind) => text(kind === 'video' ? answer?.task?.content?.u
 async function ask(ctx, route, body) {
   const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
   const headers = { authorization: 'Bearer {key}' };
-  const post = { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) };
-  let answer = await (await call(NAME, `${base}${route.path}`, post, ctx)).json();
-  const task = text(answer?.task_id);
-  if (!task) {
-    const ids = idsIn(answer, route.kind);
-    throw new Error(`${NAME} did not take the request: ${jobFailure(answer, route.kind) || 'no task_id'}${ids ? ` (${ids})` : ''}.`);
-  }
-  await ctx.checkpoint?.({ task });
+  const askAbout = (/** @type {string} */ id) => call(NAME, `${base}${route.query}${id}`, { headers }, ctx).then((res) => res.json());
+  /* a job kept with the run is waited for, not submitted again */
   const resumed = ctx.resume && text(/** @type {any} */ (ctx.resume).task);
-  if (resumed) answer = await (await call(NAME, `${base}${route.query}${resumed}`, { headers }, ctx)).json();
+  let task = resumed;
+  let answer = resumed ? await askAbout(resumed) : null;
+  if (!resumed) {
+    const post = { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) };
+    answer = await (await call(NAME, `${base}${route.path}`, post, ctx)).json();
+    task = text(answer?.task_id);
+    if (!task) {
+      const ids = idsIn(answer, route.kind);
+      throw new Error(`${NAME} did not take the request: ${jobFailure(answer, route.kind) || 'no task_id'}${ids ? ` (${ids})` : ''}.`);
+    }
+    await ctx.checkpoint?.({ task });
+  }
   for (let tries = 0; tries < 400; tries++) {
     const status = jobStatus(answer, route.kind);
     if (done(status, route.kind)) return answer;
@@ -2303,7 +2308,7 @@ async function ask(ctx, route, body) {
       throw new Error(`${NAME} could not make it: ${jobFailure(answer, route.kind) || status}${ids ? ` (${ids})` : ''}.`);
     }
     await sleep(polling.ms, ctx.signal);
-    answer = await (await call(NAME, `${base}${route.query}${task}`, { headers }, ctx)).json();
+    answer = await askAbout(task);
   }
   throw new Error(`${NAME} did not finish making it.`);
 }
@@ -4256,41 +4261,48 @@ async function makeSts(model, args, ctx) {
   const sample = text(args['voice-sample']);
   if (!sample) needed(args, 'voice');
   const path = landing('audio/vo', args.out, 'mp3');
-  const inputUrl = text(await ctx.link(src));
-  if (!/^https?:\/\//i.test(inputUrl)) throw new Error(`${NAME} needs a public http or https web address for ${src}: the run gave none.`);
-  const voice = sample ? await cloneVoice(sample, MODELS.tts[0].id, ctx) : text(args.voice);
-  const named = sample ? text(args.voice) || 'sample' : voice;
   const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
   const headers = { authorization: 'Bearer {key}' };
-  const response = await call(NAME, `${base}${WAND_STS.path}`, {
-    method: 'POST',
-    headers: { ...headers, 'content-type': 'application/json' },
-    body: JSON.stringify({ model, input_url: inputUrl, voice_id: voice }),
-  }, ctx, { keep: [400, 422, 429] });
-  if (!response.ok) {
-    const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
-    const refusal = refused ? stsRefusal(refused, 'could not change the voice') : null;
-    if (refusal) { await response.body?.cancel(); throw refusal; }
-    throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
-  }
-  let answer = /** @type {any} */ (await response.json().catch(() => null));
-  if (!answer || typeof answer !== 'object') throw new Error(`${NAME} answered without the voice-change task it was asked to make.`);
-  const refused = stsRefusal(answer, 'could not change the voice');
-  if (refused) throw refused;
-  const task = text(answer.id) || text(answer.task_id);
-  if (!task) {
-    const ids = stsIds(answer);
-    throw new Error(`${NAME} did not take the voice-change request: no task id${ids ? ` (${ids})` : ''}.`);
-  }
-  await ctx.checkpoint?.({ task });
   const poll = async (/** @type {string} */ id) => {
     const got = await call(NAME, `${base}${WAND_STS.query}${encodeURIComponent(id)}`, { headers }, ctx);
     const body = /** @type {any} */ (await got.json().catch(() => null));
     if (!body || typeof body !== 'object') throw new Error(`${NAME} answered without the voice-change task.`);
     return body;
   };
+  /* a job kept with the run is waited for: it is not submitted again, nor is a sample cloned again for it */
   const resumed = ctx.resume && text(/** @type {any} */ (ctx.resume).task);
+  let task = resumed;
+  /** @type {any} */
+  let answer = null;
+  let named = text(args.voice) || 'sample';
   if (resumed) answer = await poll(resumed);
+  else {
+    const inputUrl = text(await ctx.link(src));
+    if (!/^https?:\/\//i.test(inputUrl)) throw new Error(`${NAME} needs a public http or https web address for ${src}: the run gave none.`);
+    const voice = sample ? await cloneVoice(sample, MODELS.tts[0].id, ctx) : text(args.voice);
+    named = sample ? text(args.voice) || 'sample' : voice;
+    const response = await call(NAME, `${base}${WAND_STS.path}`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ model, input_url: inputUrl, voice_id: voice }),
+    }, ctx, { keep: [400, 422, 429] });
+    if (!response.ok) {
+      const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
+      const refusal = refused ? stsRefusal(refused, 'could not change the voice') : null;
+      if (refusal) { await response.body?.cancel(); throw refusal; }
+      throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
+    }
+    answer = /** @type {any} */ (await response.json().catch(() => null));
+    if (!answer || typeof answer !== 'object') throw new Error(`${NAME} answered without the voice-change task it was asked to make.`);
+    const refused = stsRefusal(answer, 'could not change the voice');
+    if (refused) throw refused;
+    task = text(answer.id) || text(answer.task_id);
+    if (!task) {
+      const ids = stsIds(answer);
+      throw new Error(`${NAME} did not take the voice-change request: no task id${ids ? ` (${ids})` : ''}.`);
+    }
+    await ctx.checkpoint?.({ task });
+  }
   for (let tries = 0; ; tries++) {
     if (/^completed$/i.test(text(answer?.status))) break;
     const failedNow = stsRefusal(answer, 'could not change the voice');

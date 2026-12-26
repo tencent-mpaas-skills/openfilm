@@ -287,7 +287,7 @@
       "trimHint": "両端をドラッグして残す部分を選択 · スペースで再生 · I / O でイン・アウト · Enter で切り出し",
       "working": "動画を処理中…"
     },
-    "color": "カラー",
+    "frameColor": "カラー",
     "colors": {
       "blue": "ブルー",
       "gray": "グレー",

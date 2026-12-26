@@ -173,9 +173,11 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
       'remove-audio': {}, 'compress-type': { value: 'type', choices: ['standard_compress', 'ultra_compress'] } },
   },
   color: {
-    help: 'Enhance the color of a video clip in the project: color casts fixed and saturation, contrast and brightness tuned to look truer and richer, as long as the clip. --level Weak (default, gentle), Normal or Strong (bolder, may look stylised). Takes a clip of the project; returns the enhanced clip\'s path and size. May use credits from the selected service and take many minutes.',
+    help: 'Enhance the color of a video clip in the project: color casts fixed and saturation, contrast and brightness tuned to look truer and richer, as long as the clip. --level Weak (default, gentle), Normal or Strong (bolder, may look stylised); --resolution 宽x高 sets the output size (1920x1080; both sides 128 to 8192; keeps the source size without it), --codec H264, H265 or AV1, --fps 1 to 120 (keeps the source rate without it), --max-video-bitrate in kbps (128 to 35000). Takes a clip of the project; returns the enhanced clip\'s path and size. May use credits from the selected service and take many minutes.',
     dir: 'assets/video', timeoutSec: 3600,
-    options: { src: { value: 'path', required: true, path: 'clip' }, out, level: { value: 'level', choices: ['Weak', 'Normal', 'Strong'] } },
+    options: { src: { value: 'path', required: true, path: 'clip' }, out, level: { value: 'level', choices: ['Weak', 'Normal', 'Strong'] },
+      resolution: { value: '宽x高' }, codec: { value: 'codec' },
+      fps: { value: 'fps', min: 1, max: 120, integer: true }, 'max-video-bitrate': { value: 'kbps', min: 128, max: 35000, integer: true } },
   },
   privacy: {
     help: 'Mask private things in a video clip in the project: faces (and licence plates) found in the picture and blurred or mosaicked, as long as the clip. --target Face (default) or FacePlate (faces and licence plates), --effect Blur (default) or Mosaic. Takes a clip of the project; returns the masked clip\'s path and size. May use credits from the selected service and take many minutes.',

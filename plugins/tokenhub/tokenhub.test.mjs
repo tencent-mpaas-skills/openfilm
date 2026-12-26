@@ -416,6 +416,16 @@ test('each model is sent to its guide\'s generation and task addresses', () => {
   assert.throws(() => routeOf('tenlai-asr-v1.0'), /has no model/);
 });
 
+test('image: a WAND-Vega job kept with the run is waited for on resume instead of submitted again', async () => {
+  seen.length = 0;
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  reply = (call) => call.url.pathname === '/v1/wand/vega-images/tasks/job-kept'
+    ? [200, { task_id: 'job-kept', status: 'completed', request_id: 'req-kept', data: [{ url: `${base}/made.png` }] }] : [404, {}];
+  const result = await tokenhub.run('image', { prompt: 'a lighthouse', out: 'kept', size: '1024x1024' }, ctx({ model: 'wand-vega-image-pro', resume: { task: 'job-kept' } }));
+  assert.deepEqual(seen.map((c) => `${c.method} ${c.url.pathname}`), ['GET /v1/wand/vega-images/tasks/job-kept', 'GET /made.png'], 'no submission was made');
+  assert.equal(result.files[0].path, 'assets/image/kept.png');
+});
+
 test('a text-to-image job is submitted, waited for and landed', async () => {
   seen.length = 0;
   const base = process.env.OPENFILM_TOKENHUB_URL;
@@ -2457,6 +2467,21 @@ test('sts: WAND-Dubbing-STS-V1 sends the public address and voice, waits for the
   assert.deepEqual(result.receipt, { provider: 'tokenhub', model: 'wand-dubbing-sts-v1', src: 'assets/audio/vo/changed.mp3', dur: 2,
     voice: 'minimax_voice-1', of: 'assets/upload/take.wav', taskId: 'th_sts-1', requestId: 'req-sts-done' });
   assert.deepEqual(result.cost, { note: 'billed by TokenHub to your key' });
+});
+
+test('sts: a job kept with the run is waited for on resume: nothing is linked, cloned or submitted again', async () => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  reply = (call) => call.url.pathname === '/v1/wand/dubbing/tasks/th_sts-kept'
+    ? [200, { request_id: 'req-kept', id: 'th_sts-kept', status: 'completed', output: { result_url: `${base}/changed.mp3` }, usage: { duration: 2 } }] : [404, {}];
+  seen.length = 0;
+  const linked = [];
+  const result = await tokenhub.run('sts', { out: 'changed', src: 'assets/upload/take.wav', 'voice-sample': 'assets/upload/mine.wav' },
+    stsctx({ resume: { task: 'th_sts-kept' }, link: async (path) => { linked.push(path); return `https://files.example.com/${path.split('/').pop()}`; } }));
+  assert.deepEqual(linked, [], 'the recording was not linked again');
+  assert.ok(seen.every((c) => c.method === 'GET'), 'nothing was submitted again');
+  assert.deepEqual(seen.map((c) => `${c.method} ${c.url.pathname}`), ['GET /v1/wand/dubbing/tasks/th_sts-kept', 'GET /changed.mp3']);
+  assert.equal(result.receipt.taskId, 'th_sts-kept');
+  assert.equal(result.files[0].path, 'assets/audio/vo/changed.mp3');
 });
 
 test('sts: a recording without a public address, a missing voice and an asked part are refused before any request', async () => {

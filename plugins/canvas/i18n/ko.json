@@ -287,7 +287,7 @@
       "trimHint": "양 끝을 끌어 남길 부분 선택 · 스페이스로 재생 · I / O로 시작·끝 지정 · Enter로 자르기",
       "working": "영상을 처리하는 중…"
     },
-    "color": "색상",
+    "frameColor": "색상",
     "colors": {
       "blue": "파랑",
       "gray": "회색",

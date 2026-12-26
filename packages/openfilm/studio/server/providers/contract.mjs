@@ -22,7 +22,8 @@
  *                 clearer (super-resolution)
  *   transcode     a clip transcoded smaller     --src --out --resolution --codec --fps --max-video-bitrate
  *                                               --remove-audio --compress-type
- *   color         a clip's colors enhanced      --src --out --level
+ *   color         a clip's colors enhanced      --src --out --level --resolution --codec --fps
+ *                                               --max-video-bitrate
  *   privacy       faces or plates masked in a   --src --out --target --effect
  *                 clip
  *   interpolate   a clip's frame rate raised    --src --out --fps --resolution --codec --max-video-bitrate

@@ -287,7 +287,7 @@
       "trimHint": "Arrastra los extremos para elegir la parte · Espacio reproduce · I / O marcan entrada y salida · Intro recorta",
       "working": "Procesando el clip…"
     },
-    "color": "Color",
+    "frameColor": "Color",
     "colors": {
       "blue": "Azul",
       "gray": "Gris",

@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { VIDEO_TOOL_VERBS } from './canvas-video-tools.ts';
+import { IMAGE_TOOL_VERBS } from './canvas-image-tools.ts';
 import {
-  askedNode, forMode, isCloneSample, madeFits, madePath, repairNames, switchSound, spokenText, canvasId, canvasKey, wiredVoice, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, lengthOf, lengthRange, makeName, makeRequest, mergeCanvasDocs, modesFor, nextOrder, ratioOf, readCanvasDoc, receiptOf, redo, remember, reorder, separateGroupEdges, wireSources, undo, withVersion,
+  askedNode, forMode, isCloneSample, isOwnPreset, madeFits, madePath, repairNames, switchSound, spokenText, canvasId, canvasKey, wiredVoice, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, lengthOf, lengthRange, makeName, makeRequest, mergeCanvasDocs, modesFor, nextOrder, ratioOf, readCanvasDoc, receiptOf, redo, remember, reorder, separateGroupEdges, wireSources, undo, withVersion,
   type CanvasDoc,
 } from './canvas.ts';
 
@@ -145,6 +147,11 @@ test('a video tool node keeps what its run asks for (lang, fps, level, compress,
   assert.equal(read('privacy', { target: 'face', maskEffect: 'blur' })?.opts, undefined);
   assert.equal(read('interpolate', { fps: '60' })?.opts, undefined, 'a frame rate is a number');
   assert.equal(read('enhance', { codec: 'VP9', removeAudio: 'yes', maxVideoBitrate: '5000' })?.opts, undefined);
+});
+
+test('the presets that say themselves how a node is made are one list: the panel and the node menu exempt the same nodes of choosing a model', () => {
+  for (const preset of ['cutout', 'erase', 'dub', 'clone', 'design', ...VIDEO_TOOL_VERBS, ...IMAGE_TOOL_VERBS]) assert.equal(isOwnPreset(preset), true, preset);
+  for (const preset of [undefined, '', 'cogito', 'veo', 'sora']) assert.equal(isOwnPreset(preset), false, String(preset));
 });
 
 test('an image tool node keeps its settings (scaleMode, percent, width, height, longSide, shortSide, aspectRatio, version) and drops invalid ones', () => {
@@ -310,6 +317,17 @@ test('a node is not stale for its board being saved and opened again', () => {
   const [opened] = readCanvasDoc({ nodes: [{ ...node, made: inputsKey(node, []) }], edges: [] }).nodes;
   assert.equal(isStale(opened!, []), false);
   assert.equal(isStale({ ...opened!, opts: { ...opened!.opts, ratio: '1:1' } }, []), true);
+});
+
+test('a planned length and a character orientation are kept when the board is saved and opened again', () => {
+  const node = { id: 'v', x: 0, y: 0, make: 'video' as const, prompt: '', path: 'v.mp4', versions: ['v.mp4'], opts: { targetSeconds: 60, orientation: 'video' as const } };
+  const [opened] = readCanvasDoc({ nodes: [{ ...node, made: inputsKey(node, []) }], edges: [] }).nodes;
+  assert.deepEqual(opened!.opts, { targetSeconds: 60, orientation: 'video' });
+  assert.equal(isStale(opened!, []), false);
+  assert.equal(isStale({ ...opened!, opts: { ...opened!.opts, targetSeconds: 90 } }, []), true);
+  assert.equal(isStale({ ...opened!, opts: { ...opened!.opts, orientation: 'image' } }, []), true);
+  /* what is not one of them is left out */
+  assert.equal(readCanvasDoc({ nodes: [{ ...node, opts: { targetSeconds: '60', orientation: 'sideways' } }], edges: [] }).nodes[0]!.opts, undefined);
 });
 
 test('a new edge goes after the others into its node; one can be put first', () => {

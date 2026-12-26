@@ -93,7 +93,7 @@ function iconOf(p) {
 }
 
 /** The kinds of media the person chooses a provider and model for (Settings → Services). */
-const USE_VERBS = /** @type {Verb[]} */ (['tts', 'sts', 'music', 'sfx', 'asr', 'cutout', 'erase', 'dub', 'clone', 'design', 'image', 'image-search', 'video-search', 'video', 'translate', 'web-search']);
+const USE_VERBS = /** @type {Verb[]} */ (['tts', 'sts', 'music', 'sfx', 'asr', 'cutout', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty', 'clone', 'design', 'image', 'image-search', 'video-search', 'video', 'translate', 'web-search']);
 /** Voice-over, voice changing, music and sound effects: turned off by `provider: null` too (before every kind could be). */
 export const isAudioGeneration = (/** @type {string} */ verb) => verb === 'tts' || verb === 'sts' || verb === 'music' || verb === 'sfx';
 

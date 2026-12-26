@@ -2,7 +2,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { ProjectConversation, primeStoredTranscript } from '../chat/src/components/ProjectConversation';
-import { StickToBottomContext, useStickToBottom, useTailSpacer } from '../chat/src/components/useStickToBottom';
+import { StickToBottomContext, useLiveTurnHold, useStickToBottom } from '../chat/src/components/useStickToBottom';
 import { ActAssetUrlContext } from '../chat/src/components/AgentActivityRow';
 import type { TranscriptItem } from '../chat/src/lib/agent-transcript';
 import type { ProjectVersion } from '../chat/src/components/project-version';
@@ -44,6 +44,18 @@ function Fixture() {
       { id: 'thought', kind: 'thought', pending: true, startedAt },
       { id: 'answer', kind: 'text', text: 'Final answer anchor.', pending: true },
     ];
+    if (scenario === 'output') return [
+      { id: 'intro', kind: 'text', text: 'I will check the project first.', pending: false },
+      { id: 'thought-1', kind: 'thought', pending: false, startedAt: startedAt - 9000, endedAt: startedAt - 3000,
+        text: 'The film is one page. I should read it and run the check before changing anything.' },
+      { id: 'read', kind: 'act', act: 'files.read', detail: 'film.html', pending: false,
+        output: '<section class="shot" data-start="0">\n  <h1>还差一个</h1>\n  <p>第一场 · 合影</p>\n</section>' },
+      { id: 'command', kind: 'act', act: 'command.run', detail: 'openfilm check --project demo', pending: false,
+        output: 'ok  12 tracks, 3m 40s\nwarning  track 4 has no sound\nwarning  track 7 ends 2 frames early' },
+      { id: 'thought-2', kind: 'thought', pending: true, startedAt,
+        text: 'The check passed. The missing sound on track 4 is the next thing to fix.' },
+      { id: 'answer', kind: 'text', text: 'Final answer anchor.', pending: true },
+    ];
     if (scenario === 'counts') return [
       { id: 'intro', kind: 'text', text: 'I will check the project first.', pending: false },
       ...Array.from({ length: 9 }, (_, i): TranscriptItem => ({
@@ -67,7 +79,7 @@ function Fixture() {
       : []),
   [initial, active, toolPending, phase, scenario]);
   const thread = useStickToBottom();
-  const tail = useTailSpacer(thread.viewport, thread.pinIfFollowing, active);
+  const tail = useLiveTurnHold(thread.pinIfFollowing, active);
   const turns: ProjectVersion[] = [{
     assetId: 'layout-turn', label: '', title: '', prompt: 'Check the project.', attachments: [], current: true,
     status: active ? 'active' : 'ready', durationMs: active ? undefined : 6000, agent: 'copilot', model: 'Auto',

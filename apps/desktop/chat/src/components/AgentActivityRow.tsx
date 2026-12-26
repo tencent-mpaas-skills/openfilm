@@ -26,8 +26,9 @@ import { WaitingContext } from '@/lib/developer';
  * deliberate: no code on the product path can render a tool name or a file path, so keeping them out of
  * sight does not depend on anyone guarding a switch.
  *
- * No expandable input / output here, no ✓/✗. One row is one plain sentence. Acts finished back to back
- * fold into one row that opens on click, including while they run, like Cursor's step summary.
+ * No input here, no ✓/✗; what a tool printed opens under its row on demand. One row is one plain sentence.
+ * Acts finished back to back fold into one row that opens on click, including while they run, like Cursor's
+ * step summary.
  */
 
 export interface ChatTurnAnchorInfo {
@@ -56,6 +57,8 @@ export interface AgentActivityItem {
   query?: string;
   /** A local agent's file name or command (no quotes: it is not film content). */
   detail?: string;
+  /** What the tool printed (a local agent's own tools), opened under the row on demand. */
+  output?: string;
   plan?: Array<{ content: string; status: 'pending' | 'in_progress' | 'completed' }>;
   /** The question the agent asks the user (chat.ask). */
   ask?: { question: string; options: Array<{ label: string; description?: string }>; answer?: string; status?: 'answered' | 'skipped' | 'closed' | 'timeout' };
@@ -203,7 +206,7 @@ export function formatWorkDuration(ms: number): string {
 }
 
 /**
- * The agent thought for a while (only a local Codex / Claude Code reports this).
+ * The agent thought for a while (every agent that reports its reasoning: the app's own, Codex, Claude Code).
  *
  * While thinking, one shimmering row; then "Thought for 6s", which opens to the agent's own reasoning in
  * muted gray. That text is written for itself, so it starts closed, as Codex and Claude Code show it.
@@ -212,16 +215,16 @@ function ThoughtRow({ item }: { item: AgentActivityItem }) {
   const t = useT();
   const [open, setOpen] = React.useState(false);
   if (item.pending) {
-    return <div className="py-1 text-[14px] leading-relaxed"><span className="text-sweep">{t('agent.thinking')}</span></div>;
+    return <div data-thought-row data-activity-id={item.id} className="py-1 text-[14px] leading-relaxed"><span className="text-sweep">{t('agent.thinking')}</span></div>;
   }
   const ms = item.startedAt != null && item.endedAt != null ? item.endedAt - item.startedAt : null;
   const label = ms != null && ms >= 1000
     ? t('turnFrame.thought').replace('{t}', formatWorkDuration(ms))
     : t('turnFrame.thoughtShort');
   const text = (item.text ?? '').trim();
-  if (!text) return <div className="py-1 text-[14px] leading-relaxed text-[var(--text-faint)]">{label}</div>;
+  if (!text) return <div data-thought-row data-activity-id={item.id} className="py-1 text-[14px] leading-relaxed text-[var(--text-faint)]">{label}</div>;
   return (
-    <div className="min-w-0 py-1">
+    <div data-thought-row data-activity-id={item.id} className="min-w-0 py-1">
       <button
         type="button"
         aria-expanded={open}
@@ -424,17 +427,19 @@ function ActRow({ item }: { item: AgentActivityItem }) {
     <div className="min-w-0 py-1">
       <ActivityLine Icon={ACT_ICONS[item.label]} label={t(actCopyKey(item.label, item.pending))} query={item.query}
         detail={item.detail} since={item.pending ? item.startedAt : undefined} activity={item} />
-      {item.asset || item.ask?.status ? (
+      {item.asset || item.ask?.status || item.output ? (
         <div className="ml-[21px]">
           {item.asset ? <AssetPreview asset={item.asset} /> : null}
           {item.ask?.status ? <AskOutcome ask={item.ask} /> : null}
+          {item.output ? <ToolOutput output={item.output} /> : null}
         </div>
       ) : null}
     </div>
   );
 }
 
-/** Keep the baseline and clock steady. An icon, when present, starts at the left edge. */
+/** Keep the baseline and clock steady. An icon, when present, starts at the left edge. A command sits under its
+ * label on its own line, whole: it wraps however long it is, never cut off with an ellipsis. */
 function ActivityLine({ Icon, label, query, detail, since, activity, shimmer = false }: {
   Icon?: LucideIcon;
   label: string;
@@ -444,21 +449,27 @@ function ActivityLine({ Icon, label, query, detail, since, activity, shimmer = f
   activity?: AgentActivityItem;
   shimmer?: boolean;
 }) {
+  const command = Boolean(detail) && activity?.label === 'act.command.run';
   return (
     <div role={activity ? undefined : 'status'} data-activity-header={activity ? '' : undefined}
       data-activity-id={activity?.id} aria-busy={activity ? Boolean(activity.pending) : undefined}
-      className="flex h-6 min-w-0 items-center gap-2 text-[14px] leading-6 text-[var(--text-faint)]">
-      {Icon ? <Icon size={13} className="shrink-0" aria-hidden /> : null}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span data-activity-label="" className={`min-w-0 truncate ${query || detail ? 'max-w-[75%] shrink-0' : ''} ${shimmer ? 'text-sweep' : ''}`}>
-          {label}
+      className="min-w-0 text-[14px] leading-6 text-[var(--text-faint)]">
+      <div className="flex h-6 min-w-0 items-center gap-2">
+        {Icon ? <Icon size={13} className="shrink-0" aria-hidden /> : null}
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span data-activity-label="" className={`min-w-0 truncate ${query || detail ? 'max-w-[75%] shrink-0' : ''} ${shimmer ? 'text-sweep' : ''}`}>
+            {label}
+          </span>
+          {query ? <span className="min-w-0 truncate opacity-80" title={query}>{activity ? `“${query}”` : query}</span> : null}
+          {detail && !command ? <span className="min-w-0 truncate font-mono text-[12.5px] opacity-80" title={detail}>{detail}</span> : null}
+        </div>
+        <span className="flex w-12 shrink-0 justify-end">
+          {since != null ? <PendingElapsed startedAt={since} /> : null}
         </span>
-        {query ? <span className="min-w-0 truncate opacity-80" title={query}>{activity ? `“${query}”` : query}</span> : null}
-        {detail ? <span className="min-w-0 truncate font-mono text-[12.5px] opacity-80" title={detail}>{detail}</span> : null}
       </div>
-      <span className="flex w-12 shrink-0 justify-end">
-        {since != null ? <PendingElapsed startedAt={since} /> : null}
-      </span>
+      {command ? (
+        <div data-activity-detail="" className="ml-[21px] mt-0.5 whitespace-pre-wrap break-words font-mono text-[12.5px] leading-[1.5] opacity-80">{detail}</div>
+      ) : null}
     </div>
   );
 }
@@ -479,6 +490,31 @@ function AskOutcome({ ask }: { ask: NonNullable<AgentActivityItem['ask']> }) {
     <div className="mt-1 flex items-center gap-1.5 text-[var(--text-faint)]">
       <CornerDownRight size={13} aria-hidden className="shrink-0" />
       <span>{t(key)}</span>
+    </div>
+  );
+}
+
+/**
+ * What a tool printed, opened on demand: the command's own words for whoever wants to read them. Closed by
+ * default, so a turn of many steps stays a list of one-line rows; the text scrolls inside its box.
+ */
+function ToolOutput({ output }: { output: string }) {
+  const t = useT();
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div className="mt-1 min-w-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-6 items-center gap-1 rounded-md px-1 text-[12px] text-[var(--text-faint)] transition hover:bg-[var(--bg-hover)] hover:text-[var(--text)]"
+      >
+        <ChevronRight size={12} aria-hidden className={`shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} />
+        {t(open ? 'actGroup.hideOutput' : 'actGroup.showOutput')}
+      </button>
+      {open ? (
+        <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[8px] border border-[var(--border)] bg-[var(--bg-field)] p-2 font-mono text-[12px] leading-relaxed text-[var(--text-muted)]">{output}</pre>
+      ) : null}
     </div>
   );
 }
@@ -698,9 +734,8 @@ export function StallLine({ stall, turnId, onRetry }: { stall: LocalStall; turnI
  *
  * Idle status follows the tool list in the same layout and only takes space while visible.
  *
- *   · work running: nothing, because the tool already has its row in the conversation;
- *   · thinking: "Thinking";
- *   · neither: the caller's text (reconnecting and the like), else "Thinking".
+ *   · work running: nothing, because the tool or the stretch of thought already has its row in the conversation;
+ *   · nothing reported: the caller's text (reconnecting and the like), else "Working" once it is quiet.
  *
  * `ownAgent`: the turn runs on the app's own agent (see IdleStatus).
  */
@@ -714,13 +749,9 @@ export function StatusLine({ items, fallback, ownAgent = false }: { items: Agent
      meanwhile is not what holds the turn up — no clock, no sweep */
   const waitingForYou = React.useContext(WaitingContext);
   if (waitingForYou) return <StatusShell Icon={MessageCircleQuestion} label={t('act.waitingForYou')} since={changedAt} waiting />;
-  const acts = running.filter((item) => item.kind === 'act');
-  if (acts.length) {
-    return null;
-  }
-  if (running.length || fallback) {
-    return <StatusShell label={running.length ? t('act.thinking') : fallback!} since={changedAt} />;
-  }
+  /* Work running (a tool, or a stretch of thought) has its own row in the conversation, which says what it is. */
+  if (running.length) return null;
+  if (fallback) return <StatusShell label={fallback} since={changedAt} />;
   /* The agent is speaking (text still streaming): no "Working" underneath, the text itself moves. Just after a
      paragraph, say nothing for a while (the seconds spent wrapping up a turn, or an act about to start)
      and say "Working" only once it is quiet. */

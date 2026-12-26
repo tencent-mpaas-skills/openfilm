@@ -149,6 +149,7 @@ export function readableTranscript(items: TranscriptItem[]): TranscriptItem[] {
   const readable = (item: TranscriptItem) => typeof item?.kind === 'string'
     && (item.text == null || typeof item.text === 'string')
     && (item.detail == null || typeof item.detail === 'string')
+    && (item.output == null || typeof item.output === 'string')
     && (item.query == null || typeof item.query === 'string')
     && (item.plan == null || (Array.isArray(item.plan) && item.plan.every(step => typeof step?.content === 'string')));
   if (items.every(item => readable(item) && typeof item.id === 'string')) return items;

@@ -37,7 +37,7 @@ import {
 import { defaultVoice, serviceOf, speakableVoices } from './voices';
 import { builtInTemplates, type CanvasTemplate } from '../lib/canvas-templates';
 import {
-  BoardContext, allChoicesFor, asrChoices, boxOf, choiceOf, choicesFor, cloneChoices, defaultChoice, designChoices, dubChoices, eraseChoices, isPick, pickFor, GROUP_HELD, fileCardWidth, fitGroups, fromFlow, regroupCards, tidyGroup, unstack, inputViews, keepLastModel, keepModelTime, lastModel, leaveRun, nextCardLayer, raiseCards, runErrors, runs, runsChanged, shownBoards, startRun, toFlow, useRuns,
+  BoardContext, allChoicesFor, asrChoices, boxOf, choiceOf, choicesFor, cloneChoices, defaultChoice, designChoices, dubChoices, eraseChoices, videoToolChoices, imageToolChoices, isPick, pickFor, GROUP_HELD, fileCardWidth, fitGroups, fromFlow, regroupCards, tidyGroup, unstack, inputViews, keepLastModel, keepModelTime, lastModel, leaveRun, nextCardLayer, raiseCards, runErrors, runs, runsChanged, shownBoards, startRun, toFlow, useRuns,
   makeTitle, numberOf, type AssistKind, type Board, type Choice, type BoardNode, type FileNode, type PictureTool, type FrameData, type FrameNode, type MakeData, type MakingNode, type NoteData, type Side, type SpawnKind, type UploadStatus,
 } from './board';
 import { BottomToolbar, CornerBar, Dots, EmptyBoard, Outline, Ripples, ToolCorner, Viewer } from './chrome';
@@ -48,6 +48,10 @@ import { CutoutSetup } from './cutout';
 import { CameraPicker } from './camera';
 import { TrimEditor } from './trim';
 import { ClipToolEditor, type ClipMade } from './clip-tools';
+import { VideoToolEditor } from './video-tools';
+import { ImageToolEditor } from './image-tools';
+import { isVideoToolVerb, videoToolRequest, type VideoToolOptions, type VideoToolVerb } from '../lib/canvas-video-tools';
+import { imageToolRequest, isImageToolVerb, type ImageToolOptions, type ImageToolVerb } from '../lib/canvas-image-tools';
 import { CLIP_TOOLS, clipModels, isOwn, transcriptText, type ClipTool, type ClipToolKey } from '../lib/canvas-clip';
 import { cameraOf, cameraText, picksAnything } from '../lib/canvas-camera';
 import { RedrawEditor, type RedrawJob, type RedrawStart } from './redraw';
@@ -89,6 +93,8 @@ const SHIFT = MOD === '⌘' ? '⇧⌘' : 'Ctrl+Shift+';
 const WIDE: Record<SpawnKind | 'file', number> = { note: NOTE_W, image: MAKE_W, video: MAKE_W, sfx: makeSize('sfx').w, music: makeSize('music').w, tts: makeSize('tts').w, cut: CUT_W, file: FILE_W };
 /** what the computer's file picker offers, by what it is for */
 const ACCEPT = { image: 'image/*', video: 'video/*', audio: 'audio/*', media: 'image/*,video/*,audio/*' } as const;
+/** the files Motion takes: documents, text, pictures, 3D models and clips (the guide's list) */
+const ACCEPT_MOTION = '.pdf,.ppt,.pptx,.doc,.docx,.txt,.md,.jpg,.jpeg,.png,.webp,.heic,.heif,.bmp,.gif,.glb,.gltf,.fbx,.obj,.mp4,.mov,.m4v,.webm,.mkv,.avi,.flv,.wmv,.3gp,.ts,.mpg,.mpeg';
 
 const NO_EDGES: Edge[] = [];
 const unselectEdges = (list: Edge[]) => (list.some((e) => e.selected) ? list.map((e) => (e.selected ? { ...e, selected: false } : e)) : list);
@@ -169,6 +175,10 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const [trimming, setTrimming] = React.useState<{ id: string; path: string } | null>(null);
   /** a clip tool done by a model, open over the board for a clip */
   const [clipAI, setClipAI] = React.useState<{ id: string; path: string; tool: ClipToolKey } | null>(null);
+  /** a video tool's settings open over the board for a clip */
+  const [videoTool, setVideoTool] = React.useState<{ id: string; path: string; verb: VideoToolVerb } | null>(null);
+  /** an image tool's settings open over the board for a picture */
+  const [imageTool, setImageTool] = React.useState<{ id: string; path: string; verb: ImageToolVerb } | null>(null);
   /* a cut-out asked for while nothing here cuts out: what to do once the way to cut out is there */
   /* the node whose camera is being picked */
   const [cameraFor, setCameraFor] = React.useState<string | null>(null);
@@ -622,7 +632,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const listed = async (path: string) => { for (let i = 0; i < 50 && !filesNow.current.has(path); i++) await new Promise((done) => setTimeout(done, 200)); };
   const mediaOf = React.useCallback<MediaOf>((path) => {
     const kind = byPath.get(path)?.kind;
-    return kind === 'image' || kind === 'video' || kind === 'audio' ? kind : null;
+    return kind === 'image' || kind === 'video' || kind === 'audio' ? kind : kind === 'other' ? 'file' : null;
   }, [byPath]);
 
   /* ── adding: beside a node, joined to it, or where the menu opened ── */
@@ -865,7 +875,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const making = React.useMemo(() => {
     const stale = new Set<string>();
     const unused = new Map<string, number>();
-    if (!nodes.some((n) => n.type === 'make')) return { stale, unused };
+    const errors = new Map<string, string>();
+    if (!nodes.some((n) => n.type === 'make')) return { stale, unused, errors };
     const doc = fromFlow(nodes, edges);
     for (const n of doc.nodes) {
       if (!n.make) continue;
@@ -874,8 +885,9 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       if (n.preset === 'clone' || n.preset === 'design') continue;
       const request = makeRequest(n as MakingNode, inputs, '', choiceOf(providers, n.make, n.via, n.model)?.spec);
       if (request.unused) unused.set(n.id, request.unused);
+      if (request.error) errors.set(n.id, request.error);
     }
-    return { stale, unused };
+    return { stale, unused, errors };
   }, [nodes, edges, mediaOf, providers]);
   /** a making node as its service is asked now (askedNode) */
   const askedNow = (node: MakingNode, inputs: MakeInput[]): MakingNode => {
@@ -896,7 +908,13 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     const doc = docNow();
     const node = doc.nodes.find((n) => n.id === id);
     if (!node?.make || !folder) return Promise.resolve(false);
-    const fail = (key: string) => { runErrors.set(`${projectId}/${id}`, t(key)); runsChanged(); return Promise.resolve(false); };
+    const fail = (key: string, params?: Record<string, string>) => {
+      let message = t(key);
+      for (const [name, value] of Object.entries(params ?? {})) message = message.split(`{${name}}`).join(value);
+      runErrors.set(`${projectId}/${id}`, message);
+      runsChanged();
+      return Promise.resolve(false);
+    };
     /* what is wired in is used, so nothing wired in is left out unsaid: words still to write, a node still to make */
     const wired = wireSources(doc, id).map(({ node }) => node);
     if (wired.some((n) => n && n.text != null && n.group == null && !n.text.trim())) return fail('plugin.canvas.canvas.make.emptyNote');
@@ -931,6 +949,33 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       const named = dubs.find((c) => c.via === node.via && (c.model ?? '') === (node.model ?? '')) ?? dubs.find((c) => isPick(c, node.via, node.model)) ?? dubs[0];
       if (!named) return fail('plugin.canvas.canvas.dub.none');
       return startRun(projectId, folder, id, { verb: 'dub', args: { src: clip.path, out: makeName(node as MakingNode), lang } },
+        { via: named.via, ...(named.model ? { model: named.model } : {}) }, inputsKey(node, inputs),
+        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId);
+    }
+    /* a video tool (super-resolution, transcode, color, privacy mask, frame interpolation): the first clip wired in,
+       worked on by the model the node names with the settings the node keeps */
+    if (isVideoToolVerb(node.preset)) {
+      const verb = node.preset;
+      const clip = inputs.find((i) => 'media' in i && i.media === 'video');
+      if (!clip || !('path' in clip)) return fail(`plugin.canvas.canvas.${verb}.needsClip`);
+      const choices = videoToolChoices(providers, verb);
+      const named = choices.find((c) => c.via === node.via && (c.model ?? '') === (node.model ?? '')) ?? choices.find((c) => isPick(c, node.via, node.model)) ?? choices[0];
+      if (!named) return fail(`plugin.canvas.canvas.${verb}.none`);
+      return startRun(projectId, folder, id, videoToolRequest(verb, clip.path, makeName(node as MakingNode), node.opts ?? {}),
+        { via: named.via, ...(named.model ? { model: named.model } : {}) }, inputsKey(node, inputs),
+        { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId);
+    }
+    /* an image tool (repair, super-resolution, outpainting, AI cutout, erasing, beauty): the first picture wired in,
+       worked on by the model the node names with the settings the node keeps (erasing and beauty's words on the node) */
+    if (isImageToolVerb(node.preset)) {
+      const verb = node.preset;
+      const picture = inputs.find((i) => 'media' in i && i.media === 'image');
+      if (!picture || !('path' in picture)) return fail(`plugin.canvas.canvas.${verb}.needsPicture`);
+      const choices = imageToolChoices(providers, verb);
+      const named = choices.find((c) => c.via === node.via && (c.model ?? '') === (node.model ?? '')) ?? choices.find((c) => isPick(c, node.via, node.model)) ?? choices[0];
+      if (!named) return fail(`plugin.canvas.canvas.${verb}.none`);
+      const words = verb === 'image-erase' || verb === 'image-beauty' ? node.prompt ?? '' : '';
+      return startRun(projectId, folder, id, imageToolRequest(verb, picture.path, makeName(node as MakingNode), { ...node.opts, ...(words ? { prompt: words } : {}) }),
         { via: named.via, ...(named.model ? { model: named.model } : {}) }, inputsKey(node, inputs),
         { nothing: t('plugin.canvas.canvas.make.nothing'), balance: t('plugin.canvas.canvas.make.noBalance') }, boardId);
     }
@@ -1003,18 +1048,24 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     /* a clip made from frames or references: they are there first */
     if (node.make === 'video') {
       const pictures = inputs.filter((i) => 'media' in i && i.media === 'image').length;
+      const files = spec?.targetSeconds ? inputs.filter((i) => 'media' in i && i.media === 'file').length : 0;
       const clip = inputs.some((i) => 'media' in i && i.media === 'video');
       const sound = inputs.some((i) => 'media' in i && i.media === 'audio');
-      const way = modeOf(node.opts, spec, pictures, clip, sound);
+      const way = modeOf(node.opts, spec, pictures + files, clip, sound);
       if (way === 'first' && pictures < 1) return fail('plugin.canvas.canvas.makeNeeds.first');
       if (way === 'firstLast' && pictures < 2) return fail('plugin.canvas.canvas.makeNeeds.firstLast');
-      if (way === 'refs' && pictures < 1) return fail('plugin.canvas.canvas.makeNeeds.refs');
+      if (way === 'refs' && pictures + files < 1) return fail('plugin.canvas.canvas.makeNeeds.refs');
       if (way === 'omni' && !(pictures > 0 && spec?.refs !== 0)
-        && !(clip && spec?.clip) && !(sound && spec?.voice && !spec.voiceNeedsVisual)) return fail('plugin.canvas.canvas.makeNeeds.omni');
+        && !(clip && (spec?.clip || spec?.reconstruct || spec?.control)) && !(sound && spec?.voice && !spec.voiceNeedsVisual)) return fail('plugin.canvas.canvas.makeNeeds.omni');
     }
     const asked = askedNow(node as MakingNode, inputs);
     if (asked.make === 'tts' && !spec?.workflowAudio && !asked.opts?.voice) return fail('plugin.canvas.canvas.make.noVoice');
+    if (asked.make === 'image' && spec?.refs !== undefined) {
+      const pictures = inputs.filter((i) => 'media' in i && i.media === 'image').length;
+      if (pictures > spec.refs) return fail('plugin.canvas.canvas.make.tooManyRefs', { n: String(spec.refs) });
+    }
     const request = makeRequest(asked, inputs, makeName(asked), spec);
+    if (request.error) { runErrors.set(`${projectId}/${id}`, request.error); runsChanged(); return Promise.resolve(false); }
     if (!String(request.args.prompt ?? request.args.text).trim()) { runErrors.set(`${projectId}/${id}`, t('plugin.canvas.canvas.make.noWords')); runsChanged(); return Promise.resolve(false); }
     /* the node's own model, the way it can run now (a model it names that cannot run says why: not swapped for another);
        else what its kind is made with now */
@@ -1025,7 +1076,8 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     let resumed = false;
     const recovery = choice?.via === 'openfilm' ? {scope:JSON.stringify([account?.account ?? '',account?.last4 ?? '']),onResumed:()=>{resumed=true;}} : undefined;
     /* two or four at once: one after another, each a version of its own (a clip asked again is made anew) */
-    const count = node.opts?.count ?? 1;
+    const counts = spec?.counts?.length ? spec.counts : undefined;
+    const count = node.opts?.count && (!counts || counts.includes(node.opts.count)) ? node.opts.count : 1;
     /* how long it took, kept to measure the progress of the next run with this model */
     const timed = async (run: ReturnType<typeof makeRequest>) => {
       const started = Date.now();
@@ -1716,6 +1768,38 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       void flow.setViewport({ ...view, x: view.x + dx, y: view.y + dy }, { duration: 220 });
     });
   };
+  /** a video tool's node beside its clip, wired from it, its shape, with the settings picked and made at once */
+  const makeVideoTool = (sourceId: string, path: string, verb: VideoToolVerb, choice: Choice, options: VideoToolOptions) => {
+    const clip = byPath.get(path);
+    const ratio = frameRatio(clip?.w, clip?.h) ?? '16:9';
+    const size = makeSize('video', ratio);
+    const made = canvasId('n');
+    const title = verb === 'enhance' ? t('plugin.canvas.canvas.enhance.title')
+      : verb === 'transcode' ? t(options.compress === 'ultra_compress' ? 'plugin.canvas.canvas.transcode.titleUltra' : 'plugin.canvas.canvas.transcode.title')
+        : verb === 'color' ? `${t('plugin.canvas.canvas.color.title')} · ${t(`plugin.canvas.canvas.color.${(options.level ?? 'Weak').toLowerCase()}`)}`
+          : verb === 'privacy' ? t('plugin.canvas.canvas.privacy.title')
+            : `${t('plugin.canvas.canvas.interpolate.title')} ${options.fps ?? 60} fps`;
+    place({ id: made, type: 'make', position: spotBeside(sourceId, 'source', size.w), width: size.w, height: size.h,
+      data: { make: 'video', prompt: '', preset: verb, via: choice.via, ...(choice.model ? { model: choice.model } : {}),
+        title: nameFrom(sourceId, title), opts: { ratio, ...options } } }, { node: sourceId, side: 'source' });
+    setVideoTool(null);
+    requestAnimationFrame(() => requestAnimationFrame(() => { void makeNow(made); }));
+  };
+  /** an image tool's node beside its picture, wired from it, its shape, with the settings picked and made at once */
+  const makeImageTool = (sourceId: string, path: string, verb: ImageToolVerb, choice: Choice, options: ImageToolOptions) => {
+    const picture = byPath.get(path);
+    const ratio = picture?.w && picture.h ? `${picture.w}:${picture.h}` : '1:1';
+    const size = makeSize('image', ratio);
+    const made = canvasId('n');
+    const { prompt, ...opts } = options;
+    const words = verb === 'image-erase' || verb === 'image-beauty' ? prompt ?? '' : '';
+    place({ id: made, type: 'make', position: spotBeside(sourceId, 'source', size.w), width: size.w, height: size.h,
+      data: { make: 'image', prompt: words, preset: verb, via: choice.via, ...(choice.model ? { model: choice.model } : {}),
+        title: nameFrom(sourceId, t(`plugin.canvas.canvas.${verb}.title`)), opts: { ratio, ...opts } } }, { node: sourceId, side: 'source' });
+    keepLastModel('image', choice);
+    setImageTool(null);
+    requestAnimationFrame(() => requestAnimationFrame(() => { void makeNow(made); }));
+  };
   const board = React.useMemo<Board>(() => ({
     files,
     fileOf: (path) => byPath.get(path) ?? null,
@@ -1807,6 +1891,14 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
           title: nameFrom(id, t(lang === 'zh' ? 'plugin.canvas.canvas.dub.titleZh' : 'plugin.canvas.canvas.dub.titleEn')), opts: { ratio, lang } } }, { node: id, side: 'source' });
       requestAnimationFrame(() => requestAnimationFrame(() => { void makeNow(made); }));
     },
+    enhancers: videoToolChoices(providers, 'enhance'),
+    transcoders: videoToolChoices(providers, 'transcode'),
+    colorists: videoToolChoices(providers, 'color'),
+    maskers: videoToolChoices(providers, 'privacy'),
+    interpolators: videoToolChoices(providers, 'interpolate'),
+    openVideoTool: (id, path, verb) => setVideoTool({ id, path, verb }),
+    imageTools: (verb) => imageToolChoices(providers, verb),
+    openImageTool: (id, path, verb) => setImageTool({ id, path, verb }),
     cloners: cloneChoices(providers),
     clone: (id, _path, choice, text) => {
       /* a sound beside it, wired from it, that clones the voice in the recording, saying the preview line written: made at once */
@@ -1882,7 +1974,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     edit: (id) => { if (id) willChange(); setEditing(id); },
     select: (id, add) => setNodes((list) => list.map((n) => (n.id === id ? { ...n, selected: add ? !n.selected : true } : add ? n : { ...n, selected: false }))),
     /* a window over the board (a picture's tool, a library): the bars round the node give way to it */
-    single: redraw || pictureTool || trimming || clipAI || modal || cutoutThen ? null : single,
+    single: redraw || pictureTool || trimming || clipAI || videoTool || imageTool || modal || cutoutThen ? null : single,
     choices: (kind) => choicesFor(providers, kind),
     allChoices: (kind) => allChoicesFor(providers, kind),
     fallback: (kind) => defaultChoice(providers, kind),
@@ -1892,6 +1984,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     error: (id) => runErrors.get(`${projectId}/${id}`),
     stale: making.stale,
     unused: making.unused,
+    makeError: (id) => making.errors.get(id),
     make: (id) => { void makeNow(id); },
     stop: (id) => leaveRun(projectId, id),
     inputs: (id) => inputViews(now.current.nodes, now.current.edges, id, mediaOf),
@@ -1929,7 +2022,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
       const kind = node?.type === 'make' ? node.data.make : null;
       const spec = node?.type === 'make' && kind === 'video' ? choiceOf(providers, kind, node.data.via, node.data.model)?.spec : undefined;
       const accept = how === 'input'
-        ? (kind === 'video' ? (spec?.voice || spec?.needs === 'audio' ? ACCEPT.media : `${ACCEPT.image},${ACCEPT.video}`) : ACCEPT.image)
+        ? (kind === 'video' ? (spec?.targetSeconds ? ACCEPT_MOTION : spec?.voice || spec?.needs === 'audio' ? ACCEPT.media : `${ACCEPT.image},${ACCEPT.video}`) : ACCEPT.image)
         : kind === 'image' ? ACCEPT.image : kind === 'video' ? ACCEPT.video : ACCEPT.audio;
       void pickLocalFiles(accept).then((list) => {
         if (how === 'version') uploadFiles(list, { at: node?.position ?? { x: 0, y: 0 }, version: id });
@@ -1964,7 +2057,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     ...(chat ? { write, writing: (id: string) => writing.get(id), stopWriting: (id: string) => writers.current.get(id)?.abort(), uploadWritingFiles: onImportFiles } : {}),
     locate,
     ...(onRefer ? { refer: (id: string) => { const node = now.current.nodes.find((n) => n.id === id); const ref = node ? refOf(node) : null; if (ref) onRefer([ref]); } } : {}),
-  }), [chat, writing, boardId, files, byPath, sources, onAddToFilm, setNodes, editing, single, redraw, pictureTool, trimming, clipAI, modal, cutoutThen, providers, runsSeen, making, projectId, folder, onOpenSettings, nodes, edges, onReveal, onError, onImportFiles, activeUploads, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [chat, writing, boardId, files, byPath, sources, onAddToFilm, setNodes, editing, single, redraw, pictureTool, trimming, clipAI, videoTool, imageTool, modal, cutoutThen, providers, runsSeen, making, projectId, folder, onOpenSettings, nodes, edges, onReveal, onError, onImportFiles, activeUploads, shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDrop = (event: React.DragEvent) => {
     const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
@@ -2078,7 +2171,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     if (target !== document.body && !rootRef.current?.contains(target)) return;
     /* a menu open has the keys (its Escape closes it, and only it); a dialog over the board has them all (its own undo) */
     if (menu || context) return;
-    if (modal || redraw || pictureTool || trimming || clipAI || target.closest('[role="dialog"]')) { if (target === document.body) event.stopPropagation(); return; }
+    if (modal || redraw || pictureTool || trimming || clipAI || videoTool || imageTool || target.closest('[role="dialog"]')) { if (target === document.body) event.stopPropagation(); return; }
     if (viewing) { if (event.key === 'Escape') { event.preventDefault(); setViewing(null); } return; }
     if (picking && event.key === 'Escape') { event.preventDefault(); setPicking(null); return; }
     if (cutAt && event.key === 'Escape') { event.preventDefault(); setCutAt(null); return; }
@@ -2493,6 +2586,22 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
             files={files.filter((f) => !f.path.startsWith(`${WORK}/`))} srcOf={(f) => sources.still?.(f) ?? sources.file(f)} onClose={() => setClipAI(null)}
             onMake={(made) => makeFromClip(clipAI.id, clipAI.path, tool, made)} />;
         })() : null}
+        {videoTool && byPath.get(videoTool.path) ? (() => {
+          const clip = byPath.get(videoTool.path)!;
+          const models = videoToolChoices(providers, videoTool.verb);
+          const last = lastModel('video');
+          const first = models.find((m) => last && m.via === last.via && m.model === last.model) ?? models[0];
+          return <VideoToolEditor verb={videoTool.verb} file={clip} sources={sources} choices={models} first={first}
+            onClose={() => setVideoTool(null)} onMake={(choice, options) => makeVideoTool(videoTool.id, videoTool.path, videoTool.verb, choice, options)} />;
+        })() : null}
+        {imageTool && byPath.get(imageTool.path) ? (() => {
+          const picture = byPath.get(imageTool.path)!;
+          const models = imageToolChoices(providers, imageTool.verb);
+          const last = lastModel('image');
+          const first = models.find((m) => last && m.via === last.via && m.model === last.model) ?? models[0];
+          return <ImageToolEditor verb={imageTool.verb} file={picture} sources={sources} choices={models} first={first}
+            onClose={() => setImageTool(null)} onMake={(choice, options) => makeImageTool(imageTool.id, imageTool.path, imageTool.verb, choice, options)} />;
+        })() : null}
         {trimming && byPath.get(trimming.path) ? (
           <TrimEditor file={byPath.get(trimming.path)!} sources={sources} frameAt={frameOf(trimming.path)} onClose={() => setTrimming(null)}
             onDone={async (from, to) => { if (await runClip(trimming.id, { op: 'trim', path: trimming.path, from, to }, t('plugin.canvas.canvas.clipTools.trim'))) setTrimming(null); }} />
@@ -2656,8 +2765,8 @@ function Preview({ doc, fileUrl }: { doc: CanvasDoc; fileUrl: (path: string) => 
       files: [...files.values()],
       fileOf: (path) => files.get(path) ?? null,
       sources: { file: (file) => fileUrl(file.path), wave: () => '' },
-      addToFilm: nothing, setData: nothing, resize: nothing, spawn: () => '', speak: nothing, bring: nothing, cutout: nothing, erasers: [], erase: nothing, dubs: [], dub: nothing, cloners: [], clone: nothing, uploadSample: async () => false, designers: [], design: nothing, transcribers: [], transcribe: nothing, clipAI: nothing, clipTool: nothing, shots: nothing, clipAssist: nothing, split: nothing, openTool: nothing, sizes: nothing, productSet: nothing, layers: nothing, assist: nothing, remove: nothing, willChange: nothing, editing: null, edit: nothing, single: null,
-      choices: () => [], allChoices: () => [], fallback: () => null, run: () => undefined, error: () => undefined, stale: NOTHING, unused: NONE,
+      addToFilm: nothing, setData: nothing, resize: nothing, spawn: () => '', speak: nothing, bring: nothing, cutout: nothing, erasers: [], erase: nothing, dubs: [], dub: nothing, enhancers: [], transcoders: [], colorists: [], maskers: [], interpolators: [], openVideoTool: nothing, imageTools: () => [], openImageTool: nothing, cloners: [], clone: nothing, uploadSample: async () => false, designers: [], design: nothing, transcribers: [], transcribe: nothing, clipAI: nothing, clipTool: nothing, shots: nothing, clipAssist: nothing, split: nothing, openTool: nothing, sizes: nothing, productSet: nothing, layers: nothing, assist: nothing, remove: nothing, willChange: nothing, editing: null, edit: nothing, single: null,
+      choices: () => [], allChoices: () => [], fallback: () => null, run: () => undefined, error: () => undefined, stale: NOTHING, unused: NONE, makeError: () => undefined,
       make: nothing, stop: nothing, inputs: (id) => inputViews(drawn.nodes, drawn.edges, id, mediaOf), nameOf: () => '', picturesOnBoard: () => [], reorderInputs: nothing, unwire: nothing, sideMenu: nothing,
       upload: nothing, wireIn: nothing, sendToFilm: nothing, view: nothing,
       makesIn: () => 0, busyIn: () => false, makeAll: nothing, ungroup: nothing, keepTemplate: nothing, keepCharacter: nothing, openLibrary: nothing, openCamera: nothing, useSubject: nothing, redraw: nothing, tidy: nothing, select: nothing, pick: nothing, openSettings: nothing, readOnly: true,

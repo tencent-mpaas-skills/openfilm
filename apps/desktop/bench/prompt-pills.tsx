@@ -8,7 +8,7 @@ import '../chat/src/chat.css';
 
 const references: PromptReference[] = [
   { id: 'file:assets/strip.jpg', kind: 'file', label: 'strip.jpg', detail: '32 KB' },
-  { id: 'studio:time:4', kind: 'time', label: '0:04' },
+  { id: 'studio:time:4', kind: 'time', label: '0:04', target: { id: 'studio:time:4', owner: 'edit', kind: 'time', label: '0:04', facts: 'moment 4.000 s' } },
 ];
 
 function Fixture() {

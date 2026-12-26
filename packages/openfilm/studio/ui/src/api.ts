@@ -348,7 +348,7 @@ export type SavedAsk = { id?: string; name?: string; durationMs?: number; w?: nu
 
 /** What an agent's `openfilm media get` asks the person before it spends (studio/server/get.mjs). */
 export type SpendAsk = {
-  id: string; kind: 'video'; provider: string; model?: string; seconds?: number; resolution?: string; prompt?: string;
+  id: string; kind: 'video'; provider: string; model?: string; seconds?: number; resolution?: string; targetSeconds?: number; prompt?: string;
 };
 
 /** What the person is told without a question (studio/server/get.mjs): a provider with no balance left for a run. */

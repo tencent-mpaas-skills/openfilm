@@ -17,6 +17,7 @@
 import React from 'react';
 import {
   askOutcome,
+  clipTranscriptText,
   publicActivity,
   publicActivityResult,
   publicAsk,
@@ -74,6 +75,7 @@ export interface LocalToolExtra {
 
 const DETAIL_MAX = 60;
 
+/** A file name or search query, kept to a short tail; a command is shown whole. */
 function clipDetail(text: string): string {
   const one = text.replace(/\s+/g, ' ').trim();
   return one.length > DETAIL_MAX ? `${one.slice(0, DETAIL_MAX - 1)}…` : one;
@@ -99,7 +101,7 @@ function filesDetail(files: string[]): string | undefined {
   return clipDetail(files.length > 1 ? `${first} +${files.length - 1}` : first);
 }
 
-/** The command it runs, without the `bash -lc '…'` wrapper. */
+/** The command it runs, without the `bash -lc '…'` wrapper, whole: the row shows all of it under its label. */
 function commandDetail(title: string, rawInput: Record<string, unknown>): string | undefined {
   const raw = rawInput.command;
   /* Codex sends argv: ["/bin/zsh", "-lc", "ls mg"]; the real command is the last entry */
@@ -111,11 +113,11 @@ function commandDetail(title: string, rawInput: Record<string, unknown>): string
   if (shell) command = shell[2]!;
   command = command.replace(/^`+|`+$/g, '').trim();
   /* `cd "/Users/…/Projects/a film" && node x.mjs`: the first part only enters the project folder and is the
-     same for every command, so a column of them is the same truncated path. Show what actually runs. */
+     same for every command, so a column of them is the same path. Show what actually runs. */
   command = command.replace(/^cd\s+(?:"[^"]*"|'[^']*'|\S+)\s*(?:&&|;)\s*/, '').trim();
   /* Before the command is known, Claude Code's title is just "Terminal": it says nothing, so show nothing */
   if (!command || (!argv && typeof raw !== 'string' && /^terminal$/i.test(command))) return undefined;
-  return clipDetail(command);
+  return command;
 }
 
 /** The words actually searched for in titles like "Search for 'x' in path" or "Web search: x". */
@@ -210,6 +212,18 @@ function toolResultText(content: unknown, rawOutput: unknown): string | undefine
   if (typeof rawOutput === 'string') return rawOutput;
   const fromRaw = texts((rawOutput as { content?: unknown } | null)?.content);
   return fromRaw.length ? fromRaw.join('\n') : undefined;
+}
+
+/** How much of what a tool printed its row keeps: a command can print a whole file, and every row is saved with the turn. */
+const OUTPUT_MAX = 4_000;
+
+/**
+ * What a tool printed, as its row keeps it: the result text without the app's own note to the model (the
+ * built-in agent's `<studio_note>`, pi-agent.mjs), clipped. Undefined when it printed nothing.
+ */
+function toolOutput(content: unknown, rawOutput: unknown): string | undefined {
+  const text = toolResultText(content, rawOutput)?.replace(/<studio_note>[\s\S]*?<\/studio_note>/g, '').trim();
+  return text ? clipTranscriptText(text, OUTPUT_MAX) : undefined;
 }
 
 /** These only look and never change the film, so the picture need not be re-evaluated after them. */
@@ -484,7 +498,7 @@ export class LocalAgentTurn {
 
   private noticeNo = 0;
 
-  /** Later fields make the row clearer (Codex sends an edit's diff later, and the title may change). */
+  /** Later fields make the row clearer (Codex sends an edit's diff later, and the title may change) and bring what the tool printed. */
   private refineAct(update: AcpUpdate): void {
     const u = update as { toolCallId?: unknown; title?: unknown; kind?: unknown; rawInput?: unknown; locations?: unknown; content?: unknown };
     if (u.title == null && u.locations == null && u.content == null && u.rawInput == null && (update as { rawOutput?: unknown }).rawOutput == null) return;
@@ -497,6 +511,11 @@ export class LocalAgentTurn {
       if (outcome) this.patchItem(id, { ask: { ...item.ask, ...outcome } });
     }
     const first = this.calls.get(String(u.toolCallId));
+    /* What the tool printed, for whoever wants to read it: kept on its row, opened on demand. Our own tools'
+       results are already projected (the picture it made, the answer to its question), so the agent's own tools
+       are the ones that keep theirs. */
+    const printed = toolOutput(u.content, (update as { rawOutput?: unknown }).rawOutput);
+    if (printed && printed !== item.output && !item.ask && !first?.tool) this.patchItem(id, { output: printed });
     const activity = localToolActivity(
       typeof u.title === 'string' ? u.title : first?.title,
       typeof u.kind === 'string' ? u.kind : first?.kind,

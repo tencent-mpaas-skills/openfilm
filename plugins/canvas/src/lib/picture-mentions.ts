@@ -6,6 +6,7 @@ export function canAddPicture(kind: MakeKind, opts: MakeOptions | undefined, spe
   count: number, hasClip: boolean, hasSound: boolean): boolean {
   if (kind === 'image') return count < (spec?.refs ?? Infinity);
   if (kind !== 'video') return false;
+  if (spec?.openUrl?.includes('image')) return false;
   if (spec?.needs) return count < (spec.needs === 'audio' ? 1 : spec.refs ?? 0);
   const mode = modeOf(opts, spec, count + 1, hasClip, hasSound);
   if (mode === 'first') return count < 1;

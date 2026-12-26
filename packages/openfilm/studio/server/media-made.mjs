@@ -40,7 +40,7 @@ import { isOutputName } from './providers/common.mjs';
  */
 
 /** The verbs whose files are made by a model; the rest that land files are found on the web. */
-const MADE = new Set(['image', 'video', 'music', 'sfx', 'tts', 'clone', 'design', 'cutout', 'erase', 'dub']);
+const MADE = new Set(['image', 'video', 'music', 'sfx', 'tts', 'clone', 'design', 'cutout', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty']);
 const FOUND = new Set(['image-search', 'video-search']);
 /** The ones that can be asked for again as they were. */
 const AGAIN = new Set(['image', 'video', 'music', 'sfx', 'tts']);

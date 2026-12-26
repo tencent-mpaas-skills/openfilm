@@ -29,8 +29,8 @@ export interface TranscriptItem {
   /** Merge key: text by partId, acts by callId. */
   id: string;
   /**
-   * `thought` / `plan` only come from an agent on the user's machine (Codex / Claude Code, see
-   * local-agent-run): the built-in agent's reasoning is not sent, and it has no plan tool.
+   * `thought` / `plan` only come from an agent on the user's machine (see local-agent-run): the built-in
+   * agent sends its reasoning as well, and has no plan tool.
    */
   kind: 'text' | 'act' | 'notice' | 'thought' | 'plan';
   /** What it is doing (a closed set); absent for text / notice. */
@@ -42,6 +42,11 @@ export interface TranscriptItem {
    * sources only: that is the user's own agent working in the user's own folder.
    */
   detail?: string;
+  /**
+   * What the tool printed (its result text), opened under its row on demand. Local sources only, like
+   * `detail`: the agent's own tools working in the person's own folder.
+   */
+  output?: string;
   /** The plan checklist (each ACP plan update is the whole list, replaced in place). */
   plan?: TranscriptPlanEntry[];
   /** The `chat.ask` row: the question and options the agent stopped to ask. */
@@ -287,6 +292,7 @@ function traceLogItem(item: TranscriptItem): AgentActivityItem {
       label: `act.${item.act ?? 'working'}`,
       ...(item.query ? { query: item.query } : {}),
       ...(item.detail ? { detail: item.detail } : {}),
+      ...(item.output ? { output: item.output } : {}),
       ...(item.ask ? { ask: item.ask } : {}),
       ...(item.asset ? { asset: item.asset } : {}),
       ...(item.turnNo != null ? { turnNo: item.turnNo } : {}),

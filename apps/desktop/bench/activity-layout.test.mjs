@@ -49,21 +49,39 @@ test('activity rows and the hover toolbar stay aligned as the conversation chang
           const { y: clockY, right } = node.querySelector('.tabular-nums').getBoundingClientRect();
           const { top, height } = node.getBoundingClientRect();
           const { fontSize, fontWeight, lineHeight } = getComputedStyle(label);
-          return { top, height, x, y, clockY, right, fontSize, fontWeight, lineHeight };
+          /* Where the row sits in the conversation, whatever the view's scroll: a command's own line under the
+             header grows the content, and a view held at the latest line scrolls with it. */
+          const at = top + (node.closest('[data-activity-viewport]')?.scrollTop ?? 0);
+          return { top, height, at, x, y, clockY, right, fontSize, fontWeight, lineHeight };
         });
       };
-      const { x: statusLeft, ...before } = await geometry(status);
-      const summaryBox = await summary.boundingBox();
+      const contentBox = (locator) => locator.evaluate((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return { x, y: y + (node.closest('[data-activity-viewport]')?.scrollTop ?? 0), width, height };
+      });
+      const { x: statusLeft, height: statusHeight, at: statusAt, top: _top, y: _y, clockY: _clockY, ...before } = await geometry(status);
+      const summaryBox = await contentBox(summary);
       assert.equal(statusLeft, (await summary.locator('svg').first().boundingBox()).x, 'processing starts at the summary icon edge');
       await page.evaluate(() => window.activityFixture.addTool());
-      const { x: toolLabelLeft, ...during } = await geometry(tool);
+      const { x: toolLabelLeft, height: toolHeight, at: toolAt, top: toolTop, y: toolLabelY, clockY: toolClockY, ...during } = await geometry(tool);
       assert.equal((await tool.locator('svg').boundingBox()).x, statusLeft, 'the command icon starts at the same left edge');
       assert.equal(toolLabelLeft, (await summary.locator('[data-activity-label]').boundingBox()).x, 'command labels follow their icons');
-      assert.deepEqual(during, before, 'running a command keeps the vertical position, timer and typography');
-      assert.deepEqual(await summary.boundingBox(), summaryBox, 'the completed tool group remains above the active row');
+      assert.deepEqual(during, before, 'running a command keeps its timer and typography');
+      assert.equal(toolLabelY - toolTop, 0, 'the label sits on the header line');
+      assert.equal(toolClockY - toolTop, 0, 'the timer sits on the header line');
+      assert.ok(Math.abs(toolAt - statusAt) <= 1, 'the header line keeps its place in the conversation');
+      assert.ok(toolHeight > statusHeight, 'the command itself shows whole on a line under its label');
+      assert.equal(await tool.locator('[data-activity-detail]').innerText(), 'openfilm check', 'every word of the command is shown');
+      assert.deepEqual(await contentBox(summary), summaryBox, 'the completed tool group remains above the active row');
       await page.evaluate(() => window.activityFixture.finishTool());
-      assert.deepEqual(await geometry(status), { x: statusLeft, ...before }, 'processing returns to the same row after the command completes');
-      assert.deepEqual(await summary.boundingBox(), summaryBox, 'updating the tool count leaves its position alone');
+      const ended = await geometry(status);
+      assert.ok(Math.abs(ended.at - statusAt) <= 1, 'processing returns to the same place in the conversation');
+      assert.equal(ended.height, statusHeight, 'processing returns to the same row height after the command completes');
+      assert.deepEqual({ right: ended.right, fontSize: ended.fontSize, fontWeight: ended.fontWeight, lineHeight: ended.lineHeight },
+        before, 'processing keeps its typography');
+      assert.equal(ended.y - ended.top, 0, 'the status label sits on its header line');
+      assert.equal(ended.clockY - ended.top, 0, 'the status timer sits on its header line');
+      assert.deepEqual(await contentBox(summary), summaryBox, 'updating the tool count leaves its position alone');
       await page.close();
     }
     const configs = ['en', 'zh-CN'].flatMap((locale) => ['single', 'group', 'counts'].flatMap((scenario) => [
@@ -107,11 +125,16 @@ test('activity rows and the hover toolbar stay aligned as the conversation chang
             padding: style.padding, gap: style.gap };
         };
         return { row: box(node), label: box(node.querySelector('[data-activity-label]'), false),
-          detail: box(node.querySelector('span[title]'), false),
+          detail: box(node.querySelector('[data-activity-detail], span[title]'), false),
           icon: box(node.querySelector('svg') ?? node.parentElement.previousElementSibling) };
       });
       const runningStyle = await snapshot();
       const runningLabel = await header.innerText();
+      if (config.scenario === 'single') {
+        const detail = page.locator('[data-activity-id="command"] [data-activity-detail]');
+        assert.equal(await detail.innerText(), 'openfilm check --project example-with-a-long-folder-name', 'the whole command is shown, not clipped');
+        assert.ok(await detail.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), 'a command longer than the row wraps inside it');
+      }
       const beforeTool = await answer.boundingBox();
       const pendingHeight = (await pending.boundingBox()).height;
       await page.evaluate(() => window.activityFixture.finishTool());
@@ -131,12 +154,20 @@ test('activity rows and the hover toolbar stay aligned as the conversation chang
       if (config.scenario === 'single') assert.ok(Math.abs(replyShift) <= 1, 'finishing an isolated tool preserves the reply position');
       else assert.ok(replyShift <= 1, 'a tool joining the summary can only make the reply move up');
       assert.equal((await header.boundingBox()).height, pendingHeight, 'tool rows and summaries have the same header height');
+      /* The turn keeps its tallest height while it runs and takes its own again once it settles (useLiveTurnHold),
+         so with the view at the latest line the whole column moves down by that padding. What must not change is
+         where the reply sits in the conversation, and that the view is still at the latest line. */
+      const viewport = page.locator('[data-activity-viewport]');
       const before = await answer.boundingBox();
+      const beforeTop = await viewport.evaluate((node) => node.scrollTop);
       await page.evaluate(() => window.activityFixture.finish());
       await page.getByRole('status').waitFor({ state: 'hidden' });
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
       const after = await answer.boundingBox();
-      assert.ok(Math.abs(after.y - before.y) <= 1, `reply moved ${after.y - before.y}px at width ${config.width}`);
+      const afterTop = await viewport.evaluate((node) => node.scrollTop);
+      const moved = (after.y + afterTop) - (before.y + beforeTop);
+      assert.ok(Math.abs(moved) <= 1, `the reply moved ${moved}px in the conversation at width ${config.width}`);
+      assert.ok(await viewport.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight <= 2), 'the view is still at the latest line');
       assert.ok(await footerGap() <= 10, 'the finished reply keeps the same compact footer spacing');
       assert.equal(await page.getByText('I will check the project first.', { exact: true }).count(), 1, 'the turn just watched stays open when it finishes');
       await page.evaluate(() => window.activityFixture.next());
@@ -185,6 +216,30 @@ test('activity rows and the hover toolbar stay aligned as the conversation chang
       await page.waitForFunction(() => Boolean(window.activityFixture));
       const status = page.getByRole('status');
       const footer = page.locator('[data-turn-footer]');
+      if (config.scenario === 'thinking') {
+        /* A stretch of thought has a row of its own, which says it is thinking: no second line underneath. */
+        const thought = page.locator('[data-thought-row]');
+        await thought.waitFor({ state: 'visible' });
+        assert.equal(await status.count(), 0, 'a thought row leaves no duplicate status line');
+        assert.equal(await thought.locator('.text-sweep').innerText(), '正在思考');
+        const before = await thought.boundingBox();
+        await footer.hover();
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-turn-footer]')).opacity === '1');
+        assert.deepEqual(await thought.boundingBox(), before, 'hovering the toolbar never moves the thought row');
+        assert.equal(await footer.getByRole('button', { name: '复制回复', exact: true }).isVisible(), true, 'the copy button remains available below the thought row');
+        assert.equal(await footer.getByText('Auto', { exact: true }).isVisible(), true, 'the full model label remains visible');
+        const answer = page.getByText('Final answer anchor.', { exact: true });
+        const replyBefore = await answer.boundingBox();
+        await page.evaluate(() => window.activityFixture.finishTool());
+        await page.waitForFunction(() => !document.querySelector('[data-thought-row] .text-sweep'));
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        assert.equal(await status.count(), 0, 'a finished thought leaves no status line either');
+        const replyAfter = await answer.boundingBox();
+        assert.ok(Math.abs(replyBefore.y - replyAfter.y) <= 1, 'a thought that ends does not move the reply');
+        assert.ok((await footer.boundingBox()).y - replyAfter.y - replyAfter.height <= 10, 'no spare line above the toolbar');
+        await page.close();
+        continue;
+      }
       await status.waitFor({ state: 'visible' });
       const before = await status.boundingBox();
       const label = await status.locator('.text-sweep').innerText();
@@ -207,17 +262,34 @@ test('activity rows and the hover toolbar stay aligned as the conversation chang
       assert.equal(await footer.getByText('Auto', { exact: true }).isVisible(), true, 'the full model label remains visible');
       const modelBox = await footer.getByText('Auto', { exact: true }).boundingBox();
       assert.ok(modelBox.x + modelBox.width <= footerBox.x + footerBox.width, 'the model label fits within the toolbar');
-      if (config.scenario === 'thinking') {
-        assert.equal(await footer.getByRole('button', { name: '复制回复', exact: true }).isVisible(), true, 'the copy button remains available below the status');
-        const answer = page.getByText('Final answer anchor.', { exact: true });
-        const replyBefore = await answer.boundingBox();
-        await page.evaluate(() => window.activityFixture.finishTool());
-        await page.getByRole('status', { includeHidden: true }).waitFor({ state: 'detached' });
-        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-        const replyAfter = await answer.boundingBox();
-        assert.ok(Math.abs(replyBefore.y - replyAfter.y) <= 1, 'removing an empty status does not move the reply');
-        assert.ok((await footer.boundingBox()).y - replyAfter.y - replyAfter.height <= 10, 'an empty status leaves no spare line above the toolbar');
-      }
+      await page.close();
+    }
+    for (const locale of ['en', 'zh-CN']) {
+      const page = await browser.newPage({ viewport: { width: 800, height: 800 }, reducedMotion: 'reduce' });
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.addInitScript(() => {
+        window.openfilmDesktop = { developer: { get: async () => ({ logs: false, changes: false }), onChange: () => () => {} } };
+      });
+      await page.goto(`http://127.0.0.1:${port}/activity-layout?${new URLSearchParams({ scenario: 'output', width: 440, height: 620, locale })}`);
+      await page.waitForFunction(() => Boolean(window.activityFixture));
+      /* every stretch of thought has a row; the running one says so, and no status line repeats it */
+      assert.equal(await page.locator('[data-thought-row]').count(), 2, 'each stretch of thought has its own row');
+      assert.equal(await page.getByRole('status').count(), 0, 'a running thought leaves no duplicate status line');
+      /* what a tool printed opens under its row, closed until asked for */
+      assert.equal(await page.locator('pre').count(), 0, 'the output starts closed');
+      await page.locator('[data-activity-id="read"]').click();
+      const show = page.getByRole('button', { name: locale === 'zh-CN' ? '查看输出' : 'Show output' });
+      assert.equal(await show.count(), 2, 'each tool that printed something offers its output');
+      await show.first().click();
+      const printed = page.locator('pre').first();
+      await printed.waitFor({ state: 'visible' });
+      assert.match(await printed.innerText(), /还差一个/);
+      assert.equal(await page.getByRole('button', { name: locale === 'zh-CN' ? '收起输出' : 'Hide output' }).count(), 1, 'the open one can be closed again');
+      /* a finished stretch of thought says how long it took and opens to the agent's own words */
+      await page.locator('[data-thought-row]').first().getByRole('button').click();
+      await page.getByText('The film is one page.').waitFor({ state: 'visible' });
+      assert.deepEqual(errors, []);
       await page.close();
     }
   } finally {

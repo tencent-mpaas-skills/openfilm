@@ -18,6 +18,22 @@
  *                 erased from a video clip
  *   dub           a video clip dubbed into     --src --out --lang
  *                 another language
+ *   enhance       a blurry or small clip made   --src --out --resolution --codec --fps --max-video-bitrate
+ *                 clearer (super-resolution)
+ *   transcode     a clip transcoded smaller     --src --out --resolution --codec --fps --max-video-bitrate
+ *                                               --remove-audio --compress-type
+ *   color         a clip's colors enhanced      --src --out --level
+ *   privacy       faces or plates masked in a   --src --out --target --effect
+ *                 clip
+ *   interpolate   a clip's frame rate raised    --src --out --fps --resolution --codec --max-video-bitrate
+ *   image-repair  a picture's defects repaired  --src --out
+ *   image-upscale a picture made larger         --src --out --mode --percent --width --height --long-side --short-side
+ *   image-outpaint a picture extended outward   --src --out --aspect-ratio --width --height
+ *   image-cutout  a picture's background out    --src --out --version
+ *   image-erase   something erased from a       --src --out --prompt
+ *                 picture by prompt
+ *   image-beauty  a portrait retouched by       --src --out --prompt
+ *                 prompt
  *   image-search  find pictures on the web     --out --prompt --n
  *   video-search  find video clips on the web  --out --prompt --n --orientation
  *   image         make a picture               --out --prompt --ratio --quality --transparent
@@ -31,7 +47,7 @@
  */
 
 /**
- * @typedef {'voice' | 'tts' | 'sts' | 'clone' | 'design' | 'sfx' | 'music' | 'asr' | 'cutout' | 'erase' | 'dub' | 'image-search' | 'video-search' | 'image' | 'video' | 'translate' | 'web-search' | 'web-fetch'} Verb
+ * @typedef {'voice' | 'tts' | 'sts' | 'clone' | 'design' | 'sfx' | 'music' | 'asr' | 'cutout' | 'erase' | 'dub' | 'enhance' | 'transcode' | 'color' | 'privacy' | 'interpolate' | 'image-repair' | 'image-upscale' | 'image-outpaint' | 'image-cutout' | 'image-erase' | 'image-beauty' | 'image-search' | 'video-search' | 'image' | 'video' | 'translate' | 'web-search' | 'web-fetch'} Verb
  */
 
 /**
@@ -110,15 +126,35 @@
  * What a picture or clip model makes, as Studio's canvas offers it (nothing said: the canvas offers the usual):
  * `ratios`, its shapes; `seconds`, a clip's lengths (a range in whole seconds) or `only` some; `refs`, the most pictures
  * it is made from (`--ref` for a picture, `--input-reference` for a clip; 0: none); `frames`, a clip from a first (and
- * last) frame, or just a first frame (optional or required); `qualities`, a picture's `--quality`, the finest last;
+ * last) frame, or just a first frame (optional or required); `untimed`, a clip with no length setting (the canvas
+ * hides its length picker and sends no `--duration`); `reconstruct`, a video model that turns a wired-in clip into a
+ * new clip of the same motion (WAND-Vega-Previs Pro's video-to-white-model), the clip used as the source, not a
+ * reference; `qualities`, a picture's `--quality`, the finest last;
  * `needs`, a clip made only from another clip (`--video`) or a recording spoken (`--audio`); `voice`, a clip that also takes a recording of whose voice speaks in it
  * (`--voice`); `clip`, one that also takes a clip to continue or change (`--video`); `sizes`, a picture's `--size` or
- * a clip's `--resolution`, as it makes them; `transparent`, a picture with no background (`--transparent`); `formats`,
+ * a clip's `--resolution`, as it makes them; `counts`, how many a picture may be made at once (each a run of its own,
+ * the counts the model takes); `transparent`, a picture with no background (`--transparent`); `formats`,
  * a picture's `--format` beyond PNG (gif, svg); `mask` and `markup`, a picture redrawn where a mask leaves it clear
- * (`--mask`) or where changes are drawn on it (`--markup`).
+ * (`--mask`) or where changes are drawn on it (`--markup`). A clip model may also say `modes` (the ways it makes
+ * clips), `byMode` (what each form takes: its shapes, lengths, sizes and reference caps), `defaultRatio` and
+ * `customRatios` (any `宽:高`), `targetSeconds` (a length field in seconds, 30 to 2700, instead of `--duration`),
+ * `promptMax`, `openUrl` (media that must be public URLs when the run cannot link files) and `control` (an image and a
+ * motion clip together, the clip's motion driving the image).
+ * @typedef {{
+ *   ratios?: string[], defaultRatio?: string, ratioRequired?: boolean, seconds?: [number, number], only?: number[],
+ *   defaultSeconds?: number, sizes?: string[], defaultResolution?: string, refs?: number,
+ *   frames?: boolean | 'first' | 'first-required', clip?: number, voice?: number, voiceNeedsVisual?: boolean,
+ *   promptMax?: number, promptRequired?: boolean,
+ * }} ModeSpec
  * @typedef {{
  *   workflowAudio?: boolean,
+ *   untimed?: boolean,
+ *   reconstruct?: boolean,
+ *   modes?: ('text' | 'omni' | 'first' | 'firstLast' | 'refs')[],
+ *   byMode?: Partial<Record<'text' | 'omni' | 'first' | 'firstLast' | 'refs', ModeSpec>>,
  *   ratios?: string[],
+ *   defaultRatio?: string,
+ *   customRatios?: boolean,
  *   seconds?: [number, number],
  *   only?: number[],
  *   refs?: number,
@@ -131,7 +167,17 @@
  *   framedMaxSeconds?: number,
  *   referenceMaxSeconds?: number,
  *   sizes?: string[],
+ *   counts?: number[],
  *   defaultResolution?: string,
+ *   targetSeconds?: [number, number],
+ *   promptMax?: number,
+ *   promptRequired?: boolean,
+ *   promptWeighted?: { ascii: number, other: number },
+ *   openUrl?: ('image' | 'video' | 'audio')[],
+ *   mixed?: boolean,
+ *   maxItems?: number,
+ *   refsWithClip?: number,
+ *   control?: boolean,
  *   transparent?: boolean,
  *   formats?: string[],
  *   mask?: boolean,

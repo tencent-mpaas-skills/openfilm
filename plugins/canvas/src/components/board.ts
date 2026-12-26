@@ -6,6 +6,8 @@
 import React from 'react';
 import type { Edge, Node } from '@xyflow/react';
 import type { RedrawStart } from './redraw';
+import type { VideoToolVerb } from '../lib/canvas-video-tools';
+import type { ImageToolVerb } from '../lib/canvas-image-tools';
 import type { PictureSource } from '../lib/picture-mentions';
 import { AUDIO_W, CARD_H, CUT_W, FILE_W, MAKE_MEDIA, NOTE_H, NOTE_W, cardWidth, makeSize, readCanvasDoc, wireSources, withVersion, type CanvasDoc, type CanvasNode, type GroupColor, type MakeKind, type MakeOptions, type MediaOf, type ModelSpec, receiptOf, madePath, madeFits } from '../lib/canvas';
 import type { CatalogModel, MediaSources, Pays, ProjectFile as WorkspaceResource, ProvidersState, Way } from 'openfilm/studio';
@@ -277,6 +279,10 @@ export function allChoicesFor(state: ProvidersState | null, kind: MakeKind): Cho
 export const eraseChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'erase' as MakeKind);
 /** The models that dub a clip into another language (`get dub`), connected now: asked by its verb, as erase is. */
 export const dubChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'dub' as MakeKind);
+/** The models that work on a clip with a 视频工具 (`get enhance`, `transcode`, `color`, `privacy`, `interpolate`), connected now: asked by its verb, as erase is. */
+export const videoToolChoices = (state: ProvidersState | null, verb: VideoToolVerb): Choice[] => choicesFor(state, verb as MakeKind);
+/** The models that work on a picture with an 图片工具 (`get image-repair`, ...), connected now: asked by its verb, as erase is. */
+export const imageToolChoices = (state: ProvidersState | null, verb: ImageToolVerb): Choice[] => choicesFor(state, verb as MakeKind);
 /** The models that clone a voice from a recording (`get clone`), connected now: asked by its verb, as erase is. */
 export const cloneChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'clone' as MakeKind);
 /** The models that design a voice from words (`get design`), connected now: asked by its verb, as erase is. */
@@ -434,7 +440,7 @@ export function makeTitle(t: (key: string) => string, data: { preset?: string; m
 }
 
 /** What is wired into a node, in its order, as its panel shows it. */
-export interface InputView { edge: string; from: string; text?: string; path?: string; media?: 'image' | 'video' | 'audio'; voice?: string }
+export interface InputView { edge: string; from: string; text?: string; path?: string; media?: 'image' | 'video' | 'audio' | 'file'; voice?: string }
 
 /** What is wired into `id`, in its wires' order (then as they were drawn), with the wire each comes by. */
 export function inputViews(nodes: readonly BoardNode[], edges: readonly Edge[], id: string, mediaOf: MediaOf): InputView[] {
@@ -490,6 +496,18 @@ export interface Board {
   /** the models that dub a clip into another language, connected now; one dubs a clip into a new one beside it, in `lang` */
   dubs: Choice[];
   dub: (id: string, path: string, choice: Choice, lang: 'zh' | 'en') => void;
+  /** the models that work on a clip with the 视频工具 (`get enhance`, `transcode`, `color`, `privacy`, `interpolate`), connected now */
+  enhancers: Choice[];
+  transcoders: Choice[];
+  colorists: Choice[];
+  maskers: Choice[];
+  interpolators: Choice[];
+  /** a video tool's settings window opened for a clip: its node is made beside it, wired from it, when confirmed */
+  openVideoTool: (id: string, path: string, verb: VideoToolVerb) => void;
+  /** the models that work on a picture with the 图片工具 (`get image-repair`, `image-upscale`, `image-outpaint`, `image-cutout`, `image-erase`, `image-beauty`), connected now */
+  imageTools: (verb: ImageToolVerb) => Choice[];
+  /** an image tool's settings window opened for a picture: its node is made beside it, wired from it, when confirmed */
+  openImageTool: (id: string, path: string, verb: ImageToolVerb) => void;
   /** the models that clone a voice from a recording (`get clone`), connected now; one clones it into a private voice */
   cloners: Choice[];
   clone: (id: string, path: string, choice: Choice, text: string) => void;
@@ -532,6 +550,8 @@ export interface Board {
   error: (id: string) => string | undefined;
   stale: ReadonlySet<string>;
   unused: ReadonlyMap<string, number>;
+  /** why the node's request as it is wired now cannot be made (too many or the wrong files, an unsupported setting) */
+  makeError: (id: string) => string | undefined;
   make: (id: string) => void;
   stop: (id: string) => void;
   /** what is wired into a node, in order; a wire taken out */

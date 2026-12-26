@@ -75,7 +75,7 @@ import { mediaInput } from './media-input.mjs';
  * a recording (`speech`) or a picture. `optIn`: listed, and passed on, only while the provider that serves the verb
  * says it takes it (its `takes`, providers/contract.mjs); for every other provider it is neither shown nor sent.
  * @typedef {{ value?: string, required?: boolean, repeat?: boolean | 'many', choices?: string[], min?: number, max?: number,
- *   integer?: boolean, default?: string | number, alias?: string, path?: 'speech' | 'picture' | 'clip', optIn?: boolean }} Option
+ *   integer?: boolean, default?: string | number, alias?: string, path?: 'speech' | 'picture' | 'clip' | 'file', optIn?: boolean }} Option
  * @typedef {{ help: string, dir?: string, timeoutSec: number, options: Record<string, Option> }} VerbSpec
  */
 
@@ -158,6 +158,71 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
     dir: 'assets/video', timeoutSec: 3600,
     options: { src: { value: 'path', required: true, path: 'clip' }, out, lang: { value: 'code', required: true, choices: ['zh', 'en'] } },
   },
+  enhance: {
+    help: 'Enhance a video clip in the project with model-based super-resolution: blurry, noisy or compressed footage is rebuilt into a clearer clip, as long as the clip. Takes a clip of the project; returns the enhanced clip\'s path and size. --resolution 宽x高 sets the output size (1920x1080; both sides 128 to 8192; keeps the source size without it), --codec H264, H265 or AV1, --fps 1 to 120 (30 by default), --max-video-bitrate in kbps (128 to 35000). May use credits from the selected service and take many minutes.',
+    dir: 'assets/video', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'clip' }, out, resolution: { value: '宽x高' }, codec: { value: 'codec' },
+      fps: { value: 'fps', min: 1, max: 120, integer: true }, 'max-video-bitrate': { value: 'kbps', min: 128, max: 35000, integer: true } },
+  },
+  transcode: {
+    help: 'Transcode and compress a video clip in the project: a lighter clip at the same quality. Takes a clip of the project; returns the transcoded clip\'s path and size. --compress-type standard_compress (default) or ultra_compress (smaller, slower, costs more; output short side over 480 pixels), --resolution 宽x高 (1920x1080; both sides 128 to 8192; keeps the source size without it), --codec H264, H265 or AV1, --fps 1 to 120 (keeps the source rate without it), --max-video-bitrate in kbps (128 to 35000), --remove-audio drops the sound. May use credits from the selected service and take many minutes.',
+    dir: 'assets/video', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'clip' }, out, resolution: { value: '宽x高' }, codec: { value: 'codec' },
+      fps: { value: 'fps', min: 1, max: 120, integer: true }, 'max-video-bitrate': { value: 'kbps', min: 128, max: 35000, integer: true },
+      'remove-audio': {}, 'compress-type': { value: 'type', choices: ['standard_compress', 'ultra_compress'] } },
+  },
+  color: {
+    help: 'Enhance the color of a video clip in the project: color casts fixed and saturation, contrast and brightness tuned to look truer and richer, as long as the clip. --level Weak (default, gentle), Normal or Strong (bolder, may look stylised). Takes a clip of the project; returns the enhanced clip\'s path and size. May use credits from the selected service and take many minutes.',
+    dir: 'assets/video', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'clip' }, out, level: { value: 'level', choices: ['Weak', 'Normal', 'Strong'] } },
+  },
+  privacy: {
+    help: 'Mask private things in a video clip in the project: faces (and licence plates) found in the picture and blurred or mosaicked, as long as the clip. --target Face (default) or FacePlate (faces and licence plates), --effect Blur (default) or Mosaic. Takes a clip of the project; returns the masked clip\'s path and size. May use credits from the selected service and take many minutes.',
+    dir: 'assets/video', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'clip' }, out,
+      target: { value: 'target', choices: ['Face', 'FacePlate'] }, effect: { value: 'effect', choices: ['Blur', 'Mosaic'] } },
+  },
+  interpolate: {
+    help: 'Interpolate a video clip in the project to a higher frame rate: frames added in between so motion looks smoother, as long as the clip. --fps the target frame rate (1 to 120, required; must be above the source rate to add frames), --resolution 宽x高 (1920x1080; both sides 128 to 8192, short side at most 2160; keeps the source size without it), --codec H264, H265 or AV1, --max-video-bitrate in kbps (128 to 35000). Takes a clip of the project; returns the interpolated clip\'s path and size. May use credits from the selected service and take many minutes.',
+    dir: 'assets/video', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'clip' }, out, fps: { value: 'fps', required: true, min: 1, max: 120, integer: true },
+      resolution: { value: '宽x高' }, codec: { value: 'codec' }, 'max-video-bitrate': { value: 'kbps', min: 128, max: 35000, integer: true } },
+  },
+  'image-repair': {
+    help: 'Repair a picture in the project: scratches, stains, noise, blur and other defects are found and restored by the model, with nothing to set. Takes a picture of the project; returns the repaired picture\'s path and size. May use credits from the selected service and take some time.',
+    dir: 'assets/image', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'picture' }, out },
+  },
+  'image-upscale': {
+    help: 'Upscale a picture in the project (super-resolution): a low-resolution or blurry picture is enlarged with its detail and texture rebuilt. --mode percent (default) scales by --percent (1 to 10, decimals allowed); --mode aspect fits the target long or short side into the larger rectangle (--long-side and --short-side, 1 to 10240 pixels); --mode fixed scales to --width and --height (1 to 10240 pixels). Takes a picture of the project; returns the upscaled picture\'s path and size. May use credits from the selected service and take some time.',
+    dir: 'assets/image', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'picture' }, out,
+      mode: { value: 'mode', choices: ['percent', 'aspect', 'fixed'] }, percent: { value: 'times', min: 1, max: 10 },
+      width: { value: 'n', min: 1, max: 10240, integer: true }, height: { value: 'n', min: 1, max: 10240, integer: true },
+      'long-side': { value: 'n', min: 1, max: 10240, integer: true }, 'short-side': { value: 'n', min: 1, max: 10240, integer: true } },
+  },
+  'image-outpaint': {
+    help: 'Extend a picture in the project outward (outpainting): the area around it is filled in to continue the picture, its style and details naturally, with the original kept. --aspect-ratio one of 1:1, 3:2, 2:3, 3:4, 4:3, 4:5, 5:4, 9:16, 16:9 or 21:9; --width and/or --height (128 to 4096 pixels, and the shorter side at most 2048 when both are given). Takes a picture of the project; returns the extended picture\'s path and size. May use credits from the selected service and take some time.',
+    dir: 'assets/image', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'picture' }, out,
+      'aspect-ratio': { value: 'ratio', choices: ['1:1', '3:2', '2:3', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] },
+      width: { value: 'n', min: 128, max: 4096, integer: true }, height: { value: 'n', min: 128, max: 4096, integer: true } },
+  },
+  'image-cutout': {
+    help: 'Take the background out of a picture in the project with AI cutout: the subject is separated with natural edges as a transparent PNG. --version 1.0-lite (basic, fastest) or 1.0-flash (standard, quality and speed balanced). Takes a picture of the project; returns the cut-out picture\'s path and size. May use credits from the selected service and take some time.',
+    dir: 'assets/image', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'picture' }, out, version: { value: 'version', required: true, choices: ['1.0-lite', '1.0-flash'] } },
+  },
+  'image-erase': {
+    help: 'Erase something from a picture in the project described in words: the model finds it, removes it and fills in the background. --prompt what to erase, such as "擦除画面右下角的水印" (required; name the kind of thing — text, watermark, logo or object — and roughly where it is). Takes a picture of the project; returns the erased picture\'s path and size. May use credits from the selected service and take some time.',
+    dir: 'assets/image', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'picture' }, out, prompt: { value: 'text', required: true } },
+  },
+  'image-beauty': {
+    help: 'Retouch a portrait in the project as described in words: the model applies the beauty requests, keeping facial features and composition. --prompt what to enhance, such as "皮肤磨平一些，整体提亮" (required; no numeric settings needed). Takes a picture of the project; returns the retouched picture\'s path and size. May use credits from the selected service and take some time.',
+    dir: 'assets/image', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'picture' }, out, prompt: { value: 'text', required: true } },
+  },
   'image-search': {
     help: 'Find pictures on the web and download them (1 to 8). Returns their paths and sizes.',
     dir: 'assets/image', timeoutSec: 300,
@@ -170,23 +235,25 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
       orientation: { value: 'orientation', choices: ['landscape', 'portrait', 'square'] } },
   },
   image: {
-    help: 'Make one picture, or a new one from pictures in the project (--ref, up to 16; with --mask, a PNG whose transparent part is what is redrawn of the first; or --markup, a transparent PNG the size of the first with what to change drawn or written on it). --quality low is quick and costs least, max is finest and slowest; --size 1k, 2k or 4k. --format gif makes a looping animation of --frames (2 to 16) frames of --frame-ms each: a GIF clip plays its frames by the film\'s time, looping, so one round lasts frames × frame-ms. --format svg makes a vector picture from the prompt alone, its shapes elements a page can change. Returns its path and size.',
+    help: 'Make one picture, or a new one from pictures in the project (--ref, as many as the model takes; with --mask, a PNG whose transparent part is what is redrawn of the first; or --markup, a transparent PNG the size of the first with what to change drawn or written on it). --quality low is quick and costs least, max is finest and slowest; --size 1k, 1.5k, 2k, 3k, 4k, 8k or 1080p, as the model makes them. --format gif makes a looping animation of --frames (2 to 16) frames of --frame-ms each: a GIF clip plays its frames by the film\'s time, looping, so one round lasts frames × frame-ms. --format svg makes a vector picture from the prompt alone, its shapes elements a page can change. Returns its path and size.',
     dir: 'assets/image', timeoutSec: 300,
-    options: { out, prompt, ratio: { value: 'ratio', choices: ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9'], default: '3:2' },
+    options: { out, prompt, ratio: { value: 'ratio', choices: ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9', 'auto'], default: '3:2' },
       quality: { value: 'level', choices: ['low', 'medium', 'high', 'xhigh', 'max'], default: 'low' },
-      size: { value: 'size', choices: ['1k', '2k', '4k'], default: '1k' }, transparent: {},
+      size: { value: 'size', choices: ['1k', '1.5k', '2k', '3k', '4k', '8k', '1080p'], default: '1k' }, transparent: {},
       ref: { value: 'path', path: 'picture', repeat: true }, mask: { value: 'path', path: 'picture' }, markup: { value: 'path', path: 'picture' },
       format: { value: 'format', choices: ['png', 'gif', 'svg'], default: 'png' },
       frames: { value: 'n', min: 2, max: 16, integer: true, default: 9 }, 'frame-ms': { value: 'ms', min: 20, max: 2000, integer: true, default: 200 } },
   },
   video: {
-    help: 'Make one video clip. --resolution 480p to 4K, as the model makes them (720p, or its nearest, when not asked): a bigger one costs more. Returns src, dur, its size and preview frames. It spends a lot: the person confirms it in Studio first (--yes when they already agreed). The same request again returns the same clip; --force makes a new one. A person who speaks on screen speaks in the clip, the voice and the lips made together, never a voice laid over a clip made without it: write the words in the prompt, in quotes, and keep the clip\'s own sound (--voice gives a recording of whose voice it is, the same across clips); or give a recording with --audio and the lips follow it word for word (at fal: omnihuman-v2 or kling-avatar-v2 from a picture of the person, --first-frame; sync-3 for a clip, --video). --video makes it from a clip in the project, trimmed to the part to make again (references/ is the place for another\'s footage); what it keeps is the model\'s way, chosen with --model: at fal, kling-o3-edit changes what the prompt names and keeps the rest; kling-o3-reference makes a new clip with its camera and motion; seedance-2.0 takes it as a reference (@Video1 in the prompt); luma-ray-3.2 redraws it, its performance kept; minimax-h3-max-recast puts the people of --input-reference in place of its own, one picture each; at OpenRouter, Seedance, HeyGen Video and Muse Video 2 take it as a reference too, given a web address (OpenFilm\'s service gives one; your own key cannot); at Google and OpenRouter, gemini-omni-1.2-flash edits it as the prompt says, or continues it when the prompt asks (a clip of 15 s at most to edit, 30 s in all once continued; --duration: the 3 to 10 s a continuation adds, else the clip\'s own length).',
+    help: 'Make one video clip. --resolution 480p to 4K, as the model makes them (its default when not asked): a bigger one costs more. --duration is seconds (0 to 60, as the model makes them); a model that plans to a length instead takes --target-seconds. Returns src, dur, its size and preview frames. It spends a lot: the person confirms it in Studio first (--yes when they already agreed). The same request again returns the same clip; --force makes a new one. A person who speaks on screen speaks in the clip, the voice and the lips made together, never a voice laid over a clip made without it: write the words in the prompt, in quotes, and keep the clip\'s own sound (--voice gives a recording of whose voice it is, the same across clips); or give a recording with --audio and the lips follow it word for word (at fal: omnihuman-v2 or kling-avatar-v2 from a picture of the person, --first-frame; sync-3 for a clip, --video). --video makes it from a clip in the project, trimmed to the part to make again (references/ is the place for another\'s footage); what it keeps is the model\'s way, chosen with --model: at fal, kling-o3-edit changes what the prompt names and keeps the rest; kling-o3-reference makes a new clip with its camera and motion; seedance-2.0 takes it as a reference (@Video1 in the prompt); luma-ray-3.2 redraws it, its performance kept; minimax-h3-max-recast puts the people of --input-reference in place of its own, one picture each; at OpenRouter, Seedance, HeyGen Video and Muse Video 2 take it as a reference too, given a web address (OpenFilm\'s service gives one; your own key cannot); at Google and OpenRouter, gemini-omni-1.2-flash edits it as the prompt says, or continues it when the prompt asks (a clip of 15 s at most to edit, 30 s in all once continued; --duration: the 3 to 10 s a continuation adds, else the clip\'s own length).',
     dir: 'assets/video', timeoutSec: 1200,
-    options: { out, prompt, force: {}, duration: { value: 'seconds', min: 1, max: 30, integer: true, default: 5 },
-      resolution: { value: 'size', choices: ['360p', '480p', '720p', '768p', '1080p', '2K', '4K'] },
-      'aspect-ratio': { value: 'ratio', choices: ['16:9', '9:16', '4:3', '3:4', '1:1', '21:9', '9:21', '3:2', '2:3', 'adaptive'] },
+    options: { out, prompt: { value: 'text' }, force: {}, duration: { value: 'seconds', min: 0, max: 60, integer: true, default: 5 },
+      resolution: { value: 'size', choices: ['360p', '480p', '540p', '720p', '768p', '1080p', '2K', '4K'] },
+      'aspect-ratio': { value: 'ratio', choices: ['16:9', '9:16', '4:3', '3:4', '1:1', '21:9', '9:21', '3:2', '2:3', 'adaptive', 'auto'] },
+      'target-seconds': { value: 'seconds', min: 30, max: 2700, integer: true },
       'first-frame': { value: 'path', path: 'picture' }, 'last-frame': { value: 'path', path: 'picture' },
-      'input-reference': { value: 'path', path: 'picture', repeat: true }, video: { value: 'path', path: 'clip', repeat: 'many' },
+      'input-reference': { value: 'path', path: 'file', repeat: true }, video: { value: 'path', path: 'clip', repeat: 'many' },
+      'character-orientation': { value: 'orientation', choices: ['image', 'video'] },
       audio: { value: 'path', path: 'speech' }, voice: { value: 'path', path: 'speech', repeat: 'many' } },
   },
   'web-search': {
@@ -222,7 +289,7 @@ const makers = (verb) => {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0] ?? 'no service here makes it yet';
 };
 /* Starting another paid take while a matching request is pending is an explicit choice. */
-for (const kind of ['tts', 'sts', 'clone', 'design', 'sfx', 'music', 'image', 'video', 'cutout', 'erase', 'dub', 'asr']) VERBS[kind].options.fresh = {};
+for (const kind of ['tts', 'sts', 'clone', 'design', 'sfx', 'music', 'image', 'video', 'cutout', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty', 'asr']) VERBS[kind].options.fresh = {};
 
 /** What is not connected here, which services make each, and where the person connects one. @param {string[]} verbs */
 const notConnected = (verbs) => `Not connected here: ${verbs.map((v) => `${v} (${makers(v)})`).join(', ')}. `
@@ -241,7 +308,7 @@ const NO_OWN_SERVICES = 'The person has added no services of their own. In Studi
 
 /** Each kind of media, in words (finding voices is part of voice-over). */
 const WORDS = /** @type {Record<string, string>} */ ({
-  tts: 'voice-over', sts: 'voice changing', clone: 'voice cloning', design: 'voice design', music: 'music', sfx: 'sound effects', asr: 'transcripts', cutout: 'backgrounds taken out', erase: 'subtitles and watermarks erased', dub: 'video dubbing and translation', image: 'images', 'image-search': 'image search', 'video-search': 'video search',
+  tts: 'voice-over', sts: 'voice changing', clone: 'voice cloning', design: 'voice design', music: 'music', sfx: 'sound effects', asr: 'transcripts', cutout: 'backgrounds taken out', erase: 'subtitles and watermarks erased', dub: 'video dubbing and translation', enhance: 'video super-resolution', transcode: 'video transcoding', color: 'video color enhancement', privacy: 'video privacy masking', interpolate: 'video frame interpolation', 'image-repair': 'image repair', 'image-upscale': 'image super-resolution', 'image-outpaint': 'image outpainting', 'image-cutout': 'AI cutouts', 'image-erase': 'image erasing', 'image-beauty': 'image retouching', image: 'images', 'image-search': 'image search', 'video-search': 'video search',
   video: 'video', translate: 'subtitle translation', 'web-search': 'web search',
 });
 /**
@@ -352,7 +419,8 @@ export async function checkArgs(root, verb, given, via) {
     }
     const typed = values.map((v) => {
       if (typeof v !== 'string' || !v.trim()) throw usage(`--${name} needs a value: ${flagHelp(name, option)}`);
-      if (option.choices && !option.choices.includes(v)) throw usage(`--${name} is one of ${option.choices.join(', ')}`);
+      const customRatio = name === 'aspect-ratio' && /^[1-9]\d{0,4}:[1-9]\d{0,4}$/.test(v);
+      if (option.choices && !option.choices.includes(v) && !customRatio) throw usage(`--${name} is one of ${option.choices.join(', ')}`);
       if (option.min === undefined) return v;
       const n = Number(v);
       if (!Number.isFinite(n) || (option.integer && !Number.isInteger(n)) || n < option.min || n > /** @type {number} */ (option.max)) {
@@ -377,15 +445,15 @@ export async function checkArgs(root, verb, given, via) {
   }
   if (typeof args.from === 'number' && typeof args.to === 'number' && !(args.to - args.from >= STS_LEAST_S)) throw usage(`--to comes at least ${STS_LEAST_S} s after --from`);
   if (args['last-frame'] && !args['first-frame']) throw usage('--last-frame needs --first-frame');
-  if (args['first-frame'] && args['input-reference']) throw usage('--first-frame and --input-reference do not go together');
   return args;
 }
 
-/** A file of the project the option names, of the kind it wants. @param {string} root @param {string} rel @param {string} name @param {'speech' | 'picture' | 'clip'} want */
+/** A file of the project the option names, of the kind it wants. @param {string} root @param {string} rel @param {string} name @param {'speech' | 'picture' | 'clip' | 'file'} want */
 async function projectFile(root, rel, name, want) {
   let abs;
   try { abs = readable(root, rel); } catch { throw usage(`--${name} ${rel} is not a path inside the project`); }
   if (!(await stat(abs).catch(() => null))?.isFile()) throw usage(`--${name} ${rel} is not in the project`);
+  if (want === 'file') return;
   const kind = clipKind(rel);
   if (want === 'speech' ? kind !== 'sound' && kind !== 'video' : want === 'clip' ? kind !== 'video' : kind !== 'still') {
     throw usage(`--${name} wants ${want === 'speech' ? 'a sound or video file' : want === 'clip' ? 'a video file' : 'a picture'}; ${basename(rel)} is not one`);
@@ -394,6 +462,176 @@ async function projectFile(root, rel, name, want) {
   if (want === 'speech' && relative(root, abs).split(sep).some((part) => part.startsWith('.'))) {
     throw usage(`--${name} ${rel} belongs to the tools (a name starting with a dot), and its transcript would go beside it: copy it elsewhere in the project first`);
   }
+}
+
+/** A flag's values as a list of strings (one value, repeated, or none). @param {unknown} value @returns {string[]} */
+const valuesOf = (value) => (Array.isArray(value) ? value : value === undefined || value === null || value === '' ? [] : [value]).filter((v) => typeof v === 'string' && v);
+
+/** Whether a video model's spec carries its own limits (the TokenHub guides' specs do; other models keep the usual checks). @param {any} spec */
+const isStrictVideoSpec = (spec) => Boolean(spec && (spec.modes || spec.byMode || spec.promptRequired !== undefined || spec.targetSeconds || spec.untimed || spec.reconstruct || spec.openUrl || spec.customRatios || spec.control));
+const joinOr = (/** @type {string[]} */ items) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`);
+
+/**
+ * A video model's own limits, checked before the person is asked to confirm a clip (a model's spec carries `modes`,
+ * `byMode`, `untimed`, `targetSeconds`, `openUrl`, `customRatios`, prompt caps and reference caps). Models without
+ * them keep the usual provider checks.
+ * @param {any} videoSpec @param {string} modelId @param {string} modelName @param {{ id: string, name: string }} provider
+ * @param {Record<string, unknown>} args @param {Record<string, unknown>} given
+ */
+function checkVideoArgs(videoSpec, modelId, modelName, provider, args, given) {
+  if (!videoSpec) return;
+  const strict = isStrictVideoSpec(videoSpec);
+  const targetGiven = given['target-seconds'] !== undefined;
+  if (targetGiven && !videoSpec.targetSeconds) throw usage(`--target-seconds: ${modelName} takes no target length.`);
+  if (!strict) return;
+  const explicitDuration = given.duration !== undefined;
+  const askedDuration = typeof args.duration === 'number' ? args.duration : Number(args.duration);
+  const first = typeof args['first-frame'] === 'string' ? args['first-frame'] : '';
+  const last = typeof args['last-frame'] === 'string' ? args['last-frame'] : '';
+  const refs = valuesOf(args['input-reference']);
+  const clips = valuesOf(args.video);
+  const voices = valuesOf(args.voice);
+  const audio = typeof args.audio === 'string' ? args.audio : '';
+  const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
+  const askedResolution = typeof args.resolution === 'string' ? args.resolution : '';
+  const askedRatio = typeof args['aspect-ratio'] === 'string' ? args['aspect-ratio'] : '';
+  if (audio) throw usage(`--audio: ${modelName} takes no recording for lips to follow.`);
+  const openCheck = () => {
+    const open = videoSpec.openUrl ?? [];
+    let flag = '', src = '';
+    if (open.includes('image') && (first || last || refs.length)) { flag = first ? 'first-frame' : last ? 'last-frame' : 'input-reference'; src = first || last || refs[0]; }
+    else if (open.includes('video') && clips.length) { flag = 'video'; src = clips[0]; }
+    else if (open.includes('audio') && voices.length) { flag = 'voice'; src = voices[0]; }
+    if (flag) {
+      throw usage(`--${flag}: ${modelName} reads pictures, clips and recordings from web addresses (Base64 inline is not supported yet), so with your own ${provider.name} key it cannot reach ${src} on this computer: OpenFilm gives a file a web address only for runs on its own service. Use words alone, a public http(s) address, or run it on OpenFilm's service with credits.`);
+    }
+  };
+  if (!videoSpec.control && args['character-orientation'] !== undefined) throw usage(`--character-orientation: ${modelName} takes no character orientation.`);
+  if (videoSpec.control) {
+    if (explicitDuration) throw usage(`--duration: ${modelName} has no length setting: it follows the motion clip's length.`);
+    if (askedResolution && videoSpec.sizes && !videoSpec.sizes.includes(askedResolution)) throw usage(`--resolution: ${modelName} makes ${videoSpec.sizes.join(', ')} clips; ${askedResolution} is not one.`);
+    if (askedRatio) throw usage(`--aspect-ratio: ${modelName} follows the motion clip's shape: it takes no aspect-ratio.`);
+    const orientation = typeof args['character-orientation'] === 'string' ? args['character-orientation'] : '';
+    if (orientation && orientation !== 'image' && orientation !== 'video') throw usage(`--character-orientation: ${modelName} takes image or video; ${orientation} is not one.`);
+    if (!first) throw usage(`--first-frame: ${modelName} needs one image of the person with --first-frame.`);
+    if (last) throw usage(`--last-frame: ${modelName} takes one image as the person to move: there is no last frame.`);
+    if (refs.length) throw usage(`--input-reference: ${modelName} takes no reference pictures; give the person with --first-frame.`);
+    if (clips.length !== 1) throw usage(clips.length ? `--video: ${modelName} takes one motion reference clip; ${clips.length} were given.` : `--video: ${modelName} needs one motion reference clip with --video.`);
+    if (voices.length) throw usage(`--voice: ${modelName} takes no recording.`);
+    if (prompt && videoSpec.promptMax && prompt.length > videoSpec.promptMax) throw usage(`--prompt: ${modelName} takes prompts of at most ${videoSpec.promptMax} characters; this one has ${prompt.length}.`);
+    openCheck();
+    return;
+  }
+  const mode = first ? (last ? 'firstLast' : 'first') : (refs.length || clips.length || voices.length ? 'omni' : 'text');
+  const mixed = Boolean(videoSpec.mixed && first && (refs.length || clips.length || voices.length));
+  const effMode = mixed ? 'omni' : mode;
+  const eff = { ...videoSpec, ...(videoSpec.byMode?.[effMode] ?? (effMode === 'omni' ? videoSpec.byMode?.refs : undefined) ?? {}) };
+  if (videoSpec.modes && !videoSpec.modes.includes(effMode)) {
+    if (effMode === 'text') throw usage(`--prompt: ${modelName} makes no clip from words alone; give a picture with --first-frame or reference pictures with --input-reference.`);
+    if (effMode === 'first' || effMode === 'firstLast') throw usage(`--first-frame: ${modelName} takes no first frame for this kind of clip.`);
+    if (refs.length) throw usage(`--input-reference: ${modelName} takes no reference pictures.`);
+    if (clips.length) throw usage(`--video: ${modelName} takes no reference clip.`);
+    throw usage(`--voice: ${modelName} takes no reference recordings.`);
+  }
+  if (first && !last && videoSpec.frames !== true && videoSpec.frames !== 'first' && videoSpec.frames !== 'first-required' && !videoSpec.modes?.includes('first') && !videoSpec.modes?.includes('omni')) {
+    throw usage(`--first-frame: ${modelName} takes no first frame.`);
+  }
+  if (last && videoSpec.frames !== true) throw usage(`--last-frame: ${modelName} takes one picture as its first frame: there is no last frame.`);
+  if (first && (refs.length || clips.length || voices.length) && !videoSpec.mixed) {
+    if (refs.length) throw usage(`--input-reference: ${modelName} takes frames or reference pictures, not both: give one or the other.`);
+    if (clips.length) throw usage(`--video: ${modelName} takes frames or reference clips, not both: give one or the other.`);
+    throw usage(`--voice: ${modelName} takes frames or reference recordings, not both: give one or the other.`);
+  }
+  if (videoSpec.targetSeconds && explicitDuration) throw usage(`--duration: ${modelName} takes no --duration: set the length with --target-seconds.`);
+  if (explicitDuration) {
+    if (videoSpec.untimed) throw usage(`--duration: ${modelName} has no length setting.`);
+    if (!Number.isInteger(askedDuration)) throw usage(`--duration: ${modelName} takes whole seconds.`);
+    const only = eff.only ?? videoSpec.only;
+    if (only?.length && !only.includes(askedDuration)) throw usage(`--duration: ${modelName} makes ${joinOr(only.map(String))} second clips; ${askedDuration} is not one.`);
+    const range = eff.seconds ?? videoSpec.seconds;
+    if (range && (askedDuration < range[0] || askedDuration > range[1])) throw usage(`--duration: ${modelName} makes ${range[0]} to ${range[1]} second clips; ${askedDuration} is not one.`);
+    if (!only?.length && !range && !videoSpec.targetSeconds) throw usage(`--duration: ${modelName} takes no length setting.`);
+  }
+  if (askedResolution) {
+    const sizes = eff.sizes?.length ? eff.sizes : videoSpec.sizes ?? [];
+    if (sizes.length && !sizes.includes(askedResolution)) throw usage(`--resolution: ${modelName} makes ${sizes.join(', ')} clips; ${askedResolution} is not one.`);
+  }
+  if (askedRatio) {
+    if (videoSpec.customRatios) {
+      if (!/^[1-9]\d{0,4}:[1-9]\d{0,4}$/.test(askedRatio)) throw usage(`--aspect-ratio: ${modelName} takes 宽:高 such as 16:9; ${askedRatio} is not one.`);
+    } else {
+      const ratios = eff.ratios ?? videoSpec.ratios;
+      if (ratios !== undefined) {
+        if (!ratios.length) {
+          if (mode === 'first' || mode === 'firstLast') throw usage(`--aspect-ratio: ${modelName} keeps the shape of the first frame: it takes no aspect-ratio.`);
+          throw usage(`--aspect-ratio: ${modelName} takes no aspect ratio for this kind of clip; ${askedRatio} is not one.`);
+        }
+        if (!ratios.includes(askedRatio)) throw usage(`--aspect-ratio: ${modelName} makes ${ratios.join(', ')} clips; ${askedRatio} is not one.`);
+      }
+    }
+  } else if (eff.ratioRequired) {
+    throw usage(`--aspect-ratio: ${modelName} needs one of ${(eff.ratios ?? []).join(', ')} for this kind of clip.`);
+  }
+  if (targetGiven) {
+    const [lo, hi] = videoSpec.targetSeconds;
+    const n = typeof args['target-seconds'] === 'number' ? args['target-seconds'] : Number(args['target-seconds']);
+    if (!Number.isInteger(n) || n < lo || n > hi) throw usage(`--target-seconds: ${modelName} takes a whole number of seconds from ${lo} to ${hi}.`);
+  }
+  const maxPrompt = eff.promptMax ?? videoSpec.promptMax;
+  if (prompt && maxPrompt && prompt.length > maxPrompt) throw usage(`--prompt: ${modelName} takes prompts of at most ${maxPrompt} characters; this one has ${prompt.length}.`);
+  const weighted = eff.promptWeighted ?? videoSpec.promptWeighted;
+  if (prompt && weighted) {
+    let ascii = 0, other = 0;
+    for (const ch of prompt) { if ((ch.codePointAt(0) ?? 0) <= 0x7f) ascii += 1; else other += 1; }
+    if (ascii / weighted.ascii + other / weighted.other > 1) {
+      throw usage(`--prompt: ${modelName} takes prompts where 英文/${weighted.ascii} + 非英文/${weighted.other} is at most 1; this one is longer.`);
+    }
+  }
+  if (eff.promptRequired && !prompt) throw usage('--prompt is required.');
+  const refCap = eff.refs ?? videoSpec.refs ?? 0;
+  if (refs.length > refCap) {
+    throw usage(refCap === 0 ? `--input-reference: ${modelName} takes no reference pictures; ${refs.length} were given.`
+      : `--input-reference: ${modelName} takes at most ${refCap} reference picture${refCap === 1 ? '' : 's'}; ${refs.length} were given.`);
+  }
+  if (videoSpec.refsWithClip && clips.length && refs.length > videoSpec.refsWithClip) {
+    throw usage(`--input-reference: ${modelName} takes at most ${videoSpec.refsWithClip} reference pictures alongside a reference clip; ${refs.length} were given.`);
+  }
+  if (videoSpec.reconstruct && clips.length && refs.length) {
+    throw usage(`--input-reference: ${modelName} turns a clip into a white model without reference pictures; give a clip or reference pictures, not both.`);
+  }
+  const clipCap = videoSpec.reconstruct ? 1 : (eff.clip ?? videoSpec.clip ?? 0);
+  if (clips.length > clipCap) {
+    if (videoSpec.reconstruct) throw usage(`--video: ${modelName} takes 1 source clip: ${clips.length} were given.`);
+    throw usage(clipCap === 0 ? `--video: ${modelName} takes no reference clips; ${clips.length} were given.`
+      : `--video: ${modelName} takes at most ${clipCap} reference clip${clipCap === 1 ? '' : 's'}; ${clips.length} were given.`);
+  }
+  const voiceCap = eff.voice ?? videoSpec.voice ?? 0;
+  if (voices.length > voiceCap) {
+    throw usage(voiceCap === 0 ? `--voice: ${modelName} takes no reference recordings; ${voices.length} were given.`
+      : `--voice: ${modelName} takes at most ${voiceCap} reference recording${voiceCap === 1 ? '' : 's'}; ${voices.length} were given.`);
+  }
+  if (voices.length && eff.voiceNeedsVisual && !refs.length && !clips.length && !(videoSpec.mixed && first)) {
+    throw usage(`--voice: ${modelName} needs a reference picture or clip alongside the recording.`);
+  }
+  if (videoSpec.maxItems && refs.length + clips.length + voices.length > videoSpec.maxItems) {
+    throw usage(`${modelName} takes at most ${videoSpec.maxItems} reference items in all: ${refs.length + clips.length + voices.length} were given.`);
+  }
+  if (modelId === 'pixverse-video-v5.6' && explicitDuration && askedDuration === 10 && askedResolution === '1080p') {
+    throw usage(`--duration: ${modelName} at 1080p makes 5 or 8 second clips; 10 is not one.`);
+  }
+  if ((modelId === 'minimax-video-v2.3' || modelId === 'minimax-video-v2.3-fast') && explicitDuration && askedDuration === 10 && askedResolution === '1080p') {
+    throw usage(`--duration: ${modelName} at 1080P makes 6 second clips only; 10 is not one.`);
+  }
+  if (modelId === 'kling-video-o1' && explicitDuration && first && !last && !refs.length && !clips.length && askedDuration !== 5 && askedDuration !== 10) {
+    throw usage(`--duration: ${modelName} makes 5 or 10 second clips from a first frame alone; ${askedDuration} is not one.`);
+  }
+  if (modelId === 'kling-video-v2.6' && mode === 'firstLast' && askedResolution && askedResolution !== '720p') {
+    throw usage(`--resolution: ${modelName} makes clips between first and last frames at 720p only; ${askedResolution} is not one.`);
+  }
+  if (modelId === 'kling-video-v2.5-turbo' && mode === 'firstLast' && (askedResolution || '720p') !== '1080p') {
+    throw usage(`--resolution: ${modelName} makes clips between first and last frames at 1080p only; ${askedResolution || '720p'} is not one.`);
+  }
+  openCheck();
 }
 
 /* ── running ─────────────────────────────────────────────────────────────── */
@@ -560,6 +798,31 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
   }
   const videoSpec = verb === 'video' ? (offered.find((m) => m.id === runModel) ?? offered[0])?.spec : undefined;
   if (verb === 'video') {
+    const modelName = (offered.find((m) => m.id === runModel) ?? offered[0])?.name ?? runModel ?? '';
+    const strict = isStrictVideoSpec(videoSpec);
+    if (strict) {
+      checkVideoArgs(videoSpec, runModel ?? '', modelName, provider, args, given);
+    } else {
+      /* models without a guide's own spec keep the usual CLI limits */
+      if (!(typeof args.prompt === 'string' && args.prompt.trim())) throw usage('video needs --prompt <text>');
+      const d = args.duration;
+      if (typeof d === 'number' && (!Number.isInteger(d) || d < 1 || d > 30)) throw usage('--duration is a whole number from 1 to 30');
+      if (args.resolution === '540p') throw usage('--resolution is one of 360p, 480p, 720p, 768p, 1080p, 2K, 4K');
+      const oldRatios = ['16:9', '9:16', '4:3', '3:4', '1:1', '21:9', '9:21', '3:2', '2:3', 'adaptive'];
+      if (typeof args['aspect-ratio'] === 'string' && !oldRatios.includes(args['aspect-ratio'])) throw usage(`--aspect-ratio is one of ${oldRatios.join(', ')}`);
+      if (args['first-frame'] && args['input-reference']) throw usage('--first-frame and --input-reference do not go together');
+      if (args['target-seconds'] !== undefined) throw usage(`--target-seconds: ${modelName || 'this model'} takes no target length.`);
+      if (args['character-orientation'] !== undefined) throw usage(`--character-orientation: ${modelName || 'this model'} takes no character orientation.`);
+    }
+    /* reference pictures are pictures except for the Motion model, whose files include documents, text and 3D models */
+    if (!videoSpec?.targetSeconds) {
+      for (const rel of valuesOf(args['input-reference'])) {
+        if (clipKind(rel) !== 'still') throw usage(`--input-reference wants a picture; ${basename(rel)} is not one`);
+      }
+    }
+    if (videoSpec && given.duration === undefined && typeof /** @type {any} */ (videoSpec).defaultSeconds === 'number') args.duration = /** @type {any} */ (videoSpec).defaultSeconds;
+  }
+  if (verb === 'video') {
     for (const [flag, count] of /** @type {const} */ ([['video', videoSpec?.clip], ['voice', videoSpec?.voice]])) {
       const files = args[flag];
       const max = typeof count === 'number' ? count : 1;
@@ -637,10 +900,12 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
         : requested ?? videoSpec?.defaultResolution ?? (sizes.includes('720p') ? '720p' : undefined);
       /* A voice-driven clip follows the recording. A reference video can have a different length from the new clip. */
       const source = typeof args.audio === 'string' ? args.audio
-        : typeof args.video === 'string' && videoSpec?.needs === 'clip' ? args.video : null;
+        : typeof args.video === 'string' && (videoSpec?.needs === 'clip' || videoSpec?.reconstruct) ? args.video : null;
       const from = source ? await mediaSeconds(root, source) : null;
-      await approve({ kind: 'video', provider: provider.name, ...(named ? { model: named } : {}), seconds: from !== null ? Math.round(from) : Number(args.duration),
+      await approve({ kind: 'video', provider: provider.name, ...(named ? { model: named } : {}),
+        ...(from !== null ? { seconds: Math.round(from) } : videoSpec?.untimed ? {} : { seconds: Number(args.duration) }),
         ...(resolution ? { resolution } : {}),
+        ...(videoSpec && /** @type {any} */ (videoSpec).targetSeconds && typeof args['target-seconds'] === 'number' ? { targetSeconds: args['target-seconds'] } : {}),
         ...(words ? { prompt: words.length > 200 ? `${words.slice(0, 199).trimEnd()}…` : words } : {}) });
     }
     const ownAudio = audio && provider.id !== 'openfilm';
@@ -777,10 +1042,10 @@ export async function recoverRuns(root, { made, signal } = {}) {
 /**
  * The providers that take a job on the person's own key and can be given it back (`resume`) after a restart: every
  * run of theirs, or only those named (Google runs only a video in the background, Alibaba Cloud a long transcription,
- * TokenHub a clip's subtitles erased or a clip dubbed).
+ * TokenHub a clip or picture worked on by its video or image tools).
  * @type {Map<string, string[] | null>}
  */
-const RESUMABLE = new Map([['fal', null], ['openrouter', null], ['volcengine', null], ['google', ['video']], ['dashscope', ['asr', 'music', 'sfx']], ['tokenhub', ['erase', 'dub']]]);
+const RESUMABLE = new Map([['fal', null], ['openrouter', null], ['volcengine', null], ['google', ['video']], ['dashscope', ['asr', 'music', 'sfx']], ['tokenhub', ['erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty']]]);
 const resumable = (/** @type {string} */ id, /** @type {string} */ verb) => RESUMABLE.has(id) && (RESUMABLE.get(id)?.includes(verb) ?? true);
 
 /** A key's short, one-way tag: a record is the key's, without the key written anywhere. @param {string} key */

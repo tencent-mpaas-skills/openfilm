@@ -17,6 +17,16 @@ async function until(read, ms = 30_000) {
 }
 async function port() { const server = createServer(); await new Promise(done=>server.listen(0,'127.0.0.1',done)); const value=server.address().port; await new Promise(done=>server.close(done)); return value; }
 
+/* Painted pixels within one step of the colour the stylesheet names: the screenshot's colour space can round a channel
+   by one (macOS's display profile does on some machines). */
+const samePainted = (pixel, expected) => pixel.length === expected.length && pixel.every((value, channel) => Math.abs(value - expected[channel]) <= 1);
+function assertPainted(actual, expected, message) {
+  assert.equal(actual.length, expected.length, message);
+  actual.forEach((pixel, index) => {
+    assert.ok(samePainted(pixel, expected[index]), `${message} (pixel ${index} is ${pixel.join(',')}, expected ${expected[index].join(',')})`);
+  });
+}
+
 async function chooseMode(page, mode) {
   const tab = page.locator(`[data-titlebar] [data-workbench-tab="${mode}"]`);
   if (await tab.count()) await tab.click();
@@ -81,14 +91,14 @@ async function assertDarkChatFrame(page) {
     [firstEdge, 2], [firstEdge + 1, 2],
   ] });
   const surface = [25, 25, 25], bar = [32, 32, 32], line = [53, 53, 53];
-  assert.deepEqual(colors.slice(0, 4), [bar, line, surface, surface], 'one line under the chat header');
-  assert.deepEqual(colors.slice(4, 7), [bar, line, surface], 'one line under the editor header');
-  assert.deepEqual(colors.slice(13, 16), [surface, surface, surface], 'the selected tab joins the workbench without a rule');
-  assert.deepEqual(colors.slice(16), [surface, surface], 'the selected first tab has no extra leading rule');
+  assertPainted(colors.slice(0, 4), [bar, line, surface, surface], 'one line under the chat header');
+  assertPainted(colors.slice(4, 7), [bar, line, surface], 'one line under the editor header');
+  assertPainted(colors.slice(13, 16), [surface, surface, surface], 'the selected tab joins the workbench without a rule');
+  assertPainted(colors.slice(16), [surface, surface], 'the selected first tab has no extra leading rule');
   for (const [offset, label] of [[7, 'between titles'], [10, 'between panels']]) {
-    assert.notDeepEqual(colors[offset], line, label);
-    assert.deepEqual(colors[offset + 1], line, label);
-    assert.notDeepEqual(colors[offset + 2], line, label);
+    assert.equal(samePainted(colors[offset], line), false, `${label}: no extra line before the seam`);
+    assert.ok(samePainted(colors[offset + 1], line), `${label}: the seam is the frame line`);
+    assert.equal(samePainted(colors[offset + 2], line), false, `${label}: no extra line after the seam`);
   }
 }
 
@@ -231,6 +241,13 @@ async function checkNavigation(page, chat, output) {
   await navigator.locator('[data-navigation-session="rough-cut"]').click();
   await sidebar.waitFor({ state: 'hidden' });
   await header.locator('[data-conversation-title="rough-cut"]').waitFor();
+  /* a conversation that showed no workbench before starts on the new tab: Cut is opened from it, as a person would */
+  const roughCutPicker = page.locator('[data-new-workbench-page] [data-mode-option="cut"]');
+  await page.locator('[data-new-workbench-page], [data-titlebar] [data-workbench-tab="cut"]').first().waitFor();
+  if (await roughCutPicker.isVisible()) {
+    await roughCutPicker.click();
+    await titlebar.locator('[data-workbench-tab="cut"][aria-selected="true"]').waitFor();
+  }
   await title.click();
   await name.fill('Rough cut updated');
   await name.press('Enter');
@@ -257,11 +274,20 @@ async function checkNavigation(page, chat, output) {
   await openSidebar(page);
   await navigator.locator('[data-navigation-new-project]').click();
   const opened = await until(async () => page.context().pages().find(p => p.url() !== currentProject && /\/projects\//.test(p.url())));
+  /* a new project starts on the new tab: Cut is opened from it, as a person would */
+  await opened.locator('[data-new-workbench-page] [data-mode-option="cut"]').click();
   await opened.locator('[data-titlebar] [data-workbench-tab="cut"][aria-selected="true"]').waitFor();
   // Until the new view is raised the pointer still belongs to the previous page.
   await opened.waitForFunction(() => document.hasFocus());
-  const otherSidebar = await openSidebar(opened);
   const openedId = new URL(opened.url()).pathname.split('/').pop();
+  await opened.locator(`[data-titlebar][data-project-navigation-ready="${openedId}"]`).waitFor();
+  const otherSidebar = await openSidebar(opened);
+  const openedRow = otherSidebar.locator(`[data-navigation-project-group="${openedId}"]`);
+  await openedRow.waitFor();
+  /* a project made just now is named right in its row: Esc keeps the default name */
+  const rename = openedRow.locator('input');
+  await rename.waitFor();
+  await rename.press('Escape');
   await otherSidebar.locator(`[data-navigation-project="${openedId}"]`).hover();
   await otherSidebar.locator(`[data-project-more="${openedId}"]`).click();
   await opened.getByRole('menuitem', { name: 'Remove project', exact: true }).click();
@@ -392,8 +418,8 @@ async function assertThinSeams(page,label) {
       for (const band of result.bands) {
         const line = band.frame ? result.frameLine : result.line;
         for (let i = 0; i < 7; i++) {
-          assert.deepEqual(band.pixels[i], i === 3 ? line : [70, 80, 90, 255],
-            `${label} ${band.name}: expected a single-pixel divider at (${band.x}, ${band.y}), offset ${i - 3}; panes ${JSON.stringify(samples.panes)}`);
+          assert.ok(samePainted(band.pixels[i], i === 3 ? line : [70, 80, 90, 255]),
+            `${label} ${band.name}: expected a single-pixel divider at (${band.x}, ${band.y}), offset ${i - 3}; pixels ${JSON.stringify(band.pixels[i])}; panes ${JSON.stringify(samples.panes)}`);
         }
       }
     };
@@ -761,6 +787,11 @@ test('desktop Cut keeps its docked panels and Canvas has a simpler toolbar', { t
     await chat.locator('[data-prompt-editor]').waitFor();
     const output = process.env.OPENFILM_WORKSPACE_SCREENSHOTS;
     if (output) await mkdir(output, { recursive: true });
+    /* a project with no startup editor chosen opens on the new tab: Cut is opened from it, as a person would */
+    const cutTab = page.locator('[data-titlebar] [data-workbench-tab="cut"]');
+    if (await cutTab.count()) await cutTab.click();
+    else await page.locator('[data-new-workbench-page] [data-mode-option="cut"]').click();
+    await page.locator('[data-titlebar] [data-workbench-tab="cut"][aria-selected="true"]').waitFor();
     await checkNavigation(page, chat, output);
 
     const meter = page.getByRole('button', { name: 'Audio meters', exact: true });
@@ -913,10 +944,16 @@ test('a project can start without preview, reload safely, then resume from the e
     await home.locator(`[data-browser-item="project:${id}"]`).click({ button: 'right' });
     await home.getByRole('menuitem', { name: 'Open without preview', exact: true }).click();
     const page = await until(async () => context.pages().find(p => new URL(p.url()).pathname === `/projects/${id}`));
+    /* a project with no startup editor chosen opens on the new tab: Cut is opened from it, as a person would */
+    await page.locator('[data-new-workbench-page] [data-mode-option="cut"]').click();
     await page.locator('[data-preview-paused]').waitFor();
     assert.equal(await page.locator('[data-viewer-picture] iframe').count(), 0);
     assert.equal(await home.evaluate(async () => (await window.openfilmNative.hello()).previewPaused), false);
     await page.reload();
+    /* the chat's conversation was not saved: after a reload it is a new one, which starts on the new tab too */
+    const pickerCut = page.locator('[data-new-workbench-page] [data-mode-option="cut"]');
+    await page.locator('[data-resume-preview], [data-new-workbench-page] [data-mode-option="cut"]').first().waitFor();
+    if (await pickerCut.isVisible()) await pickerCut.click();
     await page.locator('[data-resume-preview]').click();
     await page.waitForFunction(async () => !(await window.openfilmNative.hello()).previewPaused);
     assert.equal(await page.locator('[data-preview-paused]').count(), 0);

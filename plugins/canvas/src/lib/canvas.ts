@@ -9,13 +9,13 @@ import { presetOf } from './canvas-presets.ts';
 import { pictureRefs } from './picture-refs.mjs';
 import { pictureName } from './picture-mentions.ts';
 import {
-  frameRatio, GIF_FRAME_MS, GIF_FRAMES, lengthOf, MAKE_COUNTS, MAKE_KINDS, MAKE_MEDIA, modeOf, ratioOf, VIDEO_MODES, type MakeKind,
+  forMode, frameRatio, GIF_FRAME_MS, GIF_FRAMES, lengthOf, MAKE_COUNTS, MAKE_KINDS, MAKE_MEDIA, modeOf, ratioOf, VIDEO_MODES, type MakeKind,
   type MakeOptions, type ModelSpec, type VideoMode,
 } from 'openfilm/make';
 
 /* what is made with `get`'s models: Studio's (`openfilm/make`), as the canvas's nodes ask it */
 export {
-  MAKE_KINDS, MAKE_COUNTS, GIF_FRAMES, GIF_FRAME_MS, VIDEO_MODES, MAKE_MEDIA, IMAGE_RATIOS, VIDEO_RATIOS, MAKE_SECONDS, lengthRange, lengthOf, frameRatio, ratioOf, modesFor, modeOf, receiptOf,
+  MAKE_KINDS, MAKE_COUNTS, GIF_FRAMES, GIF_FRAME_MS, VIDEO_MODES, MAKE_MEDIA, IMAGE_RATIOS, VIDEO_RATIOS, MAKE_SECONDS, forMode, lengthRange, lengthOf, frameRatio, ratioOf, modesFor, modeOf, receiptOf,
   type MakeKind, type MakeOptions, type VideoMode, type ModelSpec,
 } from 'openfilm/make';
 
@@ -159,6 +159,24 @@ function readMake(n: Record<string, unknown>): Omit<CanvasNode, 'id' | 'x' | 'y'
     ...(str(o.style) ? { style: o.style as string } : {}),
     ...(str(o.effect) ? { effect: o.effect as string } : {}),
     ...(str(o.camera) ? { camera: o.camera as string } : {}),
+    ...(o.lang === 'zh' || o.lang === 'en' ? { lang: o.lang } : {}),
+    ...(num(o.fps) ? { fps: o.fps } : {}),
+    ...(str(o.resolution) ? { resolution: o.resolution as string } : {}),
+    ...(o.codec === 'H264' || o.codec === 'H265' || o.codec === 'AV1' ? { codec: o.codec } : {}),
+    ...(num(o.maxVideoBitrate) ? { maxVideoBitrate: o.maxVideoBitrate } : {}),
+    ...(o.removeAudio === true ? { removeAudio: true } : {}),
+    ...(o.level === 'Weak' || o.level === 'Normal' || o.level === 'Strong' ? { level: o.level } : {}),
+    ...(o.compress === 'standard_compress' || o.compress === 'ultra_compress' ? { compress: o.compress } : {}),
+    ...(o.target === 'Face' || o.target === 'FacePlate' ? { target: o.target } : {}),
+    ...(o.maskEffect === 'Blur' || o.maskEffect === 'Mosaic' ? { maskEffect: o.maskEffect } : {}),
+    ...(o.scaleMode === 'percent' || o.scaleMode === 'aspect' || o.scaleMode === 'fixed' ? { scaleMode: o.scaleMode } : {}),
+    ...(num(o.percent) ? { percent: o.percent } : {}),
+    ...(num(o.width) ? { width: o.width } : {}),
+    ...(num(o.height) ? { height: o.height } : {}),
+    ...(num(o.longSide) ? { longSide: o.longSide } : {}),
+    ...(num(o.shortSide) ? { shortSide: o.shortSide } : {}),
+    ...(str(o.aspectRatio) ? { aspectRatio: o.aspectRatio as string } : {}),
+    ...(o.version === '1.0-lite' || o.version === '1.0-flash' ? { version: o.version } : {}),
   };
   const versions = Array.isArray(n.versions) ? n.versions.filter((v): v is string => typeof v === 'string' && v.length > 0) : [];
   const fields = {
@@ -279,10 +297,10 @@ export function copyOf(doc: CanvasDoc, ids: ReadonlySet<string>, offset: { x: nu
  * What is wired into a node, in its order: a note's words, a file's (or what a node made) path and what it is. A node
  * that made a private voice (`get clone`, `get design`) also gives that voice (`voice`: its `my:<uid>`).
  */
-export type MakeInput = { from: string; text: string } | { from: string; path: string; media: 'image' | 'video' | 'audio'; voice?: string };
+export type MakeInput = { from: string; text: string } | { from: string; path: string; media: 'image' | 'video' | 'audio' | 'file'; voice?: string };
 
 /** What a file is, as the board knows it: a picture, a clip, a sound; anything else is not an input. */
-export type MediaOf = (path: string) => 'image' | 'video' | 'audio' | null;
+export type MediaOf = (path: string) => 'image' | 'video' | 'audio' | 'file' | null;
 
 /** A group owns one wire. Its members follow the board's saved order, independent of position and stacking.
  * An explicit wire wins over a group reference to the same card, including its place in the order. */
@@ -543,7 +561,7 @@ export function inputsChanged(node: CanvasNode, inputs: readonly MakeInput[]): b
  * use.
  */
 export function makeRequest(node: CanvasNode & { make: MakeKind }, inputs: readonly MakeInput[], name: string, spec?: ModelSpec):
-  { verb: MakeKind; args: Record<string, string | string[]>; unused: number } {
+  { verb: MakeKind; args: Record<string, string | string[]>; unused: number; error?: string } {
   /* a preset's words first, then the words wired in, then the node's own */
   const look = node.opts ?? {};
   const chosen = [STYLES.find((x) => x.id === look.style)?.words, EFFECTS.find((x) => x.id === look.effect)?.words, look.camera ? cameraWords(cameraOf(look.camera)) : ''].filter(Boolean).join(', ');
@@ -551,20 +569,23 @@ export function makeRequest(node: CanvasNode & { make: MakeKind }, inputs: reado
   const pictures = inputs.flatMap((i) => ('media' in i && i.media === 'image' ? [i.path] : []));
   const clips = inputs.flatMap((i) => ('media' in i && i.media === 'video' ? [i.path] : []));
   const sounds = inputs.flatMap((i) => ('media' in i && i.media === 'audio' ? [i.path] : []));
+  const files = inputs.flatMap((i) => ('media' in i && i.media === 'file' ? [i.path] : []));
   /* as `openfilm media get` is given them: words, as on its command line */
   const opts = node.opts ?? {};
   /* a voice-over: its words spoken in its voice (its own, else a cloned or designed voice wired in); nothing wired in
      but words is used. A workflow that makes its own sound is given no voice */
   if (node.make === 'tts') {
-    if (spec?.workflowAudio) return { verb: 'tts', args: { out: name, text: spokenText(words) }, unused: pictures.length + clips.length + sounds.length };
+    if (spec?.workflowAudio) return { verb: 'tts', args: { out: name, text: spokenText(words) }, unused: pictures.length + clips.length + sounds.length + files.length };
     const voice = opts.voice || wiredVoice(inputs) || '';
     const from = voice && !opts.voice ? inputs.find((i) => 'voice' in i && i.voice === voice)?.from : undefined;
-    return { verb: 'tts', args: { out: name, text: spokenText(words), voice }, unused: pictures.length + clips.length + sounds.length - (from ? 1 : 0) };
+    return { verb: 'tts', args: { out: name, text: spokenText(words), voice }, unused: pictures.length + clips.length + sounds.length + files.length - (from ? 1 : 0) };
   }
   const args: Record<string, string | string[]> = { out: name, prompt: words };
-  const videoMode = node.make === 'video' ? modeOf(opts, spec, pictures.length, clips.length > 0, sounds.length > 0) : undefined;
+  const videoMode = node.make === 'video' ? modeOf(opts, spec, pictures.length + (spec?.targetSeconds ? files.length : 0), clips.length > 0, sounds.length > 0) : undefined;
   const seconds = lengthOf(node.make, opts.sec, spec, videoMode);
   let used = 0;
+  /* the guides' own specs say what they take in each form and what they refuse: checked here, before a run is asked */
+  const strict = Boolean(spec && (spec.modes || spec.byMode || spec.openUrl || spec.targetSeconds || spec.customRatios || spec.control || spec.promptRequired !== undefined || spec.untimed || spec.reconstruct));
   if (node.make === 'image') {
     args.ratio = ratioOf(opts.ratio, spec);
     if (opts.quality && spec?.qualities?.includes(opts.quality)) args.quality = opts.quality;
@@ -582,32 +603,117 @@ export function makeRequest(node: CanvasNode & { make: MakeKind }, inputs: reado
     else if (refs.length && opts.markup && spec?.markup && args.format !== 'svg') args.markup = opts.markup;
   }
   if (node.make === 'video') {
+    const eff = forMode(spec, videoMode);
+    const total = pictures.length + clips.length + sounds.length + files.length;
+    const fail = (error: string) => ({ verb: node.make, args, unused: total - used, error });
+    if (strict) {
+      const maxPrompt = eff?.promptMax ?? spec?.promptMax;
+      if (words && maxPrompt && words.length > maxPrompt) return fail(`This model takes prompts of at most ${maxPrompt} characters; this one has ${words.length}.`);
+      const weighted = eff?.promptWeighted ?? spec?.promptWeighted;
+      if (words && weighted) {
+        let ascii = 0, other = 0;
+        for (const ch of words) { if ((ch.codePointAt(0) ?? 0) <= 0x7f) ascii += 1; else other += 1; }
+        if (ascii / weighted.ascii + other / weighted.other > 1) {
+          return fail(`This model takes prompts where 英文/${weighted.ascii} + 非英文/${weighted.other} is at most 1; this one is longer.`);
+        }
+      }
+    }
+    if (strict && spec?.openUrl?.length) {
+      if (spec.openUrl.includes('image') && pictures.length) return fail('This model needs public web addresses for pictures: with your own key it cannot read local files.');
+      if (spec.openUrl.includes('image') && files.length) return fail('This model needs public web addresses for files: with your own key it cannot read local files.');
+      if (spec.openUrl.includes('video') && clips.length) return fail('This model needs a public web address for the clip: with your own key it cannot read a local file.');
+      if (spec.openUrl.includes('audio') && sounds.length) return fail('This model needs public web addresses for recordings: with your own key it cannot read local files.');
+    }
     const fromClip = spec?.needs === 'clip';
     if (fromClip && clips[0]) { args.video = clips[0]; used += 1; }
     else if (spec?.needs === 'audio' && sounds[0]) { args.audio = sounds[0]; used += 1; }
     /* a clip made from a clip or a recording is as long as it */
     if (seconds !== null && !used) args.duration = String(seconds);
-    if (opts.ratio && !spec?.needs) args['aspect-ratio'] = ratioOf(opts.ratio, spec);
     if (opts.size && spec?.sizes?.includes(opts.size)) args.resolution = opts.size;
+    else if (strict && opts.size && spec?.sizes && !spec.sizes.includes(opts.size)) return fail(`This model makes ${spec.sizes.join(', ')} clips, not ${opts.size}.`);
     if (spec?.needs) {
       /* a person speaking a recording: from a picture of them */
       if (spec.needs === 'audio' && pictures[0]) { args['first-frame'] = pictures[0]; used += 1; }
       else if (spec.refs && pictures.length) { const refs = pictures.slice(0, spec.refs); args['input-reference'] = refs; used += refs.length; }
     } else {
       const mode = videoMode;
-      const videos = mode === 'omni' ? clips.slice(0, Number(spec?.clip ?? 0)) : [];
-      const audio = mode === 'omni' ? sounds.slice(0, Number(spec?.voice ?? 0)) : [];
-      const refs = pictures.slice(0, spec?.refs ?? pictures.length);
-      if ((mode === 'first' || mode === 'firstLast') && pictures[0]) {
-        args['first-frame'] = pictures[0];
-        used += 1;
-        if (mode === 'firstLast' && pictures[1]) { args['last-frame'] = pictures[1]; used += 1; }
-      } else if ((mode === 'refs' || mode === 'omni') && refs.length) { args['input-reference'] = refs; used += refs.length; }
-      if (videos.length) { args.video = videos.length === 1 ? videos[0]! : videos; used += videos.length; }
-      if (audio.length) { args.voice = audio.length === 1 ? audio[0]! : audio; used += audio.length; }
+      const rec = Boolean(spec?.reconstruct && mode === 'omni');
+      if (strict && spec?.control) {
+        if (!pictures.length) return fail('This model needs a picture of the person wired in.');
+        if (!clips.length) return fail('This model needs a motion clip wired in.');
+        if (pictures.length > 1) return fail('This model takes one picture of the person.');
+        if (clips.length > 1) return fail('This model takes one motion clip.');
+        args['first-frame'] = pictures[0]!;
+        args.video = clips[0]!;
+        if (opts.orientation === 'image' || opts.orientation === 'video') args['character-orientation'] = opts.orientation;
+        used += 2;
+      } else {
+        const maxV = rec ? 1 : Number(eff?.clip ?? spec?.clip ?? 0);
+        const maxA = Number(eff?.voice ?? spec?.voice ?? 0);
+        const sources = spec?.targetSeconds ? [...pictures, ...files] : pictures;
+        const maxP = eff?.refs ?? spec?.refs ?? sources.length;
+        const videos = mode === 'omni' ? clips.slice(0, maxV) : [];
+        const audio = mode === 'omni' ? sounds.slice(0, maxA) : [];
+        const refs = (rec && videos.length ? [] : sources).slice(0, maxP);
+        if (strict) {
+          if ((mode === 'first' || mode === 'firstLast') && !pictures[0]) return fail('This model needs a picture as its first frame.');
+          if (mode === 'firstLast' && !pictures[1]) return fail('This model needs two pictures: a first and a last frame.');
+          if (mode === 'refs' && !sources.length) return fail('This model needs reference pictures or files wired in.');
+          if ((mode === 'refs' || mode === 'omni') && eff?.refs !== undefined && sources.length > eff.refs) {
+            const word = spec?.targetSeconds ? 'file' : 'picture';
+            return fail(`This model takes at most ${eff.refs} reference ${word}${eff.refs === 1 ? '' : 's'}.`);
+          }
+          if (mode === 'omni' && eff?.clip !== undefined && clips.length > maxV) {
+            return fail(`This model takes at most ${maxV} reference clip${maxV === 1 ? '' : 's'}.`);
+          }
+          if (mode === 'omni' && eff?.voice !== undefined && sounds.length > maxA) {
+            return fail(`This model takes at most ${maxA} reference recording${maxA === 1 ? '' : 's'}.`);
+          }
+          if (rec && pictures.length) return fail('Turning a clip into a white model takes no reference pictures.');
+        }
+        if ((mode === 'first' || mode === 'firstLast') && pictures[0]) {
+          args['first-frame'] = pictures[0];
+          used += 1;
+          if (mode === 'firstLast' && pictures[1]) { args['last-frame'] = pictures[1]; used += 1; }
+        } else if ((mode === 'refs' || mode === 'omni') && refs.length) { args['input-reference'] = refs; used += refs.length; }
+        if (videos.length) { args.video = videos.length === 1 ? videos[0]! : videos; used += videos.length; }
+        if (audio.length) { args.voice = audio.length === 1 ? audio[0]! : audio; used += audio.length; }
+      }
+      if (!spec?.needs) {
+        if (!strict) {
+          if (opts.ratio) args['aspect-ratio'] = ratioOf(opts.ratio, spec);
+        } else {
+          const effRatios = eff?.ratios;
+          const ratiosOff = effRatios !== undefined && effRatios.length === 0;
+          const custom = Boolean(eff?.customRatios ?? spec?.customRatios);
+          let pick: string | undefined;
+          if (opts.ratio && !ratiosOff) {
+            if (custom) {
+              if (!/^[1-9]\d{0,4}:[1-9]\d{0,4}$/.test(opts.ratio)) return fail('A ratio is width:height, such as 16:9.');
+              pick = opts.ratio;
+            } else if (effRatios?.length) {
+              if (!effRatios.includes(opts.ratio)) return fail(`This model makes ${effRatios.join(', ')} clips, not ${opts.ratio}.`);
+              pick = opts.ratio;
+            } else pick = ratioOf(opts.ratio, eff ?? spec);
+          } else if (!opts.ratio && !ratiosOff && effRatios?.length && (eff?.defaultRatio || eff?.ratioRequired)) {
+            pick = ratioOf(undefined, eff);
+            if (custom && !/^[1-9]\d{0,4}:[1-9]\d{0,4}$/.test(pick)) return fail('A ratio is width:height, such as 16:9.');
+          }
+          if (pick) args['aspect-ratio'] = pick;
+        }
+      }
+      if (eff?.targetSeconds) {
+        if (opts.targetSeconds !== undefined) {
+          const [lo, hi] = eff.targetSeconds;
+          if (!Number.isInteger(opts.targetSeconds) || opts.targetSeconds < lo || opts.targetSeconds > hi) {
+            return fail(`The target length is ${lo} to ${hi} seconds.`);
+          }
+          args['target-seconds'] = String(opts.targetSeconds);
+        }
+      }
     }
   } else if (seconds !== null) args.sec = String(seconds);
-  return { verb: node.make, args, unused: pictures.length + clips.length + sounds.length - used };
+  return { verb: node.make, args, unused: pictures.length + clips.length + sounds.length + files.length - used };
 }
 
 /** when the last name was given: the next is later, so nodes made in the same moment never share a file */

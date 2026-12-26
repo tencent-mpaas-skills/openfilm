@@ -11,9 +11,9 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { NodeToolbar, Position, useStore } from '@xyflow/react';
 import {
-  ArrowUp, ArrowUpRight, Camera, ChevronLeft, ChevronRight, FileText, AudioLines, Brush, Palette, UserRound, Film, Grid2x2, LayoutDashboard, Orbit, Check, ChevronDown, Clapperboard, CopyPlus, Download, FolderSearch, Group, Images, LayoutGrid, Maximize2, Mic, Minimize2, Music, Plus, Sparkles, Square, Trash2, Ungroup, Video, X, Type as TypeIcon, MessageSquareQuote, Shapes, ChevronUp, AtSign, Scissors, Upload, Image as ImageIcon, SunMedium, Expand, Layers, Repeat, Wand2, Crop, SlidersHorizontal, MessageSquareText, Lightbulb, GalleryHorizontal, Settings2, SkipBack, SkipForward, ScissorsLineDashed, RectangleHorizontal, ChevronsRight, PersonStanding, GripVertical, RotateCcw, Replace, Eraser, Languages,
+  ArrowUp, ArrowUpRight, Camera, ChevronLeft, ChevronRight, FileText, AudioLines, Brush, Palette, UserRound, Film, Grid2x2, LayoutDashboard, Orbit, Check, ChevronDown, Clapperboard, CopyPlus, Download, FolderSearch, Group, Images, LayoutGrid, Maximize2, Mic, Minimize2, Music, Plus, Sparkles, Square, Trash2, Ungroup, Video, X, Type as TypeIcon, MessageSquareQuote, Shapes, ChevronUp, AtSign, Scissors, Upload, Image as ImageIcon, SunMedium, Expand, Layers, Repeat, Wand2, Crop, SlidersHorizontal, MessageSquareText, Lightbulb, GalleryHorizontal, Settings2, SkipBack, SkipForward, ScissorsLineDashed, RectangleHorizontal, ChevronsRight, PersonStanding, GripVertical, RotateCcw, Replace, Eraser, Languages, Zap, EyeOff, Wrench, Frame, Smile,
 } from 'lucide-react';
-import { GIF_FRAMES, GIF_FRAME_MS, IMAGE_RATIOS, MAKE_COUNTS, MAKE_MEDIA, VIDEO_RATIOS, frameRatio, lengthOf, lengthRange, modeOf, modesFor, ratioOf, wiredVoice, isCloneSample, spokenText, switchSound, type SoundKind, type VideoMode } from '../lib/canvas';
+import { GIF_FRAMES, GIF_FRAME_MS, IMAGE_RATIOS, MAKE_COUNTS, MAKE_MEDIA, VIDEO_RATIOS, forMode, frameRatio, lengthOf, lengthRange, modeOf, modesFor, ratioOf, wiredVoice, isCloneSample, spokenText, switchSound, type SoundKind, type VideoMode } from '../lib/canvas';
 import { PRESETS, PRESET_GROUPS, presetOf, type CanvasPreset, type PresetGroup } from '../lib/canvas-presets';
 
 /** each preset's picture of what it makes (made for OpenFilm), by its id */
@@ -142,8 +142,15 @@ const TONES = {
 /* the tools row stays as it was left, for every node, while the app is open */
 let toolsShown = false;
 
-/** A shape as a little frame of it (16:9 wide, 9:16 tall). */
+/** A shape as a little frame of it (16:9 wide, 9:16 tall); `auto` (the model picks) as a dashed one. */
 function RatioIcon({ ratio, size = 16 }: { ratio: string; size?: number }) {
+  if (!/^\d+(?:\.\d+)?:\d+(?:\.\d+)?$/.test(ratio)) {
+    return (
+      <span className="flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
+        <span className="block rounded-[2px] border-[1.5px] border-dashed border-current" style={{ width: size * 0.72, height: size * 0.72 }} />
+      </span>
+    );
+  }
   const [w, h] = ratio.split(':').map(Number) as [number, number];
   const scale = size / Math.max(w, h);
   return (
@@ -268,6 +275,13 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
     ...(can.mask ? [tool('expand', t('plugin.canvas.canvas.expand.title'), Expand, () => board.openTool(id, file.path, 'expand'))] : []),
     tool('cutout', t('plugin.canvas.canvas.actions.cutout'), Scissors, () => board.cutout(id, file.path)),
     tool('light', t('plugin.canvas.canvas.actions.light'), SunMedium, () => board.openTool(id, file.path, 'light')),
+    /* 图片工具 by connected models: each opens its settings, then makes the picture beside this one */
+    ...(board.imageTools('image-repair').length ? [tool('image-repair', t('plugin.canvas.canvas.image-repair.title'), Wrench, () => { setOpen(null); board.openImageTool(id, file.path, 'image-repair'); })] : []),
+    ...(board.imageTools('image-upscale').length ? [tool('image-upscale', t('plugin.canvas.canvas.image-upscale.title'), Maximize2, () => { setOpen(null); board.openImageTool(id, file.path, 'image-upscale'); })] : []),
+    ...(board.imageTools('image-outpaint').length ? [tool('image-outpaint', t('plugin.canvas.canvas.image-outpaint.title'), Frame, () => { setOpen(null); board.openImageTool(id, file.path, 'image-outpaint'); })] : []),
+    ...(board.imageTools('image-cutout').length ? [tool('image-cutout', t('plugin.canvas.canvas.image-cutout.title'), Scissors, () => { setOpen(null); board.openImageTool(id, file.path, 'image-cutout'); })] : []),
+    ...(board.imageTools('image-erase').length ? [tool('image-erase', t('plugin.canvas.canvas.image-erase.title'), Eraser, () => { setOpen(null); board.openImageTool(id, file.path, 'image-erase'); })] : []),
+    ...(board.imageTools('image-beauty').length ? [tool('image-beauty', t('plugin.canvas.canvas.image-beauty.title'), Smile, () => { setOpen(null); board.openImageTool(id, file.path, 'image-beauty'); })] : []),
     { key: 'create', label: t('plugin.canvas.canvas.create.title'), icon: LayoutDashboard, picker: <PresetPicker hasPicture onPick={(p) => from(p)} tools={tools} /> },
     menu('edit', t('plugin.canvas.canvas.create.edit'), SlidersHorizontal, t('plugin.canvas.canvas.create.captions.edit'), 'blue', [
       { key: 'crop', icon: Crop, label: t('plugin.canvas.canvas.tools.crop'), about: t('plugin.canvas.canvas.create.about.crop'), run: () => board.openTool(id, file.path, 'crop') },
@@ -306,6 +320,16 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
       board.dubs.flatMap((c) => (['zh', 'en'] as const).map((lang) => (
         { key: `${c.key}:${lang}`, icon: Languages, label: t(lang === 'zh' ? 'plugin.canvas.canvas.dub.titleZh' : 'plugin.canvas.canvas.dub.titleEn'), about: c.provider,
           run: () => { setOpen(null); board.dub(id, file.path, c, lang); } }))))] : []),
+    /* a blurry or small clip made clearer by a connected model: its settings, then made at once */
+    ...(board.enhancers.length ? [tool('enhance', t('plugin.canvas.canvas.enhance.title'), Sparkles, () => { setOpen(null); board.openVideoTool(id, file.path, 'enhance'); })] : []),
+    /* the clip compressed smaller by a connected model: its settings, then made at once */
+    ...(board.transcoders.length ? [tool('transcode', t('plugin.canvas.canvas.transcode.title'), Zap, () => { setOpen(null); board.openVideoTool(id, file.path, 'transcode'); })] : []),
+    /* the clip's colors made truer and richer by a connected model: its settings, then made at once */
+    ...(board.colorists.length ? [tool('color', t('plugin.canvas.canvas.color.title'), Palette, () => { setOpen(null); board.openVideoTool(id, file.path, 'color'); })] : []),
+    /* faces (and licence plates) blurred or mosaicked by a connected model: its settings, then made at once */
+    ...(board.maskers.length ? [tool('privacy', t('plugin.canvas.canvas.privacy.title'), EyeOff, () => { setOpen(null); board.openVideoTool(id, file.path, 'privacy'); })] : []),
+    /* the clip's frame rate raised by a connected model: its settings, then made at once */
+    ...(board.interpolators.length ? [tool('interpolate', t('plugin.canvas.canvas.interpolate.title'), Film, () => { setOpen(null); board.openVideoTool(id, file.path, 'interpolate'); })] : []),
     tool('shots', t('plugin.canvas.canvas.clipTools.shots'), LayoutGrid, () => board.shots(id, file.path)),
     ...(can.agent ? [menu('agent', t('plugin.canvas.canvas.assist.title'), MessageSquareText, t('plugin.canvas.canvas.create.captions.agent'), 'amber', [
       { key: 'shotList', icon: Clapperboard, label: t('plugin.canvas.canvas.clipTools.shotList'), about: t('plugin.canvas.canvas.clipTools.shotListAbout'), run: () => board.clipAssist(id, file.path, 'shots') },
@@ -1245,37 +1269,49 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
   const voices = data.make === 'tts' ? speakableVoices(library, mine.voices, serviceOf(picked ?? fallback)) : [];
   const voice = data.make === 'tts' ? (voiceId ? voices.find((v) => v.id === voiceId) ?? null : defaultVoice(voices, language)) : null;
   const run = board.run(id);
-  const error = board.error(id);
+  const requestError = board.makeError(id);
   const unused = board.unused.get(id) ?? 0;
   const set = (patch: Partial<MakeData>) => { board.willChange(); board.setData(id, patch); };
   const prompt = useDraft(data.prompt ?? '', (text) => board.setData(id, {
     prompt: text, pictureRefs: pictureRefs(text, data.pictureRefs),
   }));
   const setOpts = (patch: Partial<NonNullable<MakeData['opts']>>) => set({ opts: { ...data.opts, ...patch } });
-  const ratios = data.make === 'image' || data.make === 'video' ? model?.ratios ?? (data.make === 'image' ? IMAGE_RATIOS : VIDEO_RATIOS) : null;
-  const pictureCount = inputs.filter((i) => i.media === 'image').length;
+  const [ratioW, setRatioW] = React.useState('');
+  const [ratioH, setRatioH] = React.useState('');
+  const [targetDraft, setTargetDraft] = React.useState<string | null>(null);
+  const pictureInputsCount = inputs.filter((i) => i.media === 'image').length;
+  const fileCount = data.make === 'video' && model?.targetSeconds ? inputs.filter((i) => i.media === 'file').length : 0;
+  const pictureCount = pictureInputsCount + fileCount;
   const modes = data.make === 'video' ? modesFor(model) : [];
   const mode = data.make === 'video' ? modeOf(data.opts, model, pictureCount, inputs.some((i) => i.media === 'video'), inputs.some((i) => i.media === 'audio')) : null;
+  const eff = data.make === 'video' ? forMode(model, mode ?? undefined) : model;
+  const ratios = data.make === 'image' || data.make === 'video'
+    ? (eff?.ratios !== undefined ? (eff.ratios.length ? eff.ratios : null) : (data.make === 'image' ? IMAGE_RATIOS : VIDEO_RATIOS))
+    : null;
+  const maxRefs = data.make === 'image' ? model?.refs : data.make === 'video' && (mode === 'refs' || mode === 'omni') ? eff?.refs : undefined;
+  const overRefs = maxRefs !== undefined && pictureCount > maxRefs;
   /* the ways shown: what the model makes, its references once (everything it takes, when it takes more than pictures) */
   const references = modes.includes('omni') ? 'omni' : modes.includes('refs') ? 'refs' : null;
   /* words alone is a way of its own only for a model that takes nothing else: with references, it is references with none */
   const ways = (['text', 'first', 'firstLast', 'omni', 'refs'] as const).filter((m) => modes.includes(m) && !(m === 'refs' && references === 'omni') && !(m === 'text' && references));
   const shownMode = mode === 'text' && references ? references : mode;
   const takes = ([
-    ['image', model?.refs], ['video', modes.includes('omni') ? model?.clip : 0], ['audio', modes.includes('omni') ? model?.voice : 0],
+    ['image', mode === 'refs' || mode === 'omni' ? eff?.refs ?? model?.refs : model?.refs],
+    ['video', modes.includes('omni') ? eff?.clip ?? model?.clip ?? (model?.reconstruct || model?.control ? 1 : 0) : 0],
+    ['audio', modes.includes('omni') ? eff?.voice ?? model?.voice : 0],
   ] as const).filter(([, max]) => Boolean(max)).map(([kind, max]) => `${t(`plugin.canvas.canvas.history.kinds.${kind}`)} ×${Number(max)}`).join(' · ');
   const range = lengthRange(data.make, model, mode ?? undefined);
-  const lengths = model?.only?.length ? model.only
+  const lengths = eff?.only?.length ? eff.only
     : range ? [...new Set([range[0], ...(MAKE_LENGTHS[data.make] ?? []).filter((n) => n > range[0] && n < range[1]), range[1]])] : null;
   /* a clip from a first frame is its shape, unless one is picked (computed below, once the frames are known) */
-  let ratio = ratioOf(data.opts?.ratio, model);
+  let ratio = ratioOf(data.opts?.ratio, eff ?? model);
   const sec = lengthOf(data.make, data.opts?.sec, model, mode ?? undefined);
   /* a clip made from frames: its first (and last) frame as slots, the pictures wired in filling them in order */
   const pictureInputs = inputs.filter((i) => i.media === 'image');
   const slots: Array<{ label: 'first' | 'last'; input: (typeof inputs)[number] | undefined }> = mode === 'first' ? [{ label: 'first', input: pictureInputs[0] }]
     : mode === 'firstLast' ? [{ label: 'first', input: pictureInputs[0] }, { label: 'last', input: pictureInputs[1] }] : [];
   const firstFrame = slots[0]?.input?.path ? board.fileOf(slots[0].input.path) : null;
-  if (!data.opts?.ratio && firstFrame) ratio = frameRatio(firstFrame.w, firstFrame.h, model) ?? ratio;
+  if (!data.opts?.ratio && firstFrame) ratio = frameRatio(firstFrame.w, firstFrame.h, eff ?? model) ?? ratio;
   const qualities = data.make === 'image' ? model?.qualities ?? null : null;
   const preset = presetOf(data.preset);
   const hasPicture = inputs.some((i) => i.media === 'image');
@@ -1285,14 +1321,23 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
     setOpen(null);
   };
   const quality = qualities ? (data.opts?.quality && qualities.includes(data.opts.quality) ? data.opts.quality : qualities[0]) : null;
-  const sizes = model?.sizes?.length ? model.sizes : null;
-  const size = sizes ? (data.opts?.size && sizes.includes(data.opts.size) ? data.opts.size : sizes.find((z) => z === '1k' || z === '720p') ?? sizes.find((z) => z === '768p') ?? sizes[0]!) : null;
-  const count = data.opts?.count ?? 1;
-  const spec = [data.opts?.format && model?.formats?.includes(data.opts.format) ? data.opts.format.toUpperCase() : null, ratios ? ratio : null, quality ? t(`plugin.canvas.canvas.make.qualities.${quality}`) : null, size ? size.toUpperCase() : null,
+  const sizes = eff?.sizes?.length ? eff.sizes : null;
+  const defaultSize = data.make === 'video' ? eff?.defaultResolution ?? model?.defaultResolution : undefined;
+  const size = sizes ? (data.opts?.size && sizes.includes(data.opts.size) ? data.opts.size
+    : defaultSize && sizes.includes(defaultSize) ? defaultSize
+      : sizes.find((z) => z === '1k' || z === '720p') ?? sizes.find((z) => z === '768p') ?? sizes[0]!) : null;
+  const counts: readonly number[] = data.make === 'image' && model?.counts?.length ? model.counts : MAKE_COUNTS;
+  const count = data.opts?.count && counts.includes(data.opts.count) ? data.opts.count : 1;
+  const ratioShown = ratio === 'auto' || ratio === 'adaptive' ? t('plugin.canvas.canvas.make.ratioAuto') : ratio;
+  const spec = [data.opts?.format && model?.formats?.includes(data.opts.format) ? data.opts.format.toUpperCase() : null, ratios ? ratioShown : null, quality ? t(`plugin.canvas.canvas.make.qualities.${quality}`) : null, size ? size.toUpperCase() : null,
     lengths && sec !== null ? t('plugin.canvas.canvas.make.seconds').replace('{n}', String(sec)) : null,
+    eff?.targetSeconds ? (data.opts?.targetSeconds !== undefined ? t('plugin.canvas.canvas.make.seconds').replace('{n}', String(data.opts.targetSeconds)) : t('plugin.canvas.canvas.make.ratioAuto')) : null,
     t(data.make === 'image' ? 'plugin.canvas.canvas.make.countPictures' : 'plugin.canvas.canvas.make.countOthers').replace('{n}', String(count))].filter(Boolean).join(' · ');
+  const overRefsMessage = overRefs ? t('plugin.canvas.canvas.make.tooManyRefs').replace('{n}', String(maxRefs)) : undefined;
+  const localError = requestError ?? overRefsMessage;
+  const error = localError ?? board.error(id);
   const acceptsAudio = data.make === 'video' && (model?.voice || model?.needs === 'audio');
-  const assetRows = board.files.filter((f) => (f.kind === 'image' || (data.make === 'video' && f.kind === 'video') || (acceptsAudio && f.kind === 'audio'))
+  const assetRows = board.files.filter((f) => (f.kind === 'image' || (data.make === 'video' && f.kind === 'video') || (data.make === 'video' && Boolean(model?.targetSeconds) && f.kind === 'other') || (acceptsAudio && f.kind === 'audio'))
     && !inputs.some((i) => i.path === f.path))
     .map((f) => { const src = thumb(f); return { key: f.path, value: f.path, label: f.name, note: f.dir || undefined, icon: src ? <img src={src} alt="" className="h-8 w-11 rounded object-cover" /> : <Images size={15} /> }; });
   /* the tools over the composer, by kind: a picture takes a camera, a style, a preset; a clip a style and a camera move */
@@ -1685,11 +1730,33 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
                         {ratios.map((r) => (
                           <button key={r} type="button" onClick={() => setOpts({ ratio: r })}
                             className={`flex h-[50px] flex-col items-center justify-center gap-1 ${OPTION} ${r === ratio ? OPTION_ON : OPTION_OFF}`}>
-                            <RatioIcon ratio={r} size={16} />{r}
+                            <RatioIcon ratio={r} size={16} />{r === 'auto' || r === 'adaptive' ? t('plugin.canvas.canvas.make.ratioAuto') : r}
                           </button>
                         ))}
                       </div>
+                      {eff?.customRatios ? (
+                        <div className="mt-2 flex items-center gap-1.5">
+                          <input value={ratioW} inputMode="numeric" aria-label={t('plugin.canvas.canvas.make.ratioWidth')}
+                            onChange={(event) => {
+                              const w = event.target.value.replace(/\D/g, '').slice(0, 5); setRatioW(w);
+                              const h = ratioH; if (/^[1-9]\d{0,4}$/.test(w) && /^[1-9]\d{0,4}$/.test(h)) setOpts({ ratio: `${w}:${h}` });
+                            }} className="h-8 w-14 rounded-[9px] bg-[var(--cv-chip)] px-2 text-center text-[12px] text-[var(--cv-ink)] outline-none" placeholder="16" />
+                          <span className="text-[12px] text-[var(--cv-ink-3)]">:</span>
+                          <input value={ratioH} inputMode="numeric" aria-label={t('plugin.canvas.canvas.make.ratioHeight')}
+                            onChange={(event) => {
+                              const h = event.target.value.replace(/\D/g, '').slice(0, 5); setRatioH(h);
+                              const w = ratioW; if (/^[1-9]\d{0,4}$/.test(w) && /^[1-9]\d{0,4}$/.test(h)) setOpts({ ratio: `${w}:${h}` });
+                            }} className="h-8 w-14 rounded-[9px] bg-[var(--cv-chip)] px-2 text-center text-[12px] text-[var(--cv-ink)] outline-none" placeholder="9" />
+                          <span className="text-[11px] text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.make.ratioCustom')}</span>
+                        </div>
+                      ) : null}
                     </div>
+                  ) : null}
+                  {model?.control ? (
+                    <Choices title={t('plugin.canvas.canvas.make.characterOrientation')} columns={2} items={[
+                      { key: 'image', label: t('plugin.canvas.canvas.make.characterImage'), on: (data.opts?.orientation ?? 'image') === 'image', pick: () => setOpts({ orientation: 'image' }) },
+                      { key: 'video', label: t('plugin.canvas.canvas.make.characterVideo'), on: data.opts?.orientation === 'video', pick: () => setOpts({ orientation: 'video' }) },
+                    ]} />
                   ) : null}
                   {qualities ? (
                     <Choices title={t('plugin.canvas.canvas.make.quality')} columns={3} items={qualities.map((q) => ({ key: q, label: t(`plugin.canvas.canvas.make.qualities.${q}`), on: q === quality, pick: () => setOpts({ quality: q }) }))} />
@@ -1726,7 +1793,7 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
                         {ratios.map((r) => (
                           <button key={r} type="button" onClick={() => setOpts({ ratio: r })}
                             className={`flex h-[50px] flex-col items-center justify-center gap-1 ${OPTION} ${r === ratio ? OPTION_ON : OPTION_OFF}`}>
-                            <RatioIcon ratio={r} size={16} />{r}
+                            <RatioIcon ratio={r} size={16} />{r === 'auto' || r === 'adaptive' ? t('plugin.canvas.canvas.make.ratioAuto') : r}
                           </button>
                         ))}
                       </div>
@@ -1735,8 +1802,31 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
                   {lengths && sec !== null && data.make !== 'video' ? (
                     <Choices title={t('plugin.canvas.canvas.make.length')} columns={Math.min(6, lengths.length)} items={lengths.map((n) => ({ key: String(n), label: t('plugin.canvas.canvas.make.seconds').replace('{n}', String(n)), on: n === sec, pick: () => setOpts({ sec: n }) }))} />
                   ) : null}
-                  {data.make === 'video' && range && sec !== null ? <LengthPicker value={sec} range={range} only={model?.only} onChange={(n) => setOpts({ sec: n })} /> : null}
-                  <Choices title={t('plugin.canvas.canvas.make.count')} columns={3} items={MAKE_COUNTS.map((c) => ({ key: String(c), label: t(data.make === 'image' ? 'plugin.canvas.canvas.make.countPictures' : 'plugin.canvas.canvas.make.countOthers').replace('{n}', String(c)), on: c === count, pick: () => setOpts({ count: c > 1 ? c : undefined }) }))} />
+                  {data.make === 'video' && range && sec !== null ? <LengthPicker value={sec} range={range} only={eff?.only} onChange={(n) => setOpts({ sec: n })} /> : null}
+                  {data.make === 'video' && eff?.targetSeconds ? (
+                    <div>
+                      <div className={OPTION_TITLE}>{t('plugin.canvas.canvas.make.targetLength')}</div>
+                      <label className="flex h-8 items-center gap-1.5 rounded-[9px] bg-[var(--cv-chip)] px-2.5 focus-within:ring-1 focus-within:ring-[var(--cv-ring)]">
+                        <input value={targetDraft ?? (data.opts?.targetSeconds === undefined ? '' : String(data.opts.targetSeconds))} inputMode="numeric"
+                          aria-label={t('plugin.canvas.canvas.make.targetLength')} placeholder={t('plugin.canvas.canvas.make.ratioAuto')}
+                          onChange={(event) => setTargetDraft(event.target.value.replace(/\D/g, '').slice(0, 4))}
+                          onBlur={() => {
+                            if (targetDraft === null) return;
+                            const raw = targetDraft.trim();
+                            setTargetDraft(null);
+                            if (!raw) { setOpts({ targetSeconds: undefined }); return; }
+                            const n = Number(raw);
+                            const [lo, hi] = eff.targetSeconds!;
+                            if (Number.isInteger(n) && n >= lo && n <= hi) setOpts({ targetSeconds: n });
+                          }}
+                          onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}
+                          className="w-16 bg-transparent text-right text-[13px] font-semibold tabular-nums text-[var(--cv-ink)] outline-none" />
+                        <span className="text-[12px] text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.make.secondsUnit')}</span>
+                      </label>
+                      <div className="mt-1 text-[11px] text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.make.targetLengthHint').replace('{min}', String(eff.targetSeconds[0])).replace('{max}', String(eff.targetSeconds[1]))}</div>
+                    </div>
+                  ) : null}
+                  <Choices title={t('plugin.canvas.canvas.make.count')} columns={3} items={counts.map((c) => ({ key: String(c), label: t(data.make === 'image' ? 'plugin.canvas.canvas.make.countPictures' : 'plugin.canvas.canvas.make.countOthers').replace('{n}', String(c)), on: c === count, pick: () => setOpts({ count: c > 1 ? c : undefined }) }))} />
                 </div>
               </Popover>
             </>
@@ -1748,7 +1838,8 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
             </Tooltip>
           ) : null}
           <span className="flex-1" />
-          {unused ? <span className="mr-1 truncate text-[11.5px] text-[var(--cv-label)]">{t('plugin.canvas.canvas.make.unused').replace('{n}', String(unused))}</span> : null}
+          {localError ? <span className="mr-1 truncate text-[11.5px] text-red-500">{localError}</span>
+            : unused ? <span className="mr-1 truncate text-[11.5px] text-[var(--cv-label)]">{t('plugin.canvas.canvas.make.unused').replace('{n}', String(unused))}</span> : null}
           {run ? (
             <Tooltip label={t('plugin.canvas.canvas.make.stopTip')} wrap>
               <button type="button" aria-label={t('plugin.canvas.canvas.make.stop')} onClick={() => board.stop(id)}
@@ -1756,7 +1847,7 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
             </Tooltip>
           ) : (
             <Tooltip label={data.versions?.length ? t('plugin.canvas.canvas.make.again') : t('plugin.canvas.canvas.make.run')} shortcut={`${MOD}↵`}>
-              <button type="button" aria-label={t('plugin.canvas.canvas.make.run')} disabled={!choices.length} onClick={() => board.make(id)}
+              <button type="button" aria-label={t('plugin.canvas.canvas.make.run')} disabled={!choices.length || Boolean(localError)} onClick={() => board.make(id)}
                 className={SEND}><ArrowUp size={17} /></button>
             </Tooltip>
           )}

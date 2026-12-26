@@ -9,7 +9,7 @@ import { studioHost } from './host.ts';
 import { currentLanguage, lookup, useLanguage, type Language } from '../i18n/index.ts';
 import { accountOf } from './account.ts';
 
-export type ProviderVerb = 'voice' | 'tts' | 'sts' | 'sfx' | 'music' | 'asr' | 'cutout' | 'erase' | 'dub' | 'clone' | 'design' | 'image-search' | 'video-search' | 'image' | 'video' | 'translate' | 'web-search' | 'web-fetch';
+export type ProviderVerb = 'voice' | 'tts' | 'sts' | 'sfx' | 'music' | 'asr' | 'cutout' | 'erase' | 'dub' | 'enhance' | 'transcode' | 'color' | 'privacy' | 'interpolate' | 'image-repair' | 'image-upscale' | 'image-outpaint' | 'image-cutout' | 'image-erase' | 'image-beauty' | 'clone' | 'design' | 'image-search' | 'video-search' | 'image' | 'video' | 'translate' | 'web-search' | 'web-fetch';
 
 
 export interface OwnProvider {
@@ -204,7 +204,7 @@ export const USE_VERBS: ProviderVerb[] = ['tts', 'sts', 'music', 'sfx', 'asr', '
  * Every kind Settings › Services lets the person choose what makes: media, and web search for an agent that has none
  * of its own. Translating subtitles is the agent's model's work.
  */
-export const SERVICE_VERBS: ProviderVerb[] = ['tts', 'sts', 'music', 'sfx', 'asr', 'cutout', 'erase', 'dub', 'clone', 'design', 'image', 'image-search', 'video', 'video-search', 'web-search'];
+export const SERVICE_VERBS: ProviderVerb[] = ['tts', 'sts', 'music', 'sfx', 'asr', 'cutout', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty', 'clone', 'design', 'image', 'image-search', 'video', 'video-search', 'web-search'];
 
 /** Each provider's website, as its card links it. */
 /** OpenFilm's own website (its account's pages); every other service's is its plugin's (`site`, siteOf). */

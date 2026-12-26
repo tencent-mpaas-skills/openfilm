@@ -77,6 +77,7 @@ test('adding a picture through @ stays within the reference or frame capacity of
     ['image', {}, { refs: 2 }], ['image', {}, { refs: 0 }], ['video', {}, { frames: 'first-required' }],
     ['video', { mode: 'firstLast' }, { refs: 0 }], ['video', { mode: 'text' }, {}], ['video', {}, { refs: 3 }],
     ['video', {}, { needs: 'audio' }], ['video', {}, { needs: 'clip', refs: 1 }], ['video', {}, { frames: false, refs: 0 }],
+    ['video', {}, { refs: 3, openUrl: ['image'] }],
   ];
   for (const [make, opts, spec] of options) {
     for (let n = 0; n <= 3; n++) {

@@ -84,7 +84,9 @@ test('OpenFilm follows Claude under Your agents, shares account actions and neve
       await cancel.click();
       await login.waitFor();
       await page.evaluate(() => window.openfilmAgentFixture.publish({ status: 'ready', account: { method: 'other', email: 'shared@example.com' } }));
-      await row.getByText(/shared@example.com/).waitFor();
+      /* the account is shown masked (agent-row's maskedAgentEmail): the address itself never reaches the page */
+      await row.getByText(/s•••d@example\.com/).waitFor();
+      assert.doesNotMatch(await row.innerText(), /shared@example\.com/, 'the whole address is not shown');
       await info.click();
       const dialog = page.getByRole('dialog', { name: 'OpenFilm', exact: true });
       const rows = dialog.locator('li[data-model-id]');
@@ -165,7 +167,7 @@ test('OpenFilm follows Claude under Your agents, shares account actions and neve
       await page.screenshot({ path: `/tmp/openfilm-pending-service-${locale}.png`, fullPage: true });
       await page.keyboard.press('Escape');
       await row.getByRole('switch').click();
-      assert.match(await row.innerText(), /shared@example.com/, 'hiding the agent preserves the shared account');
+      assert.match(await row.innerText(), /s•••d@example\.com/, 'hiding the agent preserves the shared account');
       await row.getByRole('switch').click();
       await row.getByRole('button', { name: zh ? '切换账号' : 'Switch account', exact: true }).click();
       assert.match(await row.innerText(), zh ? /也会更换服务商使用的账号和余额/ : /also changes the account and balance used in Services/);
@@ -176,7 +178,7 @@ test('OpenFilm follows Claude under Your agents, shares account actions and neve
       const savedCount = await page.evaluate(() => window.openfilmAgentFixture.saved.length);
       const accountLink = header.getByRole('link', { name: zh ? '查看账户' : 'View account', exact: true });
       assert.equal(await accountLink.getAttribute('href'), 'https://openfilm.dev/account');
-      assert.match(await header.innerText(), /shared@example.com/);
+      assert.match(await header.innerText(), /s•••d@example\.com/);
       await header.getByRole('button', { name: zh ? '断开连接' : 'Disconnect', exact: true }).click();
       await header.getByRole('button', { name: zh ? '连接' : 'Connect', exact: true }).click();
       await header.getByRole('button', { name: zh ? '取消' : 'Cancel', exact: true }).click();

@@ -13,9 +13,11 @@ import type { AgentActAsset } from '@openfilm/shared';
  *     action never moves it out of the status line or merges away a row;
  *   · the agent's messages, plans and notices each get a row.
  *
- * Some are only status words, not work (thinking, working, planning, reconnecting): shown in the status row
- * while current, gone when done. They are not folded with the tools nor kept as rows: "thought for 6s" between
- * "read 3 files · ran 2 commands" would read like a tool.
+ * Some are only status words, not work (working, planning, reconnecting): shown in the status row
+ * while current, gone when done. They are not folded with the tools nor kept as rows.
+ *
+ * A stretch of thought gets a row of its own, like a message: it says so while it runs, then "Thought for 6s",
+ * which opens to the agent's own words. It is not work, so it never joins a folded group of tools.
  */
 
 export interface ActivityRunItem {
@@ -63,8 +65,8 @@ export function buildRuns<T extends ActivityRunItem>(items: T[]): ActivityRun<T>
      while live and must not rescan the run on every merge. */
   let lastIsWork = false;
   for (const item of items) {
-    /* Status words (thinking, working…) stay in the status line, not the tool list. */
-    if (item.kind === 'thought' || isEphemeral(item)) continue;
+    /* Status words (working, planning…) stay in the status line, not the tool list. */
+    if (isEphemeral(item)) continue;
     const last = runs[runs.length - 1];
     const work = isWork(item);
     if (last && lastIsWork && work) {

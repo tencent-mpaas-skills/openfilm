@@ -139,9 +139,11 @@ export const zhCN: Words = {
     },
   },
   actGroup: {
+    hideOutput: '收起输出',
     openImage: '查看原图',
     pause: '暂停',
     play: '播放',
+    showOutput: '查看输出',
   },
   agent: {
     contextCompacted: '之前的对话已折叠为摘要',

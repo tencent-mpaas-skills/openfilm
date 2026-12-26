@@ -91,7 +91,8 @@ function worded(ask: SpendAsk | StudioNotice, t: (path: string) => string): Host
   }
   const by = ask.model ? `${ask.provider} · ${ask.model}` : ask.provider;
   const resolution = t('asks.resolution').replace('{resolution}', ask.resolution ?? t('asks.modelDefault'));
-  const facts = [by, resolution, ask.seconds ? `${ask.seconds}s` : null].filter(Boolean).join(' · ');
+  const length = ask.seconds ? `${ask.seconds}s` : ask.targetSeconds ? t('asks.target').replace('{seconds}', String(ask.targetSeconds)) : null;
+  const facts = [by, resolution, length].filter(Boolean).join(' · ');
   return {
     id: ask.id, title: t('asks.videoTitle'), body: [facts, ask.prompt ? `“${ask.prompt}”` : null].filter(Boolean).join('\n'),
     allowLabel: t('asks.make'), denyLabel: t('asks.skip'),

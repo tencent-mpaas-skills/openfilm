@@ -41,7 +41,7 @@ export const isOwn = (tool: ClipTool, choice: ClipChoice) => choice.model === to
  */
 export function clipModels(tool: ClipTool, choices: readonly ClipChoice[]): ClipChoice[] {
   const own = choices.filter((c) => isOwn(tool, c));
-  const referenced = choices.filter((c) => c.spec?.clip && !c.spec.needs && !own.includes(c)
+  const referenced = choices.filter((c) => c.spec?.clip && !c.spec.needs && !c.spec.reconstruct && !own.includes(c)
     && (!tool.pictures || (c.spec.refs ?? 0) > 0) && (!tool.audio || Boolean(c.spec.voice)));
   return [...own, ...referenced];
 }

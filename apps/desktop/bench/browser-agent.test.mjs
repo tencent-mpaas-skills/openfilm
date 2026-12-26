@@ -54,6 +54,7 @@ const app = await electron.launch({
   executablePath: createRequire(import.meta.url)('electron'), args: [DESKTOP, '--host-resolver-rules=MAP web.test 127.0.0.1'], cwd: DESKTOP,
   env: { ...launcherEnvironment(process.env, PATH), OPENFILM_DESKTOP_FLAVOR: 'bench', OPENFILM_BENCH_DIR: dir },
 });
+await app.context().addInitScript(() => localStorage.setItem('openfilm.language', 'en'));
 const until = async (what, find, ms = 15_000) => {
   const end = Date.now() + ms;
   for (;;) {

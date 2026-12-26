@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  askedNode, isCloneSample, madeFits, madePath, repairNames, switchSound, spokenText, canvasId, canvasKey, wiredVoice, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, makeName, makeRequest, mergeCanvasDocs, modesFor, nextOrder, readCanvasDoc, receiptOf, redo, remember, reorder, separateGroupEdges, wireSources, undo, withVersion,
+  askedNode, forMode, isCloneSample, madeFits, madePath, repairNames, switchSound, spokenText, canvasId, canvasKey, wiredVoice, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, lengthOf, lengthRange, makeName, makeRequest, mergeCanvasDocs, modesFor, nextOrder, ratioOf, readCanvasDoc, receiptOf, redo, remember, reorder, separateGroupEdges, wireSources, undo, withVersion,
   type CanvasDoc,
 } from './canvas.ts';
 
@@ -130,6 +130,32 @@ test('a making node is read with what it made; the one shown is one of them, the
   assert.deepEqual(readCanvasDoc({ nodes: [{ id: 'm', x: 0, y: 0, make: 'hologram' }], edges: [] }).nodes, []);
 });
 
+test('a video tool node keeps what its run asks for (lang, fps, level, compress, target, maskEffect, resolution, codec, maxVideoBitrate, removeAudio) and drops what it does not', () => {
+  const read = (preset: string, opts: Record<string, unknown>) => readCanvasDoc({ nodes: [{ id: 'm', x: 0, y: 0, make: 'video', prompt: '', preset, opts }], edges: [] }).nodes[0];
+  assert.deepEqual(read('dub', { lang: 'zh' })?.opts, { lang: 'zh' });
+  assert.deepEqual(read('interpolate', { fps: 60 })?.opts, { fps: 60 });
+  assert.deepEqual(read('transcode', { compress: 'ultra_compress' })?.opts, { compress: 'ultra_compress' });
+  assert.deepEqual(read('color', { level: 'Strong' })?.opts, { level: 'Strong' });
+  assert.deepEqual(read('privacy', { target: 'FacePlate', maskEffect: 'Mosaic' })?.opts, { target: 'FacePlate', maskEffect: 'Mosaic' });
+  assert.deepEqual(read('enhance', { resolution: '1920x1080', codec: 'H265', fps: 60, maxVideoBitrate: 5000 })?.opts,
+    { resolution: '1920x1080', codec: 'H265', fps: 60, maxVideoBitrate: 5000 });
+  assert.deepEqual(read('transcode', { resolution: '1280x720', codec: 'AV1', removeAudio: true, compress: 'ultra_compress' })?.opts,
+    { resolution: '1280x720', codec: 'AV1', removeAudio: true, compress: 'ultra_compress' });
+  assert.equal(read('color', { level: 'strong' })?.opts, undefined, 'only the levels the guide takes');
+  assert.equal(read('privacy', { target: 'face', maskEffect: 'blur' })?.opts, undefined);
+  assert.equal(read('interpolate', { fps: '60' })?.opts, undefined, 'a frame rate is a number');
+  assert.equal(read('enhance', { codec: 'VP9', removeAudio: 'yes', maxVideoBitrate: '5000' })?.opts, undefined);
+});
+
+test('an image tool node keeps its settings (scaleMode, percent, width, height, longSide, shortSide, aspectRatio, version) and drops invalid ones', () => {
+  const read = (preset: string, opts: Record<string, unknown>) => readCanvasDoc({ nodes: [{ id: 'm', x: 0, y: 0, make: 'image', prompt: '', preset, opts }], edges: [] }).nodes[0];
+  assert.deepEqual(read('image-upscale', { scaleMode: 'aspect', percent: 2.5, longSide: 2560, shortSide: 1440 })?.opts,
+    { scaleMode: 'aspect', percent: 2.5, longSide: 2560, shortSide: 1440 });
+  assert.deepEqual(read('image-outpaint', { aspectRatio: '16:9', width: 1920, height: 1080 })?.opts, { aspectRatio: '16:9', width: 1920, height: 1080 });
+  assert.deepEqual(read('image-cutout', { version: '1.0-flash' })?.opts, { version: '1.0-flash' });
+  assert.equal(read('image-upscale', { scaleMode: 'auto', percent: '2', version: '2.0' })?.opts, undefined);
+});
+
 test('what is wired into a node comes in its edges\' order; words and pictures, what a node made too', () => {
   const doc = {
     nodes: [
@@ -175,6 +201,35 @@ test('what is wired into a node comes in its edges\' order; words and pictures, 
     'a board that asked for two frames gives them as references');
   assert.deepEqual(makeRequest({ ...v, opts: { frames: true } }, inputs, 'push', { refs: 1, frames: false }).args['input-reference'], ['assets/a.png'], 'one that takes no frames, references, as many as it takes');
   assert.equal(makeRequest({ ...v, opts: { sec: 7 } }, inputs, 'push', { only: [5, 10] }).args.duration, '5');
+  /* WAND-Vega-Previs: no length picker, pictures as references only, shapes strictly within its list */
+  const previs = { ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'], refs: 30, frames: false, untimed: true };
+  assert.deepEqual(modesFor(previs), ['text', 'refs']);
+  assert.deepEqual(makeRequest({ ...v, opts: { sec: 12, ratio: '4:3' } }, inputs, 'previs', previs), {
+    verb: 'video', unused: 0,
+    args: { out: 'previs', prompt: 'cold blue dawn\n\na slow push in', 'aspect-ratio': '4:3', 'input-reference': ['assets/a.png', 'assets/image/b.png'] },
+  }, 'no --duration, no first frame: pictures are references, the shape asked');
+  const badRatio = makeRequest({ ...v, opts: { ratio: '3:2' } }, inputs, 'previs', previs);
+  assert.match(badRatio.error ?? '', /makes 16:9, 9:16, 1:1, 4:3, 3:4, 21:9 clips, not 3:2/);
+  assert.deepEqual(makeRequest({ ...v, opts: { frames: true } }, inputs, 'previs', previs).args, {
+    out: 'previs', prompt: 'cold blue dawn\n\na slow push in', 'input-reference': ['assets/a.png', 'assets/image/b.png'],
+  }, 'a board that asked for frames gives them as references');
+  assert.deepEqual(makeRequest({ ...v, opts: { ratio: '16:9' } }, [], 'previs', previs).args,
+    { out: 'previs', prompt: 'a slow push in', 'aspect-ratio': '16:9' }, 'words alone');
+  assert.equal(lengthOf('video', 12, previs), null, 'no length is asked of a model that takes it in words');
+  /* WAND-Vega-Previs Pro turns a wired clip into a white-model previs clip (reconstruct): the clip is the source, not a reference */
+  const reconstruct = { ...previs, reconstruct: true };
+  const clip = { from: 'clip', media: 'video' as const, path: 'assets/街舞.mp4' };
+  assert.deepEqual(modesFor(reconstruct), ['text', 'omni', 'refs']);
+  assert.deepEqual(makeRequest({ ...v, opts: { sec: 12 } }, [clip], 'white-model', reconstruct), {
+    verb: 'video', unused: 0,
+    args: { out: 'white-model', prompt: 'a slow push in', video: 'assets/街舞.mp4' },
+  }, 'a wired clip is the source: no duration');
+  assert.match(makeRequest({ ...v }, [clip, ...inputs], 'white-model', reconstruct).error ?? '', /white model takes no reference pictures/);
+  assert.deepEqual(modesFor({ ...reconstruct, refs: 0 }), ['text', 'omni']);
+  assert.deepEqual(makeRequest({ ...v }, [clip], 'own', { ...reconstruct, refs: 0 }), {
+    verb: 'video', unused: 0,
+    args: { out: 'own', prompt: 'a slow push in', video: 'assets/街舞.mp4' },
+  }, 'with your own key a wired clip still goes to the model, which says where a web address is needed');
   assert.deepEqual(makeRequest({ ...v, make: 'image', opts: { quality: 'high' } }, inputs, 'still', { refs: 1, qualities: ['low', 'high'] }).args,
     { out: 'still', prompt: 'cold blue dawn\n\na slow push in', ratio: '16:9', quality: 'high', ref: ['assets/a.png'] });
   assert.equal(makeRequest({ ...v, make: 'image' }, inputs, 'still', { refs: 0 }).unused, 2, 'a model that takes no pictures leaves them');
@@ -196,6 +251,17 @@ test('what is wired into a node comes in its edges\' order; words and pictures, 
   /* two made in the same moment never share a name (a file each); a preset names it when its words do not */
   assert.notEqual(makeName({ ...v, prompt: '' }, 1296), makeName({ ...v, prompt: '' }, 1296));
   assert.match(makeName({ ...v, prompt: '', preset: 'fullBody' }, 46656), /^full-body-1000$/);
+});
+
+test('a shape a model offers is kept, auto included; one it does not takes the nearest numeric shape', () => {
+  const offered = { ratios: ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3', '21:9', 'auto'] };
+  assert.equal(ratioOf('auto', offered), 'auto');
+  assert.equal(ratioOf('4:3', offered), '4:3');
+  assert.equal(ratioOf('5:4', offered), '4:3', '5:4 is nearer 4:3 than 1:1');
+  assert.equal(ratioOf('5:4', { ratios: ['auto', '1:1', '16:9'] }), '1:1', 'auto is not measured as a number');
+  assert.equal(ratioOf('auto', { ratios: ['auto'] }), 'auto', 'a model that only says auto');
+  assert.equal(ratioOf(undefined, offered), '16:9', 'the usual shape when none is asked');
+  assert.equal(ratioOf(undefined, { ratios: ['auto'] }), 'auto', 'a model that only says auto keeps auto');
 });
 
 test('a node is stale when what it would be asked is not what it made the one shown from', () => {
@@ -503,4 +569,95 @@ test('ComfyUI audio keeps the workflow voice and duration when switching models'
   assert.deepEqual(makeRequest(speech, [], 'intro', { workflowAudio: true }).args, { out: 'intro', text: 'Welcome' });
   assert.equal(makeRequest(speech, [], 'intro').args.voice, 'other-service');
   assert.deepEqual(makeRequest({ ...base, make: 'music' }, [], 'theme', { workflowAudio: true }).args, { out: 'theme', prompt: 'Welcome' });
+});
+
+
+test('strict video specs refuse what their guide does not take: over caps, missing pictures or clips, unsupported ratios, URL-only files and target seconds', () => {
+  const v = { id: 'v', x: 0, y: 0, make: 'video' as const, prompt: 'dawn' };
+  const picture = { from: 'a', path: 'assets/a.png', media: 'image' as const };
+  const clip = { from: 'c', path: 'assets/c.mp4', media: 'video' as const };
+  const h3 = {
+    ratios: ['16:9', '9:16'], seconds: [4, 15] as [number, number], defaultSeconds: 5, frames: true, refs: 9, clip: 3, voice: 3, voiceNeedsVisual: true,
+    sizes: ['768p', '2K'], defaultResolution: '768p', modes: ['text', 'omni', 'first', 'firstLast', 'refs'] as const,
+    byMode: {
+      text: { ratios: ['16:9', '9:16'], defaultRatio: '16:9' },
+      first: { ratios: [] }, firstLast: { ratios: [] },
+      refs: { ratios: ['16:9', '9:16', 'adaptive'], defaultRatio: 'adaptive' },
+      omni: { ratios: ['16:9', '9:16', 'adaptive'], defaultRatio: 'adaptive' },
+    },
+  };
+  assert.deepEqual(makeRequest({ ...v }, [], 'h3', h3).args, { out: 'h3', prompt: 'dawn', duration: '5', 'aspect-ratio': '16:9' });
+  assert.deepEqual(makeRequest({ ...v }, [picture], 'h3', h3).args,
+    { out: 'h3', prompt: 'dawn', duration: '5', 'input-reference': ['assets/a.png'], 'aspect-ratio': 'adaptive' });
+  assert.deepEqual(makeRequest({ ...v, opts: { mode: 'first', ratio: '16:9' } }, [picture], 'h3', h3).args,
+    { out: 'h3', prompt: 'dawn', duration: '5', 'first-frame': 'assets/a.png' }, 'a board that asks for frames sends no ratio');
+  const tooMany = Array.from({ length: 10 }, (_, i) => ({ from: `p${i}`, path: `assets/p${i}.png`, media: 'image' as const }));
+  assert.match(makeRequest({ ...v }, tooMany, 'h3', h3).error ?? '', /at most 9 reference pictures/);
+  assert.match(makeRequest({ ...v, opts: { ratio: '1:1' } }, [], 'h3', h3).error ?? '', /makes 16:9, 9:16 clips, not 1:1/);
+  /* a custom width:height model keeps the asked shape and refuses a malformed one */
+  const magi = {
+    ratios: ['16:9', '9:16'], defaultRatio: '16:9', customRatios: true, seconds: [4, 30] as [number, number], frames: false, refs: 10, clip: 5, voice: 5,
+    promptRequired: true, promptMax: 20, modes: ['text', 'refs', 'omni'] as const,
+    byMode: {
+      text: { ratios: ['16:9', '9:16'], defaultRatio: '16:9' },
+      refs: { ratios: ['16:9', '9:16'], defaultRatio: '16:9', refs: 10, clip: 5, voice: 5 },
+      omni: { ratios: ['16:9', '9:16'], defaultRatio: '16:9', refs: 10, clip: 5, voice: 5 },
+    },
+  };
+  assert.equal(makeRequest({ ...v, opts: { ratio: '5:4' } }, [], 'magi', magi).args['aspect-ratio'], '5:4');
+  assert.match(makeRequest({ ...v, prompt: 'x'.repeat(21) }, [], 'magi', magi).error ?? '', /at most 20 characters/);
+  const weighted = { ...magi, promptWeighted: { ascii: 10, other: 5 } };
+  assert.match(makeRequest({ ...v, prompt: 'x'.repeat(11) }, [], 'w', weighted).error ?? '', /英文\/10 \+ 非英文\/5/);
+  assert.match(makeRequest({ ...v, opts: { ratio: '0:5' } }, [], 'magi', magi).error ?? '', /width:height/);
+  /* target seconds instead of a length: omitted unless asked, and checked within 30 to 2700 */
+  const motion = {
+    ratios: ['16:9', '9:16'], defaultRatio: '16:9', untimed: true, targetSeconds: [30, 2700] as [number, number], frames: false, refs: 20, clip: 1,
+    promptRequired: true, modes: ['text', 'refs', 'omni'] as const,
+    byMode: {
+      text: { ratios: ['16:9', '9:16'], defaultRatio: '16:9' },
+      refs: { ratios: ['16:9', '9:16'], defaultRatio: '16:9', refs: 20, clip: 0 },
+      omni: { ratios: ['16:9', '9:16'], defaultRatio: '16:9', refs: 20, clip: 1 },
+    },
+  };
+  assert.deepEqual(makeRequest({ ...v, opts: { targetSeconds: 60 } }, [], 'motion', motion).args,
+    { out: 'motion', prompt: 'dawn', 'aspect-ratio': '16:9', 'target-seconds': '60' });
+  assert.equal('target-seconds' in makeRequest({ ...v }, [], 'motion', motion).args, false);
+  assert.equal('duration' in makeRequest({ ...v }, [], 'motion', motion).args, false);
+  assert.match(makeRequest({ ...v, opts: { targetSeconds: 10 } }, [], 'motion', motion).error ?? '', /target length is 30 to 2700 seconds/);
+  const deck = { from: 'd', path: 'assets/deck.pdf', media: 'file' as const };
+  assert.deepEqual(makeRequest({ ...v }, [deck], 'motion-file', motion),
+    { verb: 'video', unused: 0, args: { out: 'motion-file', prompt: 'dawn', 'aspect-ratio': '16:9', 'input-reference': ['assets/deck.pdf'] } },
+    'Motion takes documents, text and 3D files as its reference files');
+  assert.equal(makeRequest({ ...v }, [deck], 'h3-file', h3).unused, 1, 'other video models cannot take a document');
+  /* a motion-control model takes a picture and a motion clip together as its source */
+  const control = { ratios: [], frames: false, refs: 1, clip: 1, untimed: true, control: true, modes: ['omni'] as const, promptRequired: false, sizes: ['720p', '1080p'] };
+  assert.deepEqual(makeRequest({ ...v, opts: { size: '1080p' } }, [picture, clip], 'ctl', control),
+    { verb: 'video', unused: 0, args: { out: 'ctl', prompt: 'dawn', resolution: '1080p', 'first-frame': 'assets/a.png', video: 'assets/c.mp4' } });
+  assert.match(makeRequest({ ...v }, [picture], 'ctl', control).error ?? '', /needs a motion clip wired in/);
+  assert.match(makeRequest({ ...v }, [clip], 'ctl', control).error ?? '', /needs a picture of the person wired in/);
+  /* files that must be public web addresses are refused for a run that cannot link them, and taken when it can */
+  const wand = {
+    ratios: ['16:9', '9:16', 'adaptive'], defaultRatio: 'adaptive', seconds: [4, 15] as [number, number], frames: true, refs: 9, clip: 3, voice: 3,
+    voiceNeedsVisual: true, openUrl: ['image', 'video', 'audio'] as ('image' | 'video' | 'audio')[], modes: ['text', 'first', 'firstLast', 'refs', 'omni'] as const,
+  };
+  assert.match(makeRequest({ ...v }, [picture], 'wand', wand).error ?? '', /needs public web addresses for pictures/);
+  assert.match(makeRequest({ ...v }, [clip], 'wand', wand).error ?? '', /needs a public web address for the clip/);
+  assert.deepEqual(makeRequest({ ...v }, [picture], 'wand', { ...wand, openUrl: undefined }).args['input-reference'], ['assets/a.png']);
+});
+
+test('a way of making a clip takes its own lengths, shapes and defaults, and ratioOf keeps the default shape', () => {
+  const spec = {
+    ratios: ['16:9'], seconds: [1, 16] as [number, number], defaultSeconds: 5,
+    byMode: {
+      text: { seconds: [1, 16] as [number, number], ratios: ['16:9', '9:16'], defaultRatio: '16:9' },
+      first: { seconds: [3, 16] as [number, number], ratios: [] as string[] },
+      refs: { seconds: [0, 10] as [number, number], ratios: ['16:9', '9:16'], defaultRatio: '16:9' },
+    },
+  };
+  assert.deepEqual(lengthRange('video', spec, 'first'), [3, 16]);
+  assert.deepEqual(lengthRange('video', spec, 'refs'), [0, 10]);
+  assert.deepEqual(lengthRange('video', spec, 'text'), [1, 16]);
+  assert.equal(ratioOf(undefined, forMode(spec, 'refs')), '16:9');
+  assert.equal(ratioOf(undefined, { ratios: ['16:9', '9:16'], defaultRatio: '9:16' }), '9:16');
+  assert.equal(ratioOf(undefined, forMode(spec, 'first')), '16:9');
 });

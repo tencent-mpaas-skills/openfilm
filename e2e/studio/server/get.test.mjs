@@ -96,6 +96,50 @@ function answer(call) {
       videos: [{ url: `${base}/files/hy.mp4`, audio_url: '', generate_info: '' }] }];
   }
   if (call.path === '/files/hy.mp4') return [200, Buffer.from('mp4')];
+  /* TokenHub's WAND-Vega-Previs job: a POST submission, a POST query with model and task_id, then the clip it made */
+  if (call.path === '/v1/wand/videos/previs') return [200, { task_id: 'previs-e2e', request_id: 'req-previs' }];
+  if (call.path === '/v1/wand/videos/previs/query') {
+    return [200, { status: 'success', video_url: `${base}/files/previs.mp4`,
+      blender_url: 'https://cos.example/scene.blend', brief_url: 'https://cos.example/brief.md' }];
+  }
+  if (call.path === '/files/previs.mp4') return [200, Buffer.from('mp4')];
+  /* TokenHub's Kling, PixVerse, Vidu, MAGI, Motion, RTC and MiniMax v2.3 video jobs: each guide's own endpoints */
+  if (call.path === '/v1/wand/kling/text-to-video') return [200, { code: 0, message: 'SUCCEED', request_id: 'req-kling', data: { id: 'kling-e2e', status: 'submitted' } }];
+  if (call.path === '/v1/wand/kling/tasks/kling-e2e') {
+    return [200, { code: 0, message: 'SUCCEED', request_id: 'req-kling-done', data: [{ id: 'kling-e2e', status: 'succeeded',
+      outputs: [{ type: 'video', url: `${base}/files/kling.mp4` }] }] }];
+  }
+  if (call.path === '/files/kling.mp4') return [200, Buffer.from('mp4')];
+  if (call.path === '/v1/wand/pixverse/text-to-video') return [200, { ErrCode: 0, ErrMsg: 'Success', Resp: { video_id: 'pix-e2e' }, request_id: 'req-pix' }];
+  if (call.path === '/v1/wand/pixverse/tasks/pix-e2e') {
+    return [200, { ErrCode: 0, ErrMsg: 'Success', Resp: { id: 'pix-e2e', status: 1, url: `${base}/files/pix.mp4` }, request_id: 'req-pix-done' }];
+  }
+  if (call.path === '/files/pix.mp4') return [200, Buffer.from('mp4')];
+  if (call.path === '/v1/wand/vidu/text-to-video') return [200, { task_id: 'vidu-e2e', state: 'created', request_id: 'req-vidu' }];
+  if (call.path === '/v1/wand/vidu/tasks/vidu-e2e') {
+    return [200, { task_id: 'vidu-e2e', state: 'success', creations: [{ url: `${base}/files/vidu.mp4` }], request_id: 'req-vidu-done' }];
+  }
+  if (call.path === '/files/vidu.mp4') return [200, Buffer.from('mp4')];
+  if (call.path === '/v1/wand/magi-video/generation') return [200, { id: 'magi-e2e', request_id: 'req-magi' }];
+  if (call.path === '/v1/wand/magi-video/tasks/magi-e2e') {
+    return [200, { id: 'magi-e2e', status: 'succeeded', output: { videoUrl: `${base}/files/magi.mp4` }, error: null, request_id: 'req-magi-done' }];
+  }
+  if (call.path === '/files/magi.mp4') return [200, Buffer.from('mp4')];
+  if (call.path === '/v1/wand/vega-motion') return [200, { task_id: 'motion-e2e', status: 'PROCESSING', request_id: 'req-motion' }];
+  if (call.path === '/v1/wand/vega-motion/tasks/motion-e2e') {
+    return [200, { task_id: 'motion-e2e', status: 'SUCCEEDED', result: { video_url: `${base}/files/motion.mp4`, duration: 45, width: 1920, height: 1080, resolution: '1080p' }, request_id: 'req-motion-done' }];
+  }
+  if (call.path === '/files/motion.mp4') return [200, Buffer.from('mp4')];
+  if (call.path === '/v1/wand/vega-videos-rtc/generation/async') return [200, { task_id: 'rtc-e2e' }];
+  if (call.path === '/v1/wand/vega-videos-rtc/tasks/rtc-e2e') {
+    return [200, { task: { id: 'rtc-e2e', status: 'succeeded', content: { url: `${base}/files/rtc.mp4` }, duration: 5, resolution: '720P', ratio: '16:9' }, request_id: 'req-rtc-done' }];
+  }
+  if (call.path === '/files/rtc.mp4') return [200, Buffer.from('mp4')];
+  if (call.path === '/v1/wand/minimax-video/generation') return [200, { task_id: 'mm-e2e', base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-mm' }];
+  if (call.path === '/v1/wand/minimax-video/tasks/mm-e2e') {
+    return [200, { task_id: 'mm-e2e', status: 'Success', content: { url: `${base}/files/mm.mp4` }, base_resp: { status_code: 0, status_msg: 'success' }, request_id: 'req-mm-done' }];
+  }
+  if (call.path === '/files/mm.mp4') return [200, Buffer.from('mp4')];
   /* TokenHub's video erase job (the 视频擦除 guide): a submission, a task query, then the erased clip */
   if (call.path === '/v1/wand/tool/video-erase') return [200, { task_id: 'erase-e2e', status: 'queued', request_id: 'req-erase' }];
   if (call.path === '/v1/wand/tool/video-erase/tasks/erase-e2e') {
@@ -108,6 +152,63 @@ function answer(call) {
     return [200, { task_id: 'dub-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/dubbed.mp4` }, request_id: 'req-dub-done' }];
   }
   if (call.path === '/files/dubbed.mp4') return [200, Buffer.from('dubbed mp4')];
+  /* TokenHub's other 视频工具 jobs (超分增强, 极速转码, 色彩增强, 隐私打码, 插帧): each a submission, a task query, then the clip */
+  if (call.path === '/v1/wand/tool/video-enhance-premium') return [200, { task_id: 'enhance-e2e', status: 'queued', request_id: 'req-enhance' }];
+  if (call.path === '/v1/wand/tool/video-enhance-premium/tasks/enhance-e2e') {
+    return [200, { task_id: 'enhance-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/enhanced.mp4` }, request_id: 'req-enhance-done' }];
+  }
+  if (call.path === '/files/enhanced.mp4') return [200, Buffer.from('enhanced mp4')];
+  if (call.path === '/v1/wand/tool/video-transcode') return [200, { task_id: 'transcode-e2e', status: 'queued', request_id: 'req-transcode' }];
+  if (call.path === '/v1/wand/tool/video-transcode/tasks/transcode-e2e') {
+    return [200, { task_id: 'transcode-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/transcoded.mp4` }, request_id: 'req-transcode-done' }];
+  }
+  if (call.path === '/files/transcoded.mp4') return [200, Buffer.from('transcoded mp4')];
+  if (call.path === '/v1/wand/tool/video-enhance-color') return [200, { task_id: 'color-e2e', status: 'queued', request_id: 'req-color' }];
+  if (call.path === '/v1/wand/tool/video-enhance-color/tasks/color-e2e') {
+    return [200, { task_id: 'color-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/colored.mp4` }, request_id: 'req-color-done' }];
+  }
+  if (call.path === '/files/colored.mp4') return [200, Buffer.from('colored mp4')];
+  if (call.path === '/v1/wand/tool/video-privacy-mask') return [200, { task_id: 'privacy-e2e', status: 'queued', request_id: 'req-privacy' }];
+  if (call.path === '/v1/wand/tool/video-privacy-mask/tasks/privacy-e2e') {
+    return [200, { task_id: 'privacy-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/masked.mp4` }, request_id: 'req-privacy-done' }];
+  }
+  if (call.path === '/files/masked.mp4') return [200, Buffer.from('masked mp4')];
+  if (call.path === '/v1/wand/tool/video-interpolate-frames') return [200, { task_id: 'interpolate-e2e', status: 'queued', request_id: 'req-interpolate' }];
+  if (call.path === '/v1/wand/tool/video-interpolate-frames/tasks/interpolate-e2e') {
+    return [200, { task_id: 'interpolate-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/interpolated.mp4` }, request_id: 'req-interpolate-done' }];
+  }
+  if (call.path === '/files/interpolated.mp4') return [200, Buffer.from('interpolated mp4')];
+  /* TokenHub's 图片工具 jobs (图像修复, 图像超分, AI 扩图, AI 抠图, 图像擦除, 图像美颜): each a submission, a task query, then the picture */
+  if (call.path === '/v1/wand/tool/image-repair') return [200, { task_id: 'repair-e2e', status: 'queued', request_id: 'req-repair' }];
+  if (call.path === '/v1/wand/tool/image-repair/tasks/repair-e2e') {
+    return [200, { task_id: 'repair-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/repaired.png` }, request_id: 'req-repair-done' }];
+  }
+  if (call.path === '/files/repaired.png') return [200, Buffer.from('repaired png')];
+  if (call.path === '/v1/wand/tool/image-super-resolution') return [200, { task_id: 'upscale-e2e', status: 'queued', request_id: 'req-upscale' }];
+  if (call.path === '/v1/wand/tool/image-super-resolution/tasks/upscale-e2e') {
+    return [200, { task_id: 'upscale-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/upscaled.png` }, request_id: 'req-upscale-done' }];
+  }
+  if (call.path === '/files/upscaled.png') return [200, Buffer.from('upscaled png')];
+  if (call.path === '/v1/wand/tool/image-outpainting') return [200, { task_id: 'outpaint-e2e', status: 'queued', request_id: 'req-outpaint' }];
+  if (call.path === '/v1/wand/tool/image-outpainting/tasks/outpaint-e2e') {
+    return [200, { task_id: 'outpaint-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/extended.png` }, request_id: 'req-outpaint-done' }];
+  }
+  if (call.path === '/files/extended.png') return [200, Buffer.from('extended png')];
+  if (call.path === '/v1/wand/tool/image-cutout') return [200, { task_id: 'cutout-e2e', status: 'queued', request_id: 'req-cutout' }];
+  if (call.path === '/v1/wand/tool/image-cutout/tasks/cutout-e2e') {
+    return [200, { task_id: 'cutout-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/cutout.png` }, request_id: 'req-cutout-done' }];
+  }
+  if (call.path === '/files/cutout.png') return [200, Buffer.from('cutout png')];
+  if (call.path === '/v1/wand/tool/image-erase-1.0') return [200, { task_id: 'erase-image-e2e', status: 'queued', request_id: 'req-image-erase' }];
+  if (call.path === '/v1/wand/tool/image-erase-1.0/tasks/erase-image-e2e') {
+    return [200, { task_id: 'erase-image-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/erased.png` }, request_id: 'req-image-erase-done' }];
+  }
+  if (call.path === '/files/erased.png') return [200, Buffer.from('image erased png')];
+  if (call.path === '/v1/wand/tool/image-beauty-1.0') return [200, { task_id: 'beauty-e2e', status: 'queued', request_id: 'req-beauty' }];
+  if (call.path === '/v1/wand/tool/image-beauty-1.0/tasks/beauty-e2e') {
+    return [200, { task_id: 'beauty-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/beautified.png` }, request_id: 'req-beauty-done' }];
+  }
+  if (call.path === '/files/beautified.png') return [200, Buffer.from('beautified png')];
   /* TokenHub's MiniMax-Video-H3 job: a submission, a task query, then the clip it made */
   if (call.path === '/v1/wand/minimax-video-v2/generation') return [200, { task_id: 'h3-e2e', request_id: 'req-h3' }];
   if (call.path === '/v1/wand/minimax-video-v2/tasks/h3-e2e') {
@@ -612,6 +713,215 @@ test('dub: TokenHub dubs a clip of the project into another language, sent inlin
   await assert.rejects(runGet(root, 'dub', { src: 'talk.mp4', out: 'x' }, { via: 'tokenhub' }), /dub needs --lang/);
 });
 
+test('enhance: TokenHub enhances a clip of the project with its settings, sent inline, and lands the enhanced clip; --src must be a clip', async () => {
+  const root = project();
+  writeFileSync(join(root, 'soft.mp4'), 'mp4');
+  const receipt = JSON.parse(await runGet(root, 'enhance', { src: 'soft.mp4', out: 'clear', resolution: '1920x1080', codec: 'h265', fps: '60', 'max-video-bitrate': '5000' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/video/clear.mp4');
+  assert.equal(receipt.of, 'soft.mp4');
+  assert.equal(receipt.provider, 'tokenhub');
+  assert.equal(receipt.model, 'wand-video-enhance-premium');
+  assert.equal(receipt.resolution, '1920x1080');
+  assert.equal(receipt.codec, 'H265');
+  assert.equal(receipt.fps, 60);
+  assert.equal(receipt.max_video_bitrate, 5000);
+  assert.equal(receipt.taskId, 'enhance-e2e');
+  assert.equal(readFileSync(join(root, 'assets/video/clear.mp4'), 'utf8'), 'enhanced mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/video-enhance-premium');
+  assert.ok(submitted, 'the enhancement job was submitted');
+  assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(submitted.body), { video_url: `data:video/mp4;base64,${b64('mp4')}`, resolution: '1920x1080', codec: 'H265', fps: 60, max_video_bitrate: 5000 });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/video-enhance-premium/tasks/enhance-e2e'));
+  writeFileSync(join(root, 'still.png'), 'png');
+  await assert.rejects(runGet(root, 'enhance', { src: 'still.png', out: 'x' }, { via: 'tokenhub' }), /--src wants a video file/);
+  await assert.rejects(runGet(root, 'enhance', { src: 'soft.mp4', out: 'x', codec: 'VP9' }, { via: 'tokenhub' }), /--codec.*H264, H265 or AV1/);
+});
+
+test('transcode: TokenHub transcodes a clip with its compression settings, lands it, and refuses ultra compression at a short side of 480 or less', async () => {
+  const root = project();
+  writeFileSync(join(root, 'talk.mp4'), 'mp4');
+  const receipt = JSON.parse(await runGet(root, 'transcode', { src: 'talk.mp4', out: 'talk-small', 'compress-type': 'ultra_compress', 'remove-audio': true, resolution: '1280x720' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/video/talk-small.mp4');
+  assert.equal(receipt.of, 'talk.mp4');
+  assert.equal(receipt.model, 'wand-video-transcode');
+  assert.equal(receipt.resolution, '1280x720');
+  assert.equal(receipt.compress_type, 'ultra_compress');
+  assert.equal(receipt.remove_audio, true);
+  assert.equal(receipt.taskId, 'transcode-e2e');
+  assert.equal(readFileSync(join(root, 'assets/video/talk-small.mp4'), 'utf8'), 'transcoded mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/video-transcode');
+  assert.ok(submitted, 'the transcode job was submitted');
+  assert.deepEqual(JSON.parse(submitted.body), { video_url: `data:video/mp4;base64,${b64('mp4')}`, resolution: '1280x720', remove_audio: true, compress_type: 'ultra_compress' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/video-transcode/tasks/transcode-e2e'));
+  await assert.rejects(runGet(root, 'transcode', { src: 'talk.mp4', out: 'x', 'compress-type': 'ultra_compress', resolution: '640x360' }, { via: 'tokenhub' }), /--compress-type.*short side over 480/);
+  await assert.rejects(runGet(root, 'transcode', { src: 'talk.mp4', out: 'x', 'compress-type': 'fast' }, { via: 'tokenhub' }), /--compress-type is one of standard_compress, ultra_compress/);
+  writeFileSync(join(root, 'still.png'), 'png');
+  await assert.rejects(runGet(root, 'transcode', { src: 'still.png', out: 'x' }, { via: 'tokenhub' }), /--src wants a video file/);
+});
+
+test('color: TokenHub enhances a clip\'s colors at the level asked and lands it; --level is one the guide takes', async () => {
+  const root = project();
+  writeFileSync(join(root, 'talk.mp4'), 'mp4');
+  const receipt = JSON.parse(await runGet(root, 'color', { src: 'talk.mp4', out: 'vivid', level: 'Strong' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/video/vivid.mp4');
+  assert.equal(receipt.of, 'talk.mp4');
+  assert.equal(receipt.model, 'wand-video-enhance-color');
+  assert.equal(receipt.level, 'Strong');
+  assert.equal(receipt.taskId, 'color-e2e');
+  assert.equal(readFileSync(join(root, 'assets/video/vivid.mp4'), 'utf8'), 'colored mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/video-enhance-color');
+  assert.ok(submitted, 'the color job was submitted');
+  assert.deepEqual(JSON.parse(submitted.body), { video_url: `data:video/mp4;base64,${b64('mp4')}`, level: 'Strong' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/video-enhance-color/tasks/color-e2e'));
+  await assert.rejects(runGet(root, 'color', { src: 'talk.mp4', out: 'x', level: 'strong' }, { via: 'tokenhub' }), /--level is one of Weak, Normal, Strong/);
+});
+
+test('privacy: TokenHub masks faces and plates in a clip of the project and lands it; --target and --effect are the guide\'s own', async () => {
+  const root = project();
+  writeFileSync(join(root, 'street.mp4'), 'mp4');
+  const receipt = JSON.parse(await runGet(root, 'privacy', { src: 'street.mp4', out: 'street-safe', target: 'FacePlate', effect: 'Mosaic' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/video/street-safe.mp4');
+  assert.equal(receipt.of, 'street.mp4');
+  assert.equal(receipt.model, 'wand-video-privacy-mask');
+  assert.equal(receipt.target, 'FacePlate');
+  assert.equal(receipt.effect, 'Mosaic');
+  assert.equal(receipt.taskId, 'privacy-e2e');
+  assert.equal(readFileSync(join(root, 'assets/video/street-safe.mp4'), 'utf8'), 'masked mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/video-privacy-mask');
+  assert.ok(submitted, 'the privacy mask job was submitted');
+  assert.deepEqual(JSON.parse(submitted.body), { video_url: `data:video/mp4;base64,${b64('mp4')}`, target: 'FacePlate', effect: 'Mosaic' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/video-privacy-mask/tasks/privacy-e2e'));
+  await assert.rejects(runGet(root, 'privacy', { src: 'street.mp4', out: 'x', target: 'face' }, { via: 'tokenhub' }), /--target is one of Face, FacePlate/);
+  await assert.rejects(runGet(root, 'privacy', { src: 'street.mp4', out: 'x', effect: 'blur' }, { via: 'tokenhub' }), /--effect is one of Blur, Mosaic/);
+});
+
+test('interpolate: TokenHub interpolates a clip to the frame rate asked and lands it; --fps is required', async () => {
+  const root = project();
+  writeFileSync(join(root, 'talk.mp4'), 'mp4');
+  const receipt = JSON.parse(await runGet(root, 'interpolate', { src: 'talk.mp4', out: 'smooth', fps: '60' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/video/smooth.mp4');
+  assert.equal(receipt.of, 'talk.mp4');
+  assert.equal(receipt.model, 'wand-video-interpolate-frames');
+  assert.equal(receipt.fps, 60);
+  assert.equal(receipt.taskId, 'interpolate-e2e');
+  assert.equal(readFileSync(join(root, 'assets/video/smooth.mp4'), 'utf8'), 'interpolated mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/video-interpolate-frames');
+  assert.ok(submitted, 'the frame interpolation job was submitted');
+  assert.deepEqual(JSON.parse(submitted.body), { video_url: `data:video/mp4;base64,${b64('mp4')}`, fps: 60 });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/video-interpolate-frames/tasks/interpolate-e2e'));
+  await assert.rejects(runGet(root, 'interpolate', { src: 'talk.mp4', out: 'x' }, { via: 'tokenhub' }), /interpolate needs --fps/);
+  await assert.rejects(runGet(root, 'interpolate', { src: 'talk.mp4', out: 'x', fps: '121' }, { via: 'tokenhub' }), /--fps is a whole number from 1 to 120/);
+});
+
+test('image-repair: TokenHub repairs a picture of the project, sent inline, and lands the repaired picture; --src must be a picture', async () => {
+  const root = project();
+  writeFileSync(join(root, 'old.jpg'), 'jpg');
+  const receipt = JSON.parse(await runGet(root, 'image-repair', { src: 'old.jpg', out: 'restored' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/image/restored.png');
+  assert.equal(receipt.of, 'old.jpg');
+  assert.equal(receipt.provider, 'tokenhub');
+  assert.equal(receipt.model, 'wand-image-repair');
+  assert.equal(receipt.taskId, 'repair-e2e');
+  assert.equal(readFileSync(join(root, 'assets/image/restored.png'), 'utf8'), 'repaired png');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/image-repair');
+  assert.ok(submitted, 'the image repair job was submitted');
+  assert.deepEqual(JSON.parse(submitted.body), { image_url: `data:image/jpeg;base64,${b64('jpg')}` });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/image-repair/tasks/repair-e2e'));
+  writeFileSync(join(root, 'talk.mp4'), 'mp4');
+  await assert.rejects(runGet(root, 'image-repair', { src: 'talk.mp4', out: 'x' }, { via: 'tokenhub' }), /--src wants a picture/);
+});
+
+test('image-upscale: TokenHub upscales a picture with its mode and multiplier or target sides and lands it', async () => {
+  const root = project();
+  writeFileSync(join(root, 'small.png'), 'png');
+  const receipt = JSON.parse(await runGet(root, 'image-upscale', { src: 'small.png', out: 'big', mode: 'percent', percent: '2.5' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/image/big.png');
+  assert.equal(receipt.of, 'small.png');
+  assert.equal(receipt.model, 'wand-image-super-resolution');
+  assert.equal(receipt.mode, 'percent');
+  assert.equal(receipt.percent, 2.5);
+  assert.equal(receipt.taskId, 'upscale-e2e');
+  assert.equal(readFileSync(join(root, 'assets/image/big.png'), 'utf8'), 'upscaled png');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/image-super-resolution');
+  assert.ok(submitted, 'the image super-resolution job was submitted');
+  assert.deepEqual(JSON.parse(submitted.body), { image_url: `data:image/png;base64,${b64('png')}`, mode: 'percent', percent: 2.5 });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/image-super-resolution/tasks/upscale-e2e'));
+  const fixed = JSON.parse(await runGet(root, 'image-upscale', { src: 'small.png', out: 'fixed', mode: 'fixed', width: '1920', height: '1080' }, { via: 'tokenhub' }));
+  assert.equal(fixed.width, 1920);
+  assert.equal(fixed.height, 1080);
+  assert.deepEqual(JSON.parse(calls.filter((c) => c.path === '/v1/wand/tool/image-super-resolution').at(-1).body),
+    { image_url: `data:image/png;base64,${b64('png')}`, mode: 'fixed', width: 1920, height: 1080 });
+  await assert.rejects(runGet(root, 'image-upscale', { src: 'small.png', out: 'x', mode: 'percent', percent: '0.5' }, { via: 'tokenhub' }), /--percent is a number from 1 to 10/);
+  await assert.rejects(runGet(root, 'image-upscale', { src: 'small.png', out: 'x', mode: 'auto' }, { via: 'tokenhub' }), /--mode is one of percent, aspect, fixed/);
+});
+
+test('image-outpaint: TokenHub extends a picture with aspect ratio and width/height and lands it; the guide\'s ratios are checked', async () => {
+  const root = project();
+  writeFileSync(join(root, 'frame.png'), 'png');
+  const receipt = JSON.parse(await runGet(root, 'image-outpaint', { src: 'frame.png', out: 'extended', 'aspect-ratio': '16:9', width: '1920', height: '1080' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/image/extended.png');
+  assert.equal(receipt.of, 'frame.png');
+  assert.equal(receipt.model, 'wand-image-outpainting');
+  assert.equal(receipt.aspect_ratio, '16:9');
+  assert.equal(receipt.width, 1920);
+  assert.equal(receipt.height, 1080);
+  assert.equal(receipt.taskId, 'outpaint-e2e');
+  assert.equal(readFileSync(join(root, 'assets/image/extended.png'), 'utf8'), 'extended png');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/image-outpainting');
+  assert.ok(submitted, 'the image outpainting job was submitted');
+  assert.deepEqual(JSON.parse(submitted.body), { image_url: `data:image/png;base64,${b64('png')}`, aspect_ratio: '16:9', width: 1920, height: 1080 });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/image-outpainting/tasks/outpaint-e2e'));
+  await assert.rejects(runGet(root, 'image-outpaint', { src: 'frame.png', out: 'x', 'aspect-ratio': '5:2' }, { via: 'tokenhub' }), /--aspect-ratio.*takes 1:1, 3:2/);
+  await assert.rejects(runGet(root, 'image-outpaint', { src: 'frame.png', out: 'x', width: '100' }, { via: 'tokenhub' }), /--width is a whole number from 128 to 4096/);
+  await assert.rejects(runGet(root, 'image-outpaint', { src: 'frame.png', out: 'x', width: '4096', height: '2304' }, { via: 'tokenhub' }), /shorter side at most 2048/);
+});
+
+test('image-cutout: TokenHub cuts out a picture with the version asked and lands it; --version is required and one it takes', async () => {
+  const root = project();
+  writeFileSync(join(root, 'small.png'), 'png');
+  const receipt = JSON.parse(await runGet(root, 'image-cutout', { src: 'small.png', out: 'subject', version: '1.0-flash' }, { via: 'tokenhub' }));
+  assert.equal(receipt.src, 'assets/image/subject.png');
+  assert.equal(receipt.of, 'small.png');
+  assert.equal(receipt.model, 'wand-image-cutout');
+  assert.equal(receipt.version, '1.0-flash');
+  assert.equal(receipt.taskId, 'cutout-e2e');
+  assert.equal(readFileSync(join(root, 'assets/image/subject.png'), 'utf8'), 'cutout png');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/image-cutout');
+  assert.ok(submitted, 'the AI cutout job was submitted');
+  assert.deepEqual(JSON.parse(submitted.body), { image_url: `data:image/png;base64,${b64('png')}`, version: '1.0-flash' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/image-cutout/tasks/cutout-e2e'));
+  await assert.rejects(runGet(root, 'image-cutout', { src: 'small.png', out: 'x' }, { via: 'tokenhub' }), /image-cutout needs --version/);
+  await assert.rejects(runGet(root, 'image-cutout', { src: 'small.png', out: 'x', version: '2.0' }, { via: 'tokenhub' }), /--version is one of 1.0-lite, 1.0-flash/);
+});
+
+test('image-erase and image-beauty: TokenHub erases from or retouches a picture with its prompt and lands it; --prompt is required', async () => {
+  const root = project();
+  writeFileSync(join(root, 'photo.png'), 'png');
+  const erased = JSON.parse(await runGet(root, 'image-erase', { src: 'photo.png', out: 'clean', prompt: '擦除右下角的水印' }, { via: 'tokenhub' }));
+  assert.equal(erased.src, 'assets/image/clean.png');
+  assert.equal(erased.of, 'photo.png');
+  assert.equal(erased.model, 'wand-image-erase-1.0');
+  assert.equal(erased.prompt, '擦除右下角的水印');
+  assert.equal(erased.taskId, 'erase-image-e2e');
+  assert.equal(readFileSync(join(root, 'assets/image/clean.png'), 'utf8'), 'image erased png');
+  const erasedSubmit = calls.find((c) => c.path === '/v1/wand/tool/image-erase-1.0');
+  assert.ok(erasedSubmit, 'the image erase job was submitted');
+  assert.deepEqual(JSON.parse(erasedSubmit.body), { image_url: `data:image/png;base64,${b64('png')}`, prompt: '擦除右下角的水印' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/image-erase-1.0/tasks/erase-image-e2e'));
+  const retouched = JSON.parse(await runGet(root, 'image-beauty', { src: 'photo.png', out: 'pretty', prompt: '皮肤磨平一些，整体提亮' }, { via: 'tokenhub' }));
+  assert.equal(retouched.src, 'assets/image/pretty.png');
+  assert.equal(retouched.model, 'wand-image-beauty-1.0');
+  assert.equal(retouched.prompt, '皮肤磨平一些，整体提亮');
+  assert.equal(retouched.taskId, 'beauty-e2e');
+  assert.equal(readFileSync(join(root, 'assets/image/pretty.png'), 'utf8'), 'beautified png');
+  const beautySubmit = calls.find((c) => c.path === '/v1/wand/tool/image-beauty-1.0');
+  assert.ok(beautySubmit, 'the image beauty job was submitted');
+  assert.deepEqual(JSON.parse(beautySubmit.body), { image_url: `data:image/png;base64,${b64('png')}`, prompt: '皮肤磨平一些，整体提亮' });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/image-beauty-1.0/tasks/beauty-e2e'));
+  await assert.rejects(runGet(root, 'image-erase', { src: 'photo.png', out: 'x' }, { via: 'tokenhub' }), /image-erase needs --prompt/);
+  await assert.rejects(runGet(root, 'image-beauty', { src: 'photo.png', out: 'x' }, { via: 'tokenhub' }), /image-beauty needs --prompt/);
+});
+
 test('video: TokenHub hy-video-v1.5 makes a clip from the prompt with its ratio, or from one picture with a Base64 data URL, waits for the task and lands it', async () => {
   const root = project();
   const receipt = JSON.parse(await runGet(root, 'video', { out: 'hy', prompt: 'a lighthouse at dusk', 'aspect-ratio': '9:16' },
@@ -632,20 +942,158 @@ test('video: TokenHub hy-video-v1.5 makes a clip from the prompt with its ratio,
     duration: 5, resolution: '720p', aspect_ratio: '9:16' });
   assert.ok(calls.some((c) => c.path === '/v1/wand/hunyuan-video/tasks/hy-video-e2e'));
 
-  /* from one picture: a Base64 data URL; the shape is the picture's, so --aspect-ratio is left out with a note */
+  /* from one picture: a Base64 data URL; the shape is the picture's, so --aspect-ratio is refused */
   calls.length = 0;
   writeFileSync(join(root, 'first.png'), 'png');
+  await assert.rejects(runGet(root, 'video', { out: 'hy-shape', prompt: 'let the light turn', 'first-frame': 'first.png', 'aspect-ratio': '16:9' },
+    { yes: true, via: 'tokenhub', model: 'hy-video-v1.5' }), /--aspect-ratio: hy-video-v1\.5 keeps the shape of the first frame/);
+  assert.equal(calls.length, 0, 'no request was sent');
   const picture = JSON.parse(await runGet(root, 'video', { out: 'hy-picture', prompt: 'let the light turn',
-    'first-frame': 'first.png', 'aspect-ratio': '16:9' },
-    { yes: true, via: 'tokenhub', model: 'hy-video-v1.5' }));
+    'first-frame': 'first.png' }, { yes: true, via: 'tokenhub', model: 'hy-video-v1.5' }));
   assert.equal(picture.src, 'assets/video/hy-picture.mp4');
   assert.equal(picture.dur, 5);
-  assert.deepEqual(picture.notes, ['--aspect-ratio: hy-video-v1.5 keeps the shape of the first frame: it was left out']);
+  assert.equal(picture.notes, undefined);
   assert.equal(readFileSync(join(root, 'assets/video/hy-picture.mp4'), 'utf8'), 'mp4');
   const fromPicture = calls.find((c) => c.path === '/v1/wand/hunyuan-video/generation');
   assert.ok(fromPicture, 'the hy-video-v1.5 picture submission was made');
   assert.deepEqual(JSON.parse(fromPicture.body), { model: 'hy-video-v1.5', prompt: 'let the light turn',
     image: `data:image/png;base64,${b64('png')}`, duration: 5, resolution: '720p' });
+});
+
+test('video: TokenHub WAND-Vega-Previs submits one text element and settings.aspect_ratio, is asked about by POST, lands the clip and leaves the length out of the approval', async () => {
+  const root = project();
+  const asked = [];
+  await assert.rejects(runGet(root, 'video', { out: 'previs-long', prompt: 'a robot in the rain', 'aspect-ratio': '9:16', duration: '12' },
+    { via: 'tokenhub', model: 'wand-vega-previs-1.0-pro', ask: async (spend) => { asked.push(spend); return 'allow'; } }),
+  /--duration: WAND-Vega-Previs-1\.0-Pro has no length setting/);
+  assert.equal(asked.length, 0, 'an unsupported duration is refused before approval');
+  assert.equal(calls.length, 0, 'no request was sent');
+  const receipt = JSON.parse(await runGet(root, 'video', { out: 'previs', prompt: '一个机器人在雨夜街头慢慢走向镜头',
+    'aspect-ratio': '9:16' },
+    { via: 'tokenhub', model: 'wand-vega-previs-1.0-pro', ask: async (spend) => { asked.push(spend); return 'allow'; } }));
+  assert.equal(asked.length, 1);
+  assert.deepEqual([asked[0].kind, asked[0].provider, asked[0].model, 'seconds' in asked[0], asked[0].prompt],
+    ['video', 'TokenHub', 'WAND-Vega-Previs-1.0-Pro', false, '一个机器人在雨夜街头慢慢走向镜头'], 'no length is asked of a model that takes it in words');
+  assert.equal(receipt.src, 'assets/video/previs.mp4');
+  assert.equal(receipt.model, 'wand-vega-previs-1.0-pro');
+  assert.equal(receipt.provider, 'tokenhub');
+  assert.equal(receipt.taskId, 'previs-e2e');
+  assert.equal(receipt.requestId, 'req-previs');
+  assert.equal(receipt.blenderUrl, 'https://cos.example/scene.blend');
+  assert.equal(receipt.briefUrl, 'https://cos.example/brief.md');
+  assert.equal(receipt.hasAudio, false);
+  assert.equal(receipt.notes, undefined);
+  assert.equal(readFileSync(join(root, 'assets/video/previs.mp4'), 'utf8'), 'mp4');
+  const submitted = calls.find((c) => c.path === '/v1/wand/videos/previs');
+  assert.ok(submitted, 'the WAND-Vega-Previs submission was made');
+  assert.equal(submitted.method, 'POST');
+  assert.equal(submitted.headers.authorization, 'Bearer tokenhub-test-0123456789');
+  assert.deepEqual(JSON.parse(submitted.body), { model: 'wand-vega-previs-1.0-pro',
+    contents: [{ type: 'text', text: '一个机器人在雨夜街头慢慢走向镜头' }], settings: { aspect_ratio: '9:16' } });
+  const query = calls.find((c) => c.path === '/v1/wand/videos/previs/query');
+  assert.ok(query, 'the previs task was queried by POST');
+  assert.equal(query.method, 'POST');
+  assert.deepEqual(JSON.parse(query.body), { model: 'wand-vega-previs-1.0-pro', task_id: 'previs-e2e' });
+});
+
+test('video: TokenHub Kling-Video-v4 sends prompt and settings, approves its default 10 s at 1080p, and refuses a length outside the guide before asking', async () => {
+  const root = project();
+  const asked = [];
+  const receipt = JSON.parse(await runGet(root, 'video', { out: 'kling', prompt: 'a lighthouse at dusk' },
+    { via: 'tokenhub', model: 'kling-video-v4', ask: async (spend) => { asked.push(spend); return 'allow'; } }));
+  assert.deepEqual([asked[0].seconds, asked[0].resolution, asked[0].prompt], [10, '1080p', 'a lighthouse at dusk']);
+  assert.equal(receipt.src, 'assets/video/kling.mp4');
+  assert.equal(receipt.taskId, 'kling-e2e');
+  assert.equal(receipt.requestId, 'req-kling-done');
+  assert.equal(receipt.resolution, '1080p');
+  const submitted = calls.find((c) => c.path === '/v1/wand/kling/text-to-video');
+  assert.deepEqual(JSON.parse(submitted.body), { model: 'kling-video-v4', prompt: 'a lighthouse at dusk',
+    settings: { resolution: '1080p', aspect_ratio: '16:9', duration: 10 } });
+  calls.length = 0; asked.length = 0;
+  await assert.rejects(runGet(root, 'video', { out: 'bad', prompt: 'p', duration: '31' },
+    { via: 'tokenhub', model: 'kling-video-v4', ask: async (spend) => { asked.push(spend); return 'allow'; } }), /--duration: Kling-Video-v4 makes 3 to 30 second clips; 31 is not one/);
+  assert.equal(asked.length, 0, 'refused before approval');
+  assert.equal(calls.length, 0, 'no request was sent');
+});
+
+test('video: TokenHub PixVerse-Video-v7 sends its text-to-video fields and refuses a resolution outside the guide before asking', async () => {
+  const root = project();
+  const receipt = JSON.parse(await runGet(root, 'video', { out: 'pix', prompt: 'a lighthouse at dusk' }, { yes: true, via: 'tokenhub', model: 'pixverse-video-v7' }));
+  assert.equal(receipt.src, 'assets/video/pix.mp4');
+  assert.equal(receipt.taskId, 'pix-e2e');
+  assert.equal(receipt.requestId, 'req-pix-done');
+  const submitted = calls.find((c) => c.path === '/v1/wand/pixverse/text-to-video');
+  assert.deepEqual(JSON.parse(submitted.body), { model: 'pixverse-video-v7', prompt: 'a lighthouse at dusk', duration: 5, quality: '720p', aspect_ratio: '9:16' });
+  calls.length = 0;
+  await assert.rejects(runGet(root, 'video', { out: 'bad', prompt: 'p', resolution: '540p' }, { yes: true, via: 'tokenhub', model: 'pixverse-video-v7' }),
+    /--resolution: PixVerse-Video-v7 makes 480p, 720p, 1080p, 2K clips; 540p is not one/);
+  assert.equal(calls.length, 0, 'no request was sent');
+});
+
+test('video: TokenHub MAGI-Video-v2 takes a custom width:height ratio and refuses lengths outside 4 to 30 s before asking', async () => {
+  const root = project();
+  const receipt = JSON.parse(await runGet(root, 'video', { out: 'magi', prompt: 'a lighthouse', 'aspect-ratio': '5:4', duration: '4' }, { yes: true, via: 'tokenhub', model: 'magi-video-v2' }));
+  assert.equal(receipt.src, 'assets/video/magi.mp4');
+  assert.equal(receipt.taskId, 'magi-e2e');
+  const submitted = calls.find((c) => c.path === '/v1/wand/magi-video/generation');
+  assert.deepEqual(JSON.parse(submitted.body), { model: 'magi-video-v2', parts: [{ type: 'text', text: 'a lighthouse' }], duration: 4, aspectRatio: '5:4', resolution: '1080p' });
+  calls.length = 0;
+  await assert.rejects(runGet(root, 'video', { out: 'bad', prompt: 'p', duration: '31' }, { yes: true, via: 'tokenhub', model: 'magi-video-v2' }),
+    /--duration: MAGI-Video-v2 makes 4 to 30 second clips; 31 is not one/);
+  assert.equal(calls.length, 0, 'no request was sent');
+});
+
+test('video: TokenHub WAND-Vega-Motion-1.0-Lite accepts a document as --input-reference, which with the own key is refused as a local web-address need not a picture', async () => {
+  const root = project();
+  writeFileSync(join(root, 'deck.pdf'), 'pdf');
+  await assert.rejects(runGet(root, 'video', { out: 'motion', prompt: 'a moon phase animation', 'input-reference': 'deck.pdf' },
+    { via: 'tokenhub', model: 'wand-vega-motion-1.0-lite' }), /--input-reference: WAND-Vega-Motion-1\.0-Lite reads pictures, clips and recordings from web addresses/);
+  assert.equal(calls.length, 0);
+});
+
+test('video: TokenHub WAND-Vega-Motion-1.0-Lite approves its targetSeconds in place of seconds and sends target_seconds only when asked', async () => {
+  const root = project();
+  const asked = [];
+  const receipt = JSON.parse(await runGet(root, 'video', { out: 'motion', prompt: 'a moon phase animation', 'target-seconds': '45' },
+    { via: 'tokenhub', model: 'wand-vega-motion-1.0-lite', ask: async (spend) => { asked.push(spend); return 'allow'; } }));
+  assert.equal(asked.length, 1);
+  assert.deepEqual([asked[0].provider, asked[0].model, asked[0].targetSeconds, 'seconds' in asked[0], asked[0].resolution],
+    ['TokenHub', 'WAND-Vega-Motion-1.0-Lite', 45, false, '1080p']);
+  assert.equal(receipt.taskId, 'motion-e2e');
+  assert.equal(receipt.targetSeconds, 45);
+  assert.equal(receipt.dur, 45);
+  const submitted = calls.find((c) => c.path === '/v1/wand/vega-motion');
+  assert.deepEqual(JSON.parse(submitted.body), { model: 'wand-vega-motion-1.0-lite', type: 0, mode: 0, prompt: 'a moon phase animation',
+    target_seconds: 45, resolution: '1080p', aspect: '16:9' });
+  calls.length = 0;
+  await runGet(root, 'video', { out: 'motion-auto', prompt: 'a moon phase animation' }, { yes: true, via: 'tokenhub', model: 'wand-vega-motion-1.0-lite' });
+  const auto = calls.find((c) => c.path === '/v1/wand/vega-motion');
+  assert.equal('target_seconds' in JSON.parse(auto.body), false, 'no target_seconds when not asked');
+});
+
+test('video: TokenHub MiniMax-Video-v2.3 approves its default 6 s, and Vidu-Video-q3.0-turbo and Vega RTC send their own fields', async () => {
+  const root = project();
+  const asked = [];
+  const mm = JSON.parse(await runGet(root, 'video', { out: 'mm', prompt: 'a lighthouse' },
+    { via: 'tokenhub', model: 'minimax-video-v2.3', ask: async (spend) => { asked.push(spend); return 'allow'; } }));
+  assert.equal(asked[0].seconds, 6);
+  assert.equal(mm.dur, 6);
+  assert.deepEqual(JSON.parse(calls.find((c) => c.path === '/v1/wand/minimax-video/generation').body),
+    { model: 'minimax-video-v2.3', prompt: 'a lighthouse', duration: 6, resolution: '768P' });
+  calls.length = 0;
+  await assert.rejects(runGet(root, 'video', { out: 'mm-bad', prompt: 'p', duration: '5' }, { yes: true, via: 'tokenhub', model: 'minimax-video-v2.3' }),
+    /--duration: MiniMax-Video-v2.3 makes 6, 10 second clips|--duration: MiniMax-Video-v2.3 makes 6 or 10 second clips/);
+  assert.equal(calls.length, 0, 'no request was sent');
+  const vidu = JSON.parse(await runGet(root, 'video', { out: 'vidu', prompt: 'a lighthouse' }, { yes: true, via: 'tokenhub', model: 'vidu-video-q3-turbo' }));
+  assert.equal(vidu.taskId, 'vidu-e2e');
+  assert.deepEqual(JSON.parse(calls.find((c) => c.path === '/v1/wand/vidu/text-to-video').body),
+    { model: 'vidu-video-q3-turbo', prompt: 'a lighthouse', duration: 5, aspect_ratio: '16:9' });
+  calls.length = 0;
+  const rtc = JSON.parse(await runGet(root, 'video', { out: 'rtc', prompt: 'a lighthouse' }, { yes: true, via: 'tokenhub', model: 'wand-vega-video-1.0-rtc' }));
+  assert.equal(rtc.taskId, 'rtc-e2e');
+  assert.equal(rtc.requestId, 'req-rtc-done');
+  assert.deepEqual(JSON.parse(calls.find((c) => c.path === '/v1/wand/vega-videos-rtc/generation/async').body),
+    { model: 'wand-vega-video-1.0-rtc', content: [{ type: 'text', text: 'a lighthouse' }], duration: 5, resolution: '720P', ratio: '16:9' });
 });
 
 test('video: TokenHub MiniMax-Video-H3 sends the prompt, resolution, duration and ratio, waits for the task and lands the clip', async () => {
@@ -1392,7 +1840,7 @@ test('openfilm get: what can be got here, connected, partly or not at all; wrong
       + 'Until then, take what OpenFilm\'s own library has (its verbs are free and need nothing connected), make sound and pictures in code, '
       + 'or use a service the person has a key for (with its API docs), and save them under assets/. '
       + `\`openfilm media get <what> --help\` shows what one kind takes (${media.join(', ')}).\n\n${services()}\n`);
-    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts, music, sound effects\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, sound effects, music, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), TokenHub \(images, video, voice-over, voice changing, voice cloning, voice design, music, sound effects, transcripts, subtitles and watermarks erased, video dubbing and translation\), Volcengine \(video, images\), Xiaomi MiMo \(voice-over, transcripts\)\. In Studio, the OpenFilm logo at the top left opens Settings/);
+    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts, music, sound effects\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, sound effects, music, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), TokenHub \(images, video, voice-over, voice changing, voice cloning, voice design, music, sound effects, transcripts, subtitles and watermarks erased, video dubbing and translation, video super-resolution, video transcoding, video color enhancement, video privacy masking, video frame interpolation, image repair, image super-resolution, image outpainting, AI cutouts, image erasing, image retouching\), Volcengine \(video, images\), Xiaomi MiMo \(voice-over, transcripts\)\. In Studio, the OpenFilm logo at the top left opens Settings/);
 
     /* partly: what is connected, then one line for the rest with the services that make each, then the services there
        are; never who makes what is connected */

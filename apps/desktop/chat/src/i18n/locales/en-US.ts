@@ -139,9 +139,11 @@ export const enUS = {
     },
   },
   actGroup: {
+    hideOutput: 'Hide output',
     openImage: 'Open full size',
     pause: 'Pause',
     play: 'Play',
+    showOutput: 'Show output',
   },
   agent: {
     contextCompacted: 'Earlier conversation folded into a summary',

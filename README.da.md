@@ -56,7 +56,7 @@ Du og agenten arbejder på den samme film, sammen og live. Alt, hvad agenten æn
 
 ### Installation
 
-**Desktopapp.** Download [versionen til macOS](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) eller [versionen til Windows](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/lastest/OpenFilm-Setup-x64.exe). Alt, hvad du har brug for, følger med, helt ned til en indbygget agent, og den virker med Claude Code eller Codex, hvis du allerede bruger dem.
+**Desktopapp.** Download [versionen til macOS](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) eller [versionen til Windows](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). Alt, hvad du har brug for, følger med, helt ned til en indbygget agent, og den virker med Claude Code eller Codex, hvis du allerede bruger dem.
 
 **Din egen kodeagent.** Tilføj færdigheden (kræver Node 22.2+ og ffmpeg), og bed derefter om en film:
 

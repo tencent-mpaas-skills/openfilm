@@ -80,10 +80,10 @@ From [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) (Ope
 
 ```bash
 codex plugin marketplace add tencent-mpaas-skills/openfilm
-codex plugin add openfilm@openfilm
+codex plugin add openfilm@tencent-mpaas-skills
 ```
 
-Claude Code: `/plugin marketplace add tencent-mpaas-skills/openfilm`, then `/plugin install openfilm`.
+Claude Code: `/plugin marketplace add tencent-mpaas-skills/openfilm`, then `/plugin install openfilm@tencent-mpaas-skills`.
 
 ### Editors
 

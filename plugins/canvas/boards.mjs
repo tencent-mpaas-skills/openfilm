@@ -179,6 +179,8 @@ function readMake(n) {
     ...(short(o.style) ? { style: o.style } : {}),
     ...(short(o.effect) ? { effect: o.effect } : {}),
     ...(short(o.camera) ? { camera: o.camera } : {}),
+    /* a tool's settings, a song's own words: kept as read, whatever the preset */
+    ...toolOpts(o),
   };
   const versions = (Array.isArray(n.versions) ? n.versions : []).filter(projectPath).slice(-VERSIONS_MAX);
   const fields = {
@@ -195,12 +197,73 @@ function readMake(n) {
 
 /** Fields an agent can set or clear on a making node. */
 const MAKE_OPT_FIELDS = ['ratio', 'sec', 'frames', 'quality', 'mode', 'size', 'transparent', 'format', 'gifFrames', 'frameMs', 'mask', 'markup', 'count', 'voice', 'style', 'effect', 'camera'];
-/** Refuse an agent's unknown or invalid opts field instead of letting parseCanvas drop it unseen. @param {unknown} value @param {string} step */
-function checkMakeOpts(value, step) {
-  const all = MAKE_OPT_FIELDS.join(', ');
+
+/* A tool's settings (each tool is its own `openfilm media get` verb, named by a making node's preset; what it works on is wired into the
+   node) and a song's own words (a music node whose model takes them), as the canvas keeps them (`canvas.ts` readMake). */
+const TOOL_CHOICES = { lang: ['zh', 'en'], level: ['Weak', 'Normal', 'Strong'], compress: ['standard_compress', 'ultra_compress'], target: ['Face', 'FacePlate'],
+  maskEffect: ['Blur', 'Mosaic'], scene: ['normal', 'music'], container: ['m4a', 'mp3', 'flac', 'ogg'], audioCodec: ['aac', 'mp3', 'ac3', 'flac'],
+  codec: ['H264', 'H265', 'AV1'], scaleMode: ['percent', 'aspect', 'fixed'], songWords: ['lyrics', 'instrumental'], singer: ['female', 'male'],
+  sampleRate: [32000, 44100, 48000] };
+const TOOL_RANGES = { fps: [1, 120], maxVideoBitrate: [128, 35000], percent: [1, 10], width: [1, 10240], height: [1, 10240], longSide: [1, 10240], shortSide: [1, 10240] };
+const TOOL_INTEGERS = new Set(['fps', 'maxVideoBitrate', 'width', 'height', 'longSide', 'shortSide']);
+const TOOL_WORDS = ['text', 'describe', 'lyrics'];
+const TOOL_PATHS = ['sample'];
+const TOOL_FLAGS = ['removeAudio'];
+const TOOL_TRACKS = ['vocal', 'background', 'sound'];
+const WORDS_MAX = 20000;
+const VIDEO_TOOL_FIELDS = ['resolution', 'codec', 'fps', 'maxVideoBitrate'];
+const AUDIO_TOOL_FIELDS = ['container', 'audioCodec', 'sampleRate'];
+/** The settings each tool's preset takes, beside `ratio` (the node's shape). */
+const PRESET_OPT_FIELDS = {
+  cutout: [], erase: [], dub: ['lang'], clone: ['text', 'sample'], design: ['text', 'describe'],
+  enhance: VIDEO_TOOL_FIELDS, transcode: [...VIDEO_TOOL_FIELDS, 'compress', 'removeAudio'], color: [...VIDEO_TOOL_FIELDS, 'level'],
+  interpolate: VIDEO_TOOL_FIELDS, privacy: ['target', 'maskEffect'],
+  separate: ['tracks', 'scene', ...AUDIO_TOOL_FIELDS], denoise: AUDIO_TOOL_FIELDS,
+  'image-repair': [], 'image-upscale': ['scaleMode', 'percent', 'width', 'height', 'longSide', 'shortSide'],
+  'image-outpaint': ['aspectRatio', 'width', 'height'], 'image-erase': [], 'image-beauty': [],
+};
+const SONG_OPT_FIELDS = ['songWords', 'lyrics', 'singer'];
+/** The kind of node each tool's preset makes: a picture, a clip, or a sound (the audio tools and the voice tools, as a clone's is). */
+const TOOL_PRESET_KINDS = /** @type {Record<string, 'image' | 'video' | 'tts'>} */ ({
+  cutout: 'image', 'image-repair': 'image', 'image-upscale': 'image', 'image-outpaint': 'image', 'image-erase': 'image', 'image-beauty': 'image',
+  erase: 'video', dub: 'video', enhance: 'video', transcode: 'video', color: 'video', privacy: 'video', interpolate: 'video',
+  clone: 'tts', design: 'tts', separate: 'tts', denoise: 'tts',
+});
+/** Whether a step gives a tool's preset with the kind of node that makes what the tool does, else says which it is.
+ * @param {unknown} preset @param {unknown} kind @param {string} step */
+function checkToolPreset(preset, kind, step) {
+  const want = Object.hasOwn(TOOL_PRESET_KINDS, /** @type {string} */ (preset)) ? TOOL_PRESET_KINDS[/** @type {string} */ (preset)] : undefined;
+  if (want && want !== kind) throw new CanvasOpError(`${step}: ${preset} makes ${want === 'tts' ? 'a sound' : want === 'image' ? 'a picture' : 'a clip'}, so its kind is ${want}`);
+}
+
+/** One tool setting as kept, `{}` when the value is none of that field's. @param {string} k @param {unknown} v */
+function toolOpt(k, v) {
+  /* own fields only: a name from the prototype (`constructor`, `__proto__`) is no setting */
+  if (Object.hasOwn(TOOL_CHOICES, k)) return TOOL_CHOICES[k].includes(/** @type {any} */ (v)) ? { [k]: v } : {};
+  const range = Object.hasOwn(TOOL_RANGES, k) ? TOOL_RANGES[k] : undefined;
+  if (range) return typeof v === 'number' && Number.isFinite(v) && v >= range[0] && v <= range[1] && (!TOOL_INTEGERS.has(k) || Number.isInteger(v)) ? { [k]: v } : {};
+  if (TOOL_WORDS.includes(k)) return typeof v === 'string' && v.trim().length > 0 && v.length <= WORDS_MAX ? { [k]: v } : {};
+  if (TOOL_PATHS.includes(k)) return projectPath(v) ? { [k]: v } : {};
+  if (TOOL_FLAGS.includes(k)) return v === true ? { [k]: true } : {};
+  if (k === 'tracks') return Array.isArray(v) && v.length > 0 && v.every((t) => TOOL_TRACKS.includes(/** @type {string} */ (t))) ? { tracks: [...new Set(v)] } : {};
+  if (k === 'resolution' || k === 'aspectRatio') return typeof v === 'string' && v.length > 0 && v.length <= SHORT_MAX ? { [k]: v } : {};
+  return {};
+}
+/** The tool settings kept of a node's opts. @param {Record<string, unknown>} o */
+const toolOpts = (o) => Object.assign({}, ...Object.entries(o).map(([k, v]) => toolOpt(k, v)));
+/** The settings a step may give a making node's opts, beside the ones every making node takes: its tool's, and a song's when it is music.
+ * @param {unknown} preset @param {unknown} make */
+const optFieldsFor = (preset, make) => [
+  ...MAKE_OPT_FIELDS, ...(Object.hasOwn(PRESET_OPT_FIELDS, /** @type {string} */ (preset)) ? PRESET_OPT_FIELDS[/** @type {string} */ (preset)] : []),
+  ...(make === 'music' ? SONG_OPT_FIELDS : [])];
+
+/** Refuse an agent's unknown or invalid opts field instead of letting parseCanvas drop it unseen.
+ * @param {unknown} value @param {string} step @param {readonly string[]} [extra] */
+function checkMakeOpts(value, step, extra = MAKE_OPT_FIELDS) {
+  const all = extra.join(', ');
   if (!isRecord(value)) throw new CanvasOpError(`${step}: opts is an object; its fields are ${all}`);
   const keys = Object.keys(value);
-  const odd = keys.filter((k) => !MAKE_OPT_FIELDS.includes(k));
+  const odd = keys.filter((k) => !extra.includes(k));
   if (odd.length) throw new CanvasOpError(`${step}: opts has no ${odd.join(', ')}; opts fields are ${all}`);
   /** @param {unknown} v */
   const short = (v) => typeof v === 'string' && v.length > 0 && v.length <= SHORT_MAX;
@@ -208,6 +271,7 @@ function checkMakeOpts(value, step) {
   const ok = (k, v) => {
     // readMake omits cleared fields and defaults (false flags, count 1) after the patch is merged.
     if (v === null) return true;
+    if (!MAKE_OPT_FIELDS.includes(k)) return Object.keys(toolOpt(k, v)).length > 0;
     switch (k) {
       case 'sec': return typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 600;
       case 'frames':
@@ -490,11 +554,14 @@ function boxOf(n, byId) {
 /**
  * The board after an agent's steps, each checked: all are taken or none (a CanvasOpError says which step and why).
  * A step is one of
- *   { op: 'add', kind: note|file|image|video|sfx|music|group, id?, text?, path?, prompt?, via?, model?, opts?, name?,
+ *   { op: 'add', kind: note|file|image|video|sfx|music|tts|cut|group, id?, text?, path?, prompt?, via?, model?, preset?, opts?, name?,
  *     color?, x?, y?, w?, h?, group?, inputs?: [id…], around?: [id…] }
  *       a new node (`id` names it for later steps; else one is made). Where it goes, unless `x`, `y` say (on the
  *       board, also in a group): right of its `inputs`, which are wired into it in that order, else below the rest.
  *       `group`: the group it goes in; a group made `around` nodes holds them.
+ *       A making node whose `preset` is a tool (cutout, erase, dub, clone, design, enhance, transcode, color, privacy,
+ *       interpolate, separate, denoise, image-repair, image-upscale, image-outpaint, image-erase, image-beauty) works on
+ *       the first file wired into it; its `opts` are that tool's settings, the verb's options as the canvas keeps them.
  *   { op: 'set', id, …the fields above that the node has }   { op: 'remove', id }   (a group's nodes go with it)
  *   { op: 'wire', from, to, order? }   { op: 'unwire', from, to }
  *   { op: 'version', id, path }   a file of the project as the newest version of a node that makes something
@@ -549,6 +616,8 @@ export async function applyCanvasOps(canvas, ops, { by, exists }) {
       else if (kind === 'cut') fields = { cut: true };
       else if (MAKE_KINDS.includes(kind)) {
         const path = op.path === undefined ? undefined : await file(op.path, 'path');
+        checkToolPreset(op.preset, kind, step);
+        if (op.opts !== undefined) checkMakeOpts(op.opts, step, optFieldsFor(op.preset, kind));
         fields = { make: kind, prompt: op.prompt, via: op.via, model: op.model, preset: op.preset, opts: op.opts, ...(path ? { versions: [path], path } : {}) };
       } else throw new CanvasOpError(`${step}: kind is one of note, file, image, video, sfx, music, tts, cut, group`);
       const inputs = Array.isArray(op.inputs) ? op.inputs.map((input) => node(input).id) : [];
@@ -596,8 +665,10 @@ export async function applyCanvasOps(canvas, ops, { by, exists }) {
         if (!(/** @type {{ versions?: string[] }} */ (n).versions ?? []).includes(change.path)) throw new CanvasOpError(`${step}: path names one of its versions; a new one is added with op version`);
       }
       if ('group' in n && change.name !== undefined) { change.group = change.name; delete change.name; }
+      if ('make' in n && change.preset !== undefined) checkToolPreset(change.preset, n.make, step);
       if ('make' in n && 'opts' in change) {
-        checkMakeOpts(change.opts, step);
+        /* its tool's settings: the preset the node has, else the one this step switches it to */
+        checkMakeOpts(change.opts, step, optFieldsFor(change.preset !== undefined ? change.preset : n.preset, n.make));
         change.opts = { ...((/** @type {{ opts?: Record<string, unknown> }} */ (n).opts) ?? {}), ...change.opts };
       }
       /* where it goes is said on the board, as for a new node: in a group, from the group's corner */

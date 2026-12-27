@@ -8,10 +8,10 @@ import { cameraOf, cameraWords } from './canvas-camera.ts';
 import { presetOf } from './canvas-presets.ts';
 import { pictureRefs } from './picture-refs.mjs';
 import { pictureName } from './picture-mentions.ts';
-import { isVideoToolVerb } from './canvas-video-tools.ts';
+import { isVideoToolVerb, SEPARATE_TRACKS, type SeparateTrack } from './canvas-video-tools.ts';
 import { isImageToolVerb } from './canvas-image-tools.ts';
 import {
-  forMode, frameRatio, GIF_FRAME_MS, GIF_FRAMES, lengthOf, MAKE_COUNTS, MAKE_KINDS, MAKE_MEDIA, modeOf, ratioOf, VIDEO_MODES, type MakeKind,
+  forMode, frameRatio, GIF_FRAME_MS, GIF_FRAMES, lengthOf, MAKE_KINDS, MAKE_MEDIA, modeOf, ratioOf, VIDEO_MODES, type MakeKind,
   type MakeOptions, type ModelSpec, type VideoMode,
 } from 'openfilm/make';
 
@@ -154,7 +154,6 @@ function readMake(n: Record<string, unknown>): Omit<CanvasNode, 'id' | 'x' | 'y'
     ...(VIDEO_MODES.find((m) => m === o.mode) ? { mode: o.mode as VideoMode } : {}),
     ...(str(o.size) ? { size: o.size as string } : {}),
     ...(o.transparent === true ? { transparent: true } : {}),
-    ...(MAKE_COUNTS.find((c) => c === o.count && c > 1) ? { count: o.count as number } : {}),
     ...(o.format === 'gif' || o.format === 'svg' ? { format: o.format } : {}),
     ...(num(o.gifFrames) ? { gifFrames: o.gifFrames } : {}),
     ...(num(o.frameMs) ? { frameMs: o.frameMs } : {}),
@@ -179,6 +178,11 @@ function readMake(n: Record<string, unknown>): Omit<CanvasNode, 'id' | 'x' | 'y'
     ...(o.compress === 'standard_compress' || o.compress === 'ultra_compress' ? { compress: o.compress } : {}),
     ...(o.target === 'Face' || o.target === 'FacePlate' ? { target: o.target } : {}),
     ...(o.maskEffect === 'Blur' || o.maskEffect === 'Mosaic' ? { maskEffect: o.maskEffect } : {}),
+    ...(Array.isArray(o.tracks) && o.tracks.length > 0 && o.tracks.every((track) => (SEPARATE_TRACKS as readonly unknown[]).includes(track)) ? { tracks: [...o.tracks] as SeparateTrack[] } : {}),
+    ...(o.scene === 'normal' || o.scene === 'music' ? { scene: o.scene } : {}),
+    ...(o.container === 'm4a' || o.container === 'mp3' || o.container === 'flac' || o.container === 'ogg' ? { container: o.container } : {}),
+    ...(o.audioCodec === 'aac' || o.audioCodec === 'mp3' || o.audioCodec === 'ac3' || o.audioCodec === 'flac' ? { audioCodec: o.audioCodec } : {}),
+    ...(o.sampleRate === 32000 || o.sampleRate === 44100 || o.sampleRate === 48000 ? { sampleRate: o.sampleRate } : {}),
     ...(o.scaleMode === 'percent' || o.scaleMode === 'aspect' || o.scaleMode === 'fixed' ? { scaleMode: o.scaleMode } : {}),
     ...(num(o.percent) ? { percent: o.percent } : {}),
     ...(num(o.width) ? { width: o.width } : {}),
@@ -186,15 +190,18 @@ function readMake(n: Record<string, unknown>): Omit<CanvasNode, 'id' | 'x' | 'y'
     ...(num(o.longSide) ? { longSide: o.longSide } : {}),
     ...(num(o.shortSide) ? { shortSide: o.shortSide } : {}),
     ...(str(o.aspectRatio) ? { aspectRatio: o.aspectRatio as string } : {}),
-    ...(o.version === '1.0-lite' || o.version === '1.0-flash' ? { version: o.version } : {}),
     ...(num(o.targetSeconds) ? { targetSeconds: o.targetSeconds } : {}),
     ...(o.orientation === 'image' || o.orientation === 'video' ? { orientation: o.orientation } : {}),
+    ...(o.songWords === 'lyrics' || o.songWords === 'instrumental' ? { songWords: o.songWords } : {}),
+    ...(str(o.lyrics) ? { lyrics: o.lyrics as string } : {}),
+    ...(o.singer === 'female' || o.singer === 'male' ? { singer: o.singer } : {}),
   };
   const versions = Array.isArray(n.versions) ? n.versions.filter((v): v is string => typeof v === 'string' && v.length > 0) : [];
   const fields = {
     prompt: typeof n.prompt === 'string' ? n.prompt : '',
     pictureRefs: pictureRefs(n.prompt, n.pictureRefs),
-    via: str(n.via), model: str(n.model), preset: str(n.preset),
+    /* a board saved while TokenHub's cut-out was a tool of its own (`image-cutout`): the cut-out node it now is */
+    via: str(n.via), model: str(n.model), preset: n.preset === 'image-cutout' ? 'cutout' : str(n.preset),
     opts: Object.keys(opts).length ? opts : undefined,
     versions: versions.length ? versions : undefined,
     path: str(n.path) && versions.includes(n.path as string) ? n.path as string : versions.at(-1),
@@ -466,13 +473,17 @@ export type SoundKind = 'tts' | 'music' | 'sfx' | 'clone' | 'design';
 export function switchSound(opts: MakeOptions | undefined, from: SoundKind, to: SoundKind): MakeOptions | undefined {
   if (!opts || from === to) return opts;
   const maker = (k: SoundKind) => k === 'clone' || k === 'design';
-  const { voice, voiceName, sample, describe, text, ...rest } = opts;
+  /* a track's words stay with music alone */
+  const { voice, voiceName, sample, describe, text, songWords, lyrics, singer, ...rest } = opts;
   const next: MakeOptions = {
     ...rest,
     ...(!maker(from) && !maker(to) ? { ...(voice ? { voice } : {}), ...(voiceName ? { voiceName } : {}) } : {}),
     ...(to === 'clone' && sample ? { sample } : {}),
     ...(to === 'design' && describe ? { describe } : {}),
     ...(maker(to) && text ? { text } : {}),
+    ...(to === 'music' && songWords ? { songWords } : {}),
+    ...(to === 'music' && lyrics ? { lyrics } : {}),
+    ...(to === 'music' && singer ? { singer } : {}),
   };
   return Object.keys(next).length ? next : undefined;
 }
@@ -576,8 +587,12 @@ export function makeRequest(node: CanvasNode & { make: MakeKind }, inputs: reado
   { verb: MakeKind; args: Record<string, string | string[]>; unused: number; error?: string } {
   /* a preset's words first, then the words wired in, then the node's own */
   const look = node.opts ?? {};
+  /* a track's voice, for a music model that takes the song's own words or makes none: written from the prompt (`auto`, the
+     usual), the song's own lyrics, or no voice. In its lyrics way the notes wired in are the lyrics, not the prompt */
+  const songWords: 'auto' | 'lyrics' | 'instrumental' = node.make === 'music' && spec?.lyrics && look.songWords === 'lyrics' ? 'lyrics'
+    : node.make === 'music' && spec?.instrumental && look.songWords === 'instrumental' ? 'instrumental' : 'auto';
   const chosen = [STYLES.find((x) => x.id === look.style)?.words, EFFECTS.find((x) => x.id === look.effect)?.words, look.camera ? cameraWords(cameraOf(look.camera)) : ''].filter(Boolean).join(', ');
-  const words = [presetOf(node.preset)?.prompt ?? '', chosen, ...inputs.flatMap((i) => ('text' in i ? [i.text] : [])), (node.prompt ?? '').trim()].filter(Boolean).join('\n\n');
+  const words = [presetOf(node.preset)?.prompt ?? '', chosen, ...inputs.flatMap((i) => ('text' in i && songWords !== 'lyrics' ? [i.text] : [])), (node.prompt ?? '').trim()].filter(Boolean).join('\n\n');
   const pictures = inputs.flatMap((i) => ('media' in i && i.media === 'image' ? [i.path] : []));
   const clips = inputs.flatMap((i) => ('media' in i && i.media === 'video' ? [i.path] : []));
   const sounds = inputs.flatMap((i) => ('media' in i && i.media === 'audio' ? [i.path] : []));
@@ -596,6 +611,21 @@ export function makeRequest(node: CanvasNode & { make: MakeKind }, inputs: reado
   const videoMode = node.make === 'video' ? modeOf(opts, spec, pictures.length + (spec?.targetSeconds ? files.length : 0), clips.length > 0, sounds.length > 0) : undefined;
   const seconds = lengthOf(node.make, opts.sec, spec, videoMode);
   let used = 0;
+  if (node.make === 'music' && spec?.lyrics) {
+    const fail = (error: string) => ({ verb: node.make, args, unused: 0, error });
+    if (spec.promptMax && words.length > spec.promptMax) return fail(`This model takes prompts of at most ${spec.promptMax} characters; this one has ${words.length}.`);
+    if (songWords === 'lyrics') {
+      /* the notes wired in, then the lyrics written on the node */
+      const notes = inputs.filter((i) => 'text' in i);
+      const lyrics = [...notes.map((i) => (i as { text: string }).text.trim()), (opts.lyrics ?? '').trim()].filter(Boolean).join('\n\n');
+      if (!lyrics) return fail('This model needs the song\'s words: write its lyrics here, or wire a note in.');
+      args.lyrics = lyrics;
+      used += notes.length;
+      /* the voice it is sung in, where the model takes one */
+      if (spec.singer && (opts.singer === 'female' || opts.singer === 'male')) args.singer = opts.singer;
+    }
+    if (songWords === 'instrumental') args.instrumental = 'true';
+  }
   /* the guides' own specs say what they take in each form and what they refuse: checked here, before a run is asked */
   const strict = Boolean(spec && (spec.modes || spec.byMode || spec.openUrl || spec.targetSeconds || spec.customRatios || spec.control || spec.promptRequired !== undefined || spec.untimed || spec.reconstruct));
   if (node.make === 'image') {

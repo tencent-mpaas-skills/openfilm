@@ -14,7 +14,7 @@
  */
 import React from 'react';
 import { createPortal } from 'react-dom';
-import { AudioLines, AudioWaveform, Captions, ChevronRight, ChevronUp, Clapperboard, createLucideIcon, Ellipsis, Eraser, Expand, ExternalLink, EyeOff, Film, Frame, Globe, Image, Languages, Maximize2, Mic, Music, Palette, Plus, ScanSearch, Scissors, Smile, Sparkles, Speech, Wand2, Wrench, Zap } from 'lucide-react';
+import { AudioLines, AudioWaveform, Captions, ChevronRight, ChevronUp, Clapperboard, createLucideIcon, Ellipsis, Eraser, Expand, ExternalLink, EyeOff, Film, Globe, Image, Languages, Maximize2, Mic, Music, Palette, Plus, ScanSearch, Scissors, Smile, Sparkles, Speech, Wand2, Wrench, Zap } from 'lucide-react';
 import { useLanguage, useT } from '@/i18n';
 import { SOURCE_REPO } from '@/lib/product-links';
 import { AZURE_SERVICES, SERVICE_VERBS, providerAbout, siteOf, azureKey, dashscopeKey, foldGroups, membersOf, providerOrder, type OwnProvider, type ProviderVerb, type ProvidersHook } from '@/lib/providers';
@@ -37,7 +37,7 @@ const VideoSearch = createLucideIcon('video-search', [
 
 /** Each kind's picture, wherever kinds are listed. */
 export const KIND_ICON: Partial<Record<ProviderVerb, React.ComponentType<{ size?: number; strokeWidth?: number; className?: string }>>> = {
-  tts: Mic, sts: Speech, music: Music, sfx: AudioWaveform, asr: Captions, cutout: Scissors, erase: Eraser, dub: Languages, enhance: Sparkles, transcode: Zap, color: Palette, privacy: EyeOff, interpolate: Film, 'image-repair': Wrench, 'image-upscale': Maximize2, 'image-outpaint': Expand, 'image-cutout': Frame, 'image-erase': Eraser, 'image-beauty': Smile, clone: AudioLines, design: Wand2, image: Image, 'image-search': ScanSearch, video: Clapperboard, 'video-search': VideoSearch, 'web-search': Globe,
+  tts: Mic, sts: Speech, music: Music, sfx: AudioWaveform, asr: Captions, cutout: Scissors, erase: Eraser, dub: Languages, enhance: Sparkles, transcode: Zap, color: Palette, privacy: EyeOff, interpolate: Film, separate: AudioLines, denoise: AudioWaveform, 'image-repair': Wrench, 'image-upscale': Maximize2, 'image-outpaint': Expand, 'image-erase': Eraser, 'image-beauty': Smile, clone: AudioLines, design: Wand2, image: Image, 'image-search': ScanSearch, video: Clapperboard, 'video-search': VideoSearch, 'web-search': Globe,
 };
 
 /** A service as the page lists it. */

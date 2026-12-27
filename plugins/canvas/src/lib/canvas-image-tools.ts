@@ -1,21 +1,19 @@
 /**
- * The image tools a model does on a picture (图像修复, 图像超分, AI 扩图, AI 抠图, 图像擦除, 图像美颜): their settings as each
- * guide documents them (the canvas asks for them; the service checks them again), the request each asks
+ * The image tools a model does on a picture (图像修复, 图像超分, AI 扩图, 图像擦除, 图像美颜): their settings as each guide
+ * documents them (the canvas asks for them; the service checks them again), the request each asks
  * `openfilm media get` for, and what is wrong with a form. Pure, so `node --test` runs it.
+ * (A background taken out is no tool of these: it is the canvas's own cut-out node, `get cutout`, made on this computer or by a service.)
  */
-export type ImageToolVerb = 'image-repair' | 'image-upscale' | 'image-outpaint' | 'image-cutout' | 'image-erase' | 'image-beauty';
+export type ImageToolVerb = 'image-repair' | 'image-upscale' | 'image-outpaint' | 'image-erase' | 'image-beauty';
 
-export const IMAGE_TOOL_VERBS: readonly ImageToolVerb[] = ['image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty'];
+export const IMAGE_TOOL_VERBS: readonly ImageToolVerb[] = ['image-repair', 'image-upscale', 'image-outpaint', 'image-erase', 'image-beauty'];
 
 /** Whether a node's preset is one of the image tools (its node opts are the tool's settings). */
 export const isImageToolVerb = (preset: string | undefined): preset is ImageToolVerb => Boolean(preset && (IMAGE_TOOL_VERBS as readonly string[]).includes(preset));
 
 export type ImageScaleMode = 'percent' | 'aspect' | 'fixed';
-export type CutoutVersion = '1.0-lite' | '1.0-flash';
 /** AI 扩图's ten target shapes. */
 export const OUTPAINT_RATIOS = ['1:1', '3:2', '2:3', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] as const;
-/** AI 抠图's versions: the basic one, fastest, and the standard one, balanced. */
-export const CUTOUT_VERSIONS: readonly CutoutVersion[] = ['1.0-lite', '1.0-flash'];
 /** 图像超分's modes: by multiplier (default), fit into a target box, or scale to a fixed size. */
 export const SUPER_MODES: readonly ImageScaleMode[] = ['percent', 'aspect', 'fixed'];
 
@@ -33,8 +31,6 @@ export interface ImageToolOptions {
   shortSide?: number;
   /** AI 扩图: one of `OUTPAINT_RATIOS` */
   aspectRatio?: string;
-  /** AI 抠图: `1.0-lite` or `1.0-flash` */
-  version?: CutoutVersion;
   /** 图像擦除 and 图像美颜: what to erase or how to retouch */
   prompt?: string;
 }
@@ -48,11 +44,10 @@ export interface ImageToolForm {
   longSide: string;
   shortSide: string;
   aspectRatio: string;
-  version: CutoutVersion;
   prompt: string;
 }
 
-/** The guides' defaults: super-resolution starts at 2x, cutout at 1.0-lite (the fastest), nothing else filled in. */
+/** The guides' defaults: super-resolution starts at 2x, nothing else filled in. */
 export function initialImageToolForm(verb: ImageToolVerb): ImageToolForm {
   return {
     scaleMode: 'percent',
@@ -62,7 +57,6 @@ export function initialImageToolForm(verb: ImageToolVerb): ImageToolForm {
     longSide: '',
     shortSide: '',
     aspectRatio: '',
-    version: '1.0-lite',
     prompt: '',
   };
 }
@@ -107,7 +101,6 @@ export function imageToolIssue(verb: ImageToolVerb, form: ImageToolForm): ImageT
 /** The settings the form asks for, kept on the node and sent with its run. */
 export function imageToolOptions(verb: ImageToolVerb, form: ImageToolForm): ImageToolOptions {
   if (verb === 'image-repair') return {};
-  if (verb === 'image-cutout') return { version: form.version };
   if (verb === 'image-erase' || verb === 'image-beauty') return { prompt: form.prompt.trim() };
   if (verb === 'image-outpaint') {
     const options: ImageToolOptions = {};
@@ -143,8 +136,6 @@ export function imageToolRequest(verb: ImageToolVerb, src: string, out: string, 
     if (opts.aspectRatio) args['aspect-ratio'] = opts.aspectRatio;
     if (opts.width !== undefined) args.width = String(opts.width);
     if (opts.height !== undefined) args.height = String(opts.height);
-  } else if (verb === 'image-cutout') {
-    if (opts.version) args.version = opts.version;
   } else if (verb === 'image-erase' || verb === 'image-beauty') {
     if (opts.prompt?.trim()) args.prompt = opts.prompt.trim();
   }

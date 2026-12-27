@@ -76,7 +76,7 @@ export const RELEASE: ReleaseNotes = {
       },
       {
         "kind": "new",
-        "text": "New models: Seedance 2.6, Seed-Audio 1.5, Doubao TTS 3.0 and Kling 4.5 Preview, and Fish Audio voices with your own key."
+        "text": "New models: Seedance 2.6, Seed-Audio 1.5, Doubao TTS 3.0 and Kling 4.5 Preview, and Fish Audio voices with your own key. New tools: separate a voice from the background sound, take noise out of a recording, cut a picture's background out, and dub, erase, repair, enlarge and smooth clips, on the canvas and in the chat."
       },
       {
         "kind": "new",
@@ -174,7 +174,7 @@ export const RELEASE: ReleaseNotes = {
       },
       {
         "kind": "new",
-        "text": "新模型：Seedance 2.6、Seed-Audio 1.5、豆包语音合成 3.0 和 Kling 4.5 Preview；填自己的 key 还能用 Fish Audio 的配音。"
+        "text": "新模型：Seedance 2.6、Seed-Audio 1.5、豆包语音合成 3.0 和 Kling 4.5 Preview；填自己的 key 还能用 Fish Audio 的配音。新工具：人声与背景声分离、录音降噪、图片抠图，以及视频译制、擦除、修复、放大和补帧，画布和对话里都能用。"
       },
       {
         "kind": "new",
@@ -272,7 +272,7 @@ export const RELEASE: ReleaseNotes = {
       },
       {
         "kind": "new",
-        "text": "新しいモデル：Seedance 2.6、Seed-Audio 1.5、Doubao TTS 3.0、Kling 4.5 Preview。自分のキーがあれば Fish Audio の音声も使えます。"
+        "text": "新しいモデル：Seedance 2.6、Seed-Audio 1.5、Doubao TTS 3.0、Kling 4.5 Preview。自分のキーがあれば Fish Audio の音声も使えます。新しいツール：声と背景音の分離、録音のノイズ除去、画像の背景切り抜き、動画の吹き替え・消去・修復・拡大・フレーム補間を、キャンバスとチャットで使えます。"
       },
       {
         "kind": "new",
@@ -370,7 +370,7 @@ export const RELEASE: ReleaseNotes = {
       },
       {
         "kind": "new",
-        "text": "새 모델: Seedance 2.6, Seed-Audio 1.5, Doubao TTS 3.0, Kling 4.5 Preview. 내 키가 있으면 Fish Audio 음성도 쓸 수 있습니다."
+        "text": "새 모델: Seedance 2.6, Seed-Audio 1.5, Doubao TTS 3.0, Kling 4.5 Preview. 내 키가 있으면 Fish Audio 음성도 쓸 수 있습니다. 새 도구: 음성과 배경음 분리, 녹음 노이즈 제거, 사진 배경 제거, 영상 더빙·지우기·복구·확대·프레임 보간을 캔버스와 채팅에서 쓸 수 있습니다."
       },
       {
         "kind": "new",
@@ -468,7 +468,7 @@ export const RELEASE: ReleaseNotes = {
       },
       {
         "kind": "new",
-        "text": "Modelos nuevos: Seedance 2.6, Seed-Audio 1.5, Doubao TTS 3.0 y Kling 4.5 Preview, y las voces de Fish Audio con tu propia clave."
+        "text": "Modelos nuevos: Seedance 2.6, Seed-Audio 1.5, Doubao TTS 3.0 y Kling 4.5 Preview, y las voces de Fish Audio con tu propia clave. Herramientas nuevas: separar una voz del sonido de fondo, quitar el ruido de una grabación, recortar el fondo de una imagen, y doblar, borrar, reparar, ampliar y suavizar clips, en el lienzo y en el chat."
       },
       {
         "kind": "new",

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  VIDEO_TOOL_VERBS, initialVideoToolForm, isVideoToolVerb, videoToolIssue, videoToolOptions, videoToolRequest,
+  VIDEO_TOOL_VERBS, initialVideoToolForm, isAudioToolVerb, isVideoToolVerb, videoToolIssue, videoToolOptions, videoToolRequest,
   type VideoToolForm, type VideoToolVerb,
 } from './canvas-video-tools.ts';
 
@@ -59,4 +59,54 @@ test('a video tool request carries its settings under the get command\'s flags',
     { verb: 'privacy', args: { src: 'a.mp4', out: 'safe', target: 'FacePlate', effect: 'Mosaic' } });
   assert.deepEqual(videoToolRequest('interpolate', 'a.mp4', 'smooth', videoToolOptions('interpolate', { ...initialVideoToolForm('interpolate'), fps: '120', resolution: '1920x1080' })),
     { verb: 'interpolate', args: { src: 'a.mp4', out: 'smooth', resolution: '1920x1080', codec: 'H264', fps: '120' } });
+});
+
+test('separate: keeps the voice alone by default in an m4a file, and asks for the tracks, scene, file and sample rate as the guide names them', () => {
+  const form = initialVideoToolForm('separate');
+  assert.deepEqual([form.tracks, form.scene, form.container, form.audioCodec, form.sampleRate], [['vocal'], 'normal', 'm4a', 'aac', '']);
+  assert.deepEqual(videoToolOptions('separate', form), { tracks: ['vocal'] }, "the guide's defaults are left to the service");
+  assert.deepEqual(videoToolRequest('separate', 'a.mp4', 'vocals', videoToolOptions('separate', form)), { verb: 'separate', args: { src: 'a.mp4', out: 'vocals', track: 'vocal' } });
+  const backing = { ...form, tracks: ['background' as const], scene: 'music' as const, container: 'flac' as const, audioCodec: 'flac' as const, sampleRate: '48000' };
+  assert.equal(videoToolIssue('separate', backing), null);
+  assert.deepEqual(videoToolOptions('separate', backing), { tracks: ['background'], scene: 'music', container: 'flac', audioCodec: 'flac', sampleRate: 48000 });
+  assert.deepEqual(videoToolRequest('separate', 'a.mp4', 'backing', videoToolOptions('separate', backing)),
+    { verb: 'separate', args: { src: 'a.mp4', out: 'backing', track: 'background', scene: 'music', container: 'flac', codec: 'flac', 'sample-rate': '48000' } });
+  const noVoice = { ...form, tracks: ['background' as const, 'sound' as const] };
+  assert.equal(videoToolIssue('separate', noVoice), null, 'background with sound effects leaves the voice out');
+  assert.equal(videoToolRequest('separate', 'a.mp4', 'x', videoToolOptions('separate', noVoice)).args.track, 'background+sound');
+  assert.equal(videoToolIssue('separate', { ...form, tracks: ['vocal', 'sound'] }), null, 'voice with sound effects leaves the background music out');
+  const mp3 = { ...form, container: 'mp3' as const, audioCodec: 'mp3' as const };
+  assert.deepEqual(videoToolOptions('separate', mp3), { tracks: ['vocal'], container: 'mp3', audioCodec: 'mp3' }, 'a codec goes with a container that is not m4a');
+  assert.deepEqual(videoToolOptions('separate', { ...form, audioCodec: 'mp3' }), { tracks: ['vocal'], audioCodec: 'mp3' }, 'mp3 in an m4a file needs only the codec');
+  assert.deepEqual(videoToolOptions('separate', { ...form, sampleRate: '44100' }), { tracks: ['vocal'], sampleRate: 44100 });
+  assert.deepEqual(videoToolOptions('separate', { ...form, sampleRate: '22050' }), { tracks: ['vocal'] }, 'a rate the guide does not take is not asked for');
+});
+
+test('separate: a combination the scene does not keep, or a codec its file does not take, is wrong before anything is sent', () => {
+  const form = initialVideoToolForm('separate');
+  const check = (patch: Partial<VideoToolForm>) => videoToolIssue('separate', { ...form, ...patch });
+  assert.equal(check({ tracks: [] }), 'tracks');
+  assert.equal(check({ tracks: ['vocal', 'background'] }), 'tracks', 'the voice and the background together are not a track the guide keeps');
+  assert.equal(check({ tracks: ['vocal', 'background', 'sound'] }), 'tracks');
+  assert.equal(check({ scene: 'music', tracks: ['sound'] }), 'tracks', 'sound effects belong to the speech scene');
+  assert.equal(check({ scene: 'music', tracks: ['background', 'sound'] }), 'tracks', 'music keeps one track alone');
+  assert.equal(check({ scene: 'music', tracks: ['vocal'] }), null);
+  assert.equal(check({ container: 'ogg' }), 'audioCodec', 'ogg is flac, not the default aac');
+  assert.equal(check({ container: 'ogg', audioCodec: 'flac' }), null);
+  assert.equal(check({ container: 'm4a', audioCodec: 'ac3' }), null);
+  assert.equal(check({ container: 'mp3', audioCodec: 'aac' }), 'audioCodec');
+});
+
+test('denoise: takes only the file settings, as the separation does, and asks for no track or scene', () => {
+  const form = initialVideoToolForm('denoise');
+  assert.deepEqual(videoToolOptions('denoise', form), {}, "the guide's defaults are left to the service, and nothing says how much noise to remove");
+  assert.deepEqual(videoToolRequest('denoise', 'lesson.mp3', 'clean', videoToolOptions('denoise', form)), { verb: 'denoise', args: { src: 'lesson.mp3', out: 'clean' } });
+  const ogg = { ...form, container: 'ogg', audioCodec: 'flac', sampleRate: '32000' };
+  assert.equal(videoToolIssue('denoise', ogg), null);
+  assert.deepEqual(videoToolRequest('denoise', 'lesson.mp3', 'clean', videoToolOptions('denoise', ogg)),
+    { verb: 'denoise', args: { src: 'lesson.mp3', out: 'clean', container: 'ogg', codec: 'flac', 'sample-rate': '32000' } });
+  assert.equal(videoToolIssue('denoise', { ...form, tracks: [] }), null, 'no tracks are its business');
+  assert.equal(videoToolIssue('denoise', { ...form, container: 'ogg' }), 'audioCodec', 'the codec must fit the file, as for the separation');
+  assert.equal(isAudioToolVerb('denoise'), true);
+  assert.equal(isAudioToolVerb('interpolate'), false);
 });

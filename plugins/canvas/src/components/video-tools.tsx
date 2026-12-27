@@ -1,8 +1,10 @@
 /**
- * A clip worked on by a video tool (大模型超分增强, 极速高清转码, 视频色彩增强, 视频隐私打码, 视频插帧): the clip playing on the
- * left, the guide's settings on the right (resolution, codec, fps, highest bitrate, compression, colour strength,
- * privacy target and effect), the model below. Confirmed, its node lands beside the clip wired from it and runs at
- * once with the settings picked. As a clip tool's window (clip-tools.tsx), the picture and the settings together.
+ * A clip worked on by a video tool (大模型超分增强, 极速高清转码, 视频色彩增强, 视频隐私打码, 视频插帧), or a recording or a clip's
+ * sound worked on by 人声背景声分离: the clip (or the recording, heard) playing on the left, the guide's settings on the
+ * right (resolution, codec, fps, highest bitrate, compression, colour strength, privacy target and effect; for the
+ * separation its tracks, scene, file container, codec and sample rate), the model below. Confirmed, its node lands
+ * beside the clip wired from it and runs at once with the settings picked. As a clip tool's window (clip-tools.tsx),
+ * the picture and the settings together.
  */
 import React from 'react';
 import { ArrowUp, Check, ChevronDown } from 'lucide-react';
@@ -12,8 +14,8 @@ import { ProviderMark } from 'openfilm/studio/ui';
 import type { Choice } from './board';
 import { CanvasModal } from './libraries';
 import {
-  VIDEO_CODECS, initialVideoToolForm, videoToolIssue, videoToolOptions,
-  type VideoToolForm, type VideoToolOptions, type VideoToolVerb,
+  SEPARATE_CODECS, SEPARATE_RATES, SEPARATE_TRACKS, VIDEO_CODECS, initialVideoToolForm, isAudioToolVerb, videoToolIssue, videoToolOptions,
+  type SeparateContainer, type SeparateScene, type VideoToolForm, type VideoToolOptions, type VideoToolVerb,
 } from '../lib/canvas-video-tools';
 
 const label = 'mb-1.5 text-[12px] text-[var(--cv-ink-3)]';
@@ -86,7 +88,10 @@ export function VideoToolEditor({ verb, file, sources, choices, first, onClose, 
       </div>
       <div className="flex min-h-0 flex-1 gap-5 p-5">
         <div className="flex min-w-0 flex-1 items-center justify-center rounded-[14px] bg-black/40">
-          {status ? <p role="status" className="text-sm text-[var(--cv-ink-3)]">{status}</p>
+          {isAudioToolVerb(verb) && file.kind !== 'video' ? (
+            /* the recording itself, heard: there is no picture to show */
+            <audio src={sources.file(file)} controls className="w-full max-w-[420px]" aria-label={title} />
+          ) : status ? <p role="status" className="text-sm text-[var(--cv-ink-3)]">{status}</p>
             : <video src={playback.src} onError={playback.onError} autoPlay loop muted playsInline controls className="max-h-full max-w-full rounded-[10px]" />}
         </div>
         <aside className="flex w-[360px] shrink-0 flex-col gap-4 overflow-y-auto pr-1">
@@ -133,7 +138,50 @@ export function VideoToolEditor({ verb, file, sources, choices, first, onClose, 
               <p className={hint}>{fpsHint}</p>
             </div>
           ) : null}
-          {verb !== 'privacy' ? (
+          {isAudioToolVerb(verb) ? (
+            <>
+              {verb === 'separate' ? <>
+              <div>
+                <div className={label}>{t('plugin.canvas.canvas.separate.tracks')}</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {SEPARATE_TRACKS.map((track) => {
+                    const on = form.tracks.includes(track);
+                    return (
+                      <button key={track} type="button" aria-pressed={on} onClick={() => set('tracks', on ? form.tracks.filter((x) => x !== track) : form.scene === 'music' ? [track] : [...form.tracks, track])}
+                        className={`rounded-[10px] px-2.5 py-2 text-left text-[12.5px] transition ${on ? active : idle}`}>
+                        <span className="block">{t(`plugin.canvas.canvas.separate.track.${track}`)}</span>
+                        <span className="mt-0.5 block text-[11px] leading-snug opacity-75">{t(`plugin.canvas.canvas.separate.trackAbout.${track}`)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className={hint}>{t('plugin.canvas.canvas.separate.tracksHint')}</p>
+              </div>
+              <Options title={t('plugin.canvas.canvas.separate.scene')} value={form.scene} columns={2}
+                choices={[
+                  { value: 'normal', label: t('plugin.canvas.canvas.separate.sceneNames.normal'), about: t('plugin.canvas.canvas.separate.sceneAbout.normal') },
+                  { value: 'music', label: t('plugin.canvas.canvas.separate.sceneNames.music'), about: t('plugin.canvas.canvas.separate.sceneAbout.music') },
+                ]}
+                onChange={(value: SeparateScene) => {
+                  /* the music scene keeps the voice or the accompaniment alone */
+                  setForm((f) => ({ ...f, scene: value, tracks: value === 'music' && (f.tracks.length > 1 || f.tracks.includes('sound')) ? ['vocal'] : f.tracks }));
+                }} />
+              </> : null}
+              <Options title={t('plugin.canvas.canvas.separate.container')} value={form.container} columns={2}
+                choices={(Object.keys(SEPARATE_CODECS) as SeparateContainer[]).map((container) => ({ value: container, label: container.toUpperCase() }))}
+                onChange={(value: SeparateContainer) => setForm((f) => ({ ...f, container: value, audioCodec: SEPARATE_CODECS[value][0] }))} />
+              <Options title={t('plugin.canvas.canvas.separate.codec')} value={form.audioCodec} columns={3}
+                choices={(SEPARATE_CODECS[form.container] as readonly VideoToolForm['audioCodec'][]).map((codec) => ({ value: codec, label: codec.toUpperCase() }))}
+                onChange={(value) => set('audioCodec', value)} />
+              <div>
+                <Options title={t('plugin.canvas.canvas.separate.sampleRate')} value={form.sampleRate} columns={3}
+                  choices={[String(SEPARATE_RATES[1]), String(SEPARATE_RATES[0]), String(SEPARATE_RATES[2])].map((rate) => ({ value: rate, label: t(`plugin.canvas.canvas.separate.sampleRates.${rate}`) }))}
+                  onChange={(value) => set('sampleRate', value)} />
+                <p className={hint}>{t('plugin.canvas.canvas.separate.sampleRateHint')}</p>
+              </div>
+            </>
+          ) : null}
+          {verb !== 'privacy' && !isAudioToolVerb(verb) ? (
             <>
               <div>
                 <div className={label}>{t('plugin.canvas.canvas.videoTools.resolution')}</div>

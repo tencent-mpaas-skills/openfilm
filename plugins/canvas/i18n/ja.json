@@ -483,7 +483,9 @@
         "resolutionUltraShort": "極限圧縮は出力の短辺が 480 より大きい必要があります。解像度を上げるか空欄にしてください",
         "fpsRequired": "目標フレームレート（1–120 の整数）を入力してください",
         "fps": "フレームレートは 1–120 の整数で入力してください",
-        "bitrate": "最大ビットレートは 128–35000 kbps の整数で入力してください"
+        "bitrate": "最大ビットレートは 128–35000 kbps の整数で入力してください",
+        "tracks": "シーンが対応する組み合わせを選んでください。音声と背景音では 1 つ、背景音+効果音、音声+効果音のいずれか、歌声と伴奏では音声か伴奏の 1 つだけです",
+        "audioCodec": "このファイル形式は選択したコーデックに対応していません"
       }
     },
     "imageTools": {
@@ -536,17 +538,6 @@
       "needsPicture": "拡張する画像をつないでください",
       "none": "設定 → サービス で AI 画像拡張に対応するサービスを接続してください"
     },
-    "image-cutout": {
-      "title": "AI 背景除去",
-      "caption": "被写体と背景を分離し、透過 PNG として出力します",
-      "version": "背景除去のグレード",
-      "versionLite": "ベーシック 1.0-lite",
-      "versionLiteAbout": "最速。量が多い処理やスピード優先の場面向け",
-      "versionFlash": "スタンダード 1.0-flash",
-      "versionFlashAbout": "品質と速度のバランス型。縁の精度を重視する場面向け",
-      "needsPicture": "背景を除去する画像をつないでください",
-      "none": "設定 → サービス で AI 背景除去に対応するサービスを接続してください"
-    },
     "image-erase": {
       "title": "画像消去",
       "caption": "消したい対象を自然言語で伝えると、AI が位置を特定して消去し背景を補完します",
@@ -572,6 +563,51 @@
       "fps120": "120 fps",
       "needsClip": "フレーム補間する動画をつないでください",
       "none": "設定 → サービス でフレーム補間に対応するサービスを接続してください"
+    },
+    "separate": {
+      "title": "音声と背景音の分離",
+      "caption": "録音や動画の音から音声・背景音・効果音を残し、1 つの音声ファイルにします",
+      "needsInput": "分離する録音または動画をつないでください",
+      "none": "設定 → サービス で音声と背景音の分離に対応するサービスを接続してください",
+      "tracks": "残すトラック",
+      "tracksHint": "複数選べます。背景音+効果音は音声を除き、音声+効果音は背景音楽を除きます。1 回の生成で 1 つの音声ファイルが出力されます。別の組み合わせはもう一度生成してください。",
+      "track": {
+        "vocal": "音声",
+        "background": "背景音",
+        "sound": "効果音"
+      },
+      "trackAbout": {
+        "vocal": "話し声や歌声",
+        "background": "背景音や伴奏",
+        "sound": "音声と背景音のシーンのみ"
+      },
+      "scene": "シーン",
+      "sceneNames": {
+        "normal": "音声と背景音",
+        "music": "歌声と伴奏"
+      },
+      "sceneAbout": {
+        "normal": "話し声を背景音・効果音から分離します",
+        "music": "歌声を伴奏から分離します。どちらか一方のみ残せます"
+      },
+      "container": "ファイル形式",
+      "codec": "コーデック",
+      "sampleRate": "サンプルレート",
+      "sampleRateHint": "既定は 44100 Hz です",
+      "sampleRates": {
+        "32000": "32000 Hz",
+        "44100": "44100 Hz（既定）",
+        "48000": "48000 Hz"
+      },
+      "file": "出力",
+      "run": "分離する"
+    },
+    "denoise": {
+      "title": "オーディオノイズ除去",
+      "caption": "録音や動画の音から機器ノイズや環境ノイズを取り除き、音声を残して 1 つの音声ファイルにします",
+      "needsInput": "ノイズを除去する録音または動画をつないでください",
+      "none": "設定 → サービス でオーディオノイズ除去に対応するサービスを接続してください",
+      "run": "ノイズを除去"
     },
     "clone": {
       "title": "音声クローン",
@@ -777,9 +813,6 @@
       "backgroundAuto": "自動",
       "backgroundNone": "透明",
       "by": "{agent} が追加",
-      "count": "生成数",
-      "countOthers": "{n}本",
-      "countPictures": "{n}枚",
       "default": "{name}（設定）",
       "earlier": "前のバージョン",
       "empty": "まだ生成していません",
@@ -801,6 +834,26 @@
       "image": "画像",
       "later": "次のバージョン",
       "length": "長さ",
+      "lyrics": "歌詞",
+      "lyricsHint": "曲の言葉を1行ずつ。[Verse]、[Chorus] などでパートを示せます。接続したノートはその後に歌われます。",
+      "lyricsPlaceholder": "[Verse]\nここに曲の言葉を1行ずつ書きます\n\n[Chorus]\n…",
+      "mode": "モード",
+      "modeNames": {
+        "auto": "プロンプトから作詞",
+        "instrumental": "インストゥルメンタル",
+        "lyrics": "歌詞を指定"
+      },
+      "modeAbout": {
+        "auto": "サービスがプロンプトから歌詞を書きます",
+        "instrumental": "歌なしの音楽のみ",
+        "lyrics": "書いた、または接続した言葉をそのまま歌います"
+      },
+      "promptHint": "曲の内容：スタイル、雰囲気、場面。{n} 文字以内",
+      "promptTitle": "プロンプト",
+      "singer": "ボーカル",
+      "singerAny": "指定しない",
+      "singerFemale": "女性",
+      "singerMale": "男性",
       "making": "生成中…",
       "model": "モデル",
       "music": "音楽",
@@ -1076,10 +1129,11 @@
         "color": "カラー補正",
         "privacy": "プライバシーマスク",
         "interpolate": "フレーム補間",
+        "separate": "音声と背景音の分離",
+        "denoise": "オーディオノイズ除去",
         "image-repair": "画像修復",
         "image-upscale": "画像超解像",
         "image-outpaint": "AI 画像拡張",
-        "image-cutout": "AI 背景除去",
         "image-erase": "画像消去",
         "image-beauty": "画像美顔"
       },

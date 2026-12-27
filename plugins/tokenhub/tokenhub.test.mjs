@@ -105,8 +105,8 @@ function mp4(seconds) {
   return new Uint8Array(Buffer.concat([box('ftyp', Buffer.from('isom')), box('moov', box('mvhd', mvhd))]));
 }
 
-test('the WAND-Vega and Hy-Image image models, MiniMax H3, WAND-Vega-Video-1.0-Lite and hy-video-v1.5 for video, MiniMax-Speech-2.8-HD for voice-over, WAND-Dubbing-STS-V1 for voice changing, MiniMax-Music-v3.0 for music, custom-model-ll sound effects and WAND-ASR-V1 for transcripts are offered, with the guides\' shapes and limits', () => {
-  assert.deepEqual(Object.keys(MODELS), ['image', 'video', 'tts', 'clone', 'design', 'sts', 'music', 'sfx', 'asr', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty']);
+test('the WAND-Vega and Hy-Image image models, MiniMax H3, WAND-Vega-Video-1.0-Lite and hy-video-v1.5 for video, the six MiniMax Speech models for voice-over, WAND-Dubbing-STS-V1 for voice changing, MiniMax-Music-v3.0 for music, custom-model-ll sound effects and WAND-ASR-V1 for transcripts are offered, with the guides\' shapes and limits', () => {
+  assert.deepEqual(Object.keys(MODELS), ['image', 'video', 'tts', 'clone', 'design', 'sts', 'music', 'sfx', 'asr', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'separate', 'denoise', 'image-repair', 'image-upscale', 'image-outpaint', 'cutout', 'image-erase', 'image-beauty']);
   assert.deepEqual(MODELS.image.map((m) => [m.id, m.name]), [
     ['wand-vega-image-pro', 'WAND-Vega-Image-1.0-Pro'],
     ['wand-vega-image-1.5-pro', 'WAND-Vega-Image-1.5-Pro'],
@@ -253,20 +253,33 @@ test('the WAND-Vega and Hy-Image image models, MiniMax H3, WAND-Vega-Video-1.0-L
   assert.equal(videoSpec('kling-video-v4').defaultResolution, '1080p');
   assert.equal(videoSpec('kling-video-v4').defaultSeconds, 10);
   assert.equal(videoSpec('kling-video-v2.6').only.length, 2);
-  assert.deepEqual(MODELS.music.map((m) => [m.id, m.name]), [['minimax-music-v3.0', 'MiniMax-Music-v3.0']]);
-  assert.equal(MODELS.music[0].spec, undefined);
+  assert.deepEqual(MODELS.music.map((m) => [m.id, m.name]), [['minimax-music-v3.0', 'MiniMax-Music-v3.0'], ['minimax-music-v2.6', 'MiniMax-Music-v2.6'],
+    ['mureka-music-v9', 'Mureka-Music-v9'], ['mureka-music-v9.5', 'Mureka-Music-v9.5']]);
+  assert.deepEqual(MODELS.music.map((m) => m.spec), [MODELS.music[0].spec, MODELS.music[0].spec, MODELS.music[2].spec, MODELS.music[3].spec]);
+  assert.deepEqual({ ...MODELS.music[0].spec }, { untimed: true, promptMax: 2000, lyrics: true, instrumental: true });
+  assert.deepEqual({ ...MODELS.music[2].spec }, { untimed: true, promptMax: 1024, lyrics: true, instrumental: true, singer: true }, 'v9: no length setting');
+  assert.deepEqual({ ...MODELS.music[3].spec }, { promptMax: 1024, lyrics: true, instrumental: true, singer: true }, 'v9.5: a length is asked of it');
+  assert.deepEqual(tokenhub.takes, { music: ['lyrics', 'instrumental', 'singer', 'style', 'sample-rate', 'bitrate', 'watermark'] });
   assert.deepEqual(MODELS.sfx.map((m) => [m.id, m.name]), [['custom-model-ll-se-v2', 'Custom-Model-LL-SE-v2'], ['custom-model-ll-se-v3', 'Custom-Model-LL-SE-v3']]);
   assert.equal(MODELS.sfx[0].spec, undefined);
   assert.equal(MODELS.sfx[1].spec, undefined);
-  assert.deepEqual(MODELS.tts.map((m) => [m.id, m.name]), [['minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD']]);
-  assert.equal(MODELS.tts[0].spec, undefined);
-  assert.deepEqual(MODELS.clone.map((m) => [m.id, m.name]), [['minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD']], 'the speech model a clone speaks its preview and later lines with');
-  assert.equal(MODELS.clone[0].spec, undefined);
+  const SPEECH = [
+    ['minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD'],
+    ['minimax-speech-2.8-turbo', 'MiniMax-Speech-2.8-Turbo'],
+    ['minimax-speech-2.6-hd', 'MiniMax-Speech-2.6-HD'],
+    ['minimax-speech-2.6-turbo', 'MiniMax-Speech-2.6-Turbo'],
+    ['minimax-speech-02-hd', 'MiniMax-Speech-02-HD'],
+    ['minimax-speech-02-turbo', 'MiniMax-Speech-02-Turbo'],
+  ];
+  assert.deepEqual(MODELS.tts.map((m) => [m.id, m.name]), SPEECH, 'the 同步语音合成 guide\'s six models, its recommended 2.8-HD first');
+  assert.ok(MODELS.tts.every((entry) => entry.spec === undefined));
+  assert.deepEqual(MODELS.clone.map((m) => [m.id, m.name]), SPEECH, 'the speech models a clone speaks its preview and later lines with (its tts_model is any listed speech model)');
+  assert.ok(MODELS.clone.every((entry) => entry.spec === undefined));
   assert.deepEqual(MODELS.design.map((m) => [m.id, m.name]), [['minimax-voice-design', 'MiniMax-Voice-Design']], 'the design-only model: it designs a voice from words, it does not speak a line');
   assert.equal(MODELS.design[0].spec, undefined);
   assert.deepEqual(MODELS.sts.map((m) => [m.id, m.name]), [['wand-dubbing-sts-v1', 'WAND-Dubbing-STS-V1']]);
   assert.equal(MODELS.sts[0].spec, undefined);
-  assert.deepEqual(MODELS.asr.map((m) => [m.id, m.name]), [['wand-asr-v1', 'WAND-ASR-V1']]);
+  assert.deepEqual(MODELS.asr.map((m) => [m.id, m.name]), [['wand-asr-v1', 'WAND-ASR-V1'], ['hy-asr-3.0-preview', 'Hy-ASR-3.0-Preview'], ['hy-asr-3.0', 'Hy ASR 3.0']]);
   assert.equal(MODELS.asr[0].spec, undefined);
   assert.deepEqual(MODELS.erase.map((m) => [m.id, m.name]), [
     ['wand-video-erase-1.0-lite', 'WAND-EraseVibe+ 1.0-Lite'], ['wand-video-erase-1.0-premium', 'WAND-EraseVibe+ 1.0-Premium'],
@@ -278,15 +291,18 @@ test('the WAND-Vega and Hy-Image image models, MiniMax H3, WAND-Vega-Video-1.0-L
   assert.deepEqual(MODELS.color.map((m) => [m.id, m.name]), [['wand-video-enhance-color', 'WAND-Enhance+ Color']]);
   assert.deepEqual(MODELS.privacy.map((m) => [m.id, m.name]), [['wand-video-privacy-mask', 'WAND-Vega-VL Privacy Mask']]);
   assert.deepEqual(MODELS.interpolate.map((m) => [m.id, m.name]), [['wand-video-interpolate-frames', 'WAND-Enhance+ Interpolation']]);
-  for (const kind of ['enhance', 'transcode', 'color', 'privacy', 'interpolate']) assert.equal(MODELS[kind][0].spec, undefined);
+  assert.deepEqual(MODELS.separate.map((m) => [m.id, m.name]), [['wand-audio-separate', 'WAND-Vega-Audio Separation']], 'the 人声背景声分离 guide\'s one model');
+  assert.deepEqual(MODELS.denoise.map((m) => [m.id, m.name]), [['wand-audio-denoise', 'WAND-Vega-Audio Denoising']], 'the 音频降噪 guide\'s one model');
+  for (const kind of ['enhance', 'transcode', 'color', 'privacy', 'interpolate', 'separate', 'denoise']) assert.equal(MODELS[kind][0].spec, undefined);
   assert.deepEqual(MODELS['image-repair'].map((m) => [m.id, m.name]), [['wand-image-repair', 'WAND-Enhance+ Image Repair']]);
   assert.deepEqual(MODELS['image-upscale'].map((m) => [m.id, m.name]), [['wand-image-super-resolution', 'WAND-Enhance+ Image Super-Resolution']]);
   assert.deepEqual(MODELS['image-outpaint'].map((m) => [m.id, m.name]), [['wand-image-outpainting', 'WAND-Vega-Image Outpainting']]);
-  assert.deepEqual(MODELS['image-cutout'].map((m) => [m.id, m.name]), [['wand-image-cutout', 'WAND-Vega-Image Cutout']]);
+  assert.deepEqual(MODELS.cutout.map((m) => [m.id, m.name]), [['wand-image-cutout-1.0-lite', 'WAND-Vega-Image Cutout 1.0-Lite'],
+    ['wand-image-cutout-1.0-flash', 'WAND-Vega-Image Cutout 1.0-Flash']]);
   assert.deepEqual(MODELS['image-erase'].map((m) => [m.id, m.name]), [['wand-image-erase-1.0', 'WAND-Image-Erase-1.0 Agent']]);
   assert.deepEqual(MODELS['image-beauty'].map((m) => [m.id, m.name]), [['wand-image-beauty-1.0', 'WAND-Image-Beauty-1.0 Agent']]);
-  for (const kind of ['image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty']) assert.equal(MODELS[kind][0].spec, undefined);
-  assert.deepEqual(tokenhub.verbs, ['voice', 'image', 'video', 'tts', 'sts', 'clone', 'design', 'music', 'sfx', 'asr', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty']);
+  for (const kind of ['image-repair', 'image-upscale', 'image-outpaint', 'cutout', 'image-erase', 'image-beauty']) assert.equal(MODELS[kind][0].spec, undefined);
+  assert.deepEqual(tokenhub.verbs, ['voice', 'image', 'video', 'tts', 'sts', 'clone', 'design', 'music', 'sfx', 'asr', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'separate', 'denoise', 'image-repair', 'image-upscale', 'image-outpaint', 'cutout', 'image-erase', 'image-beauty']);
   assert.equal(tokenhub.speechFormat, 'mp3');
   assert.equal(tokenhub.clones, true);
   assert.equal(tokenhub.stsVoices, true);
@@ -374,12 +390,21 @@ test('each model is sent to its guide\'s generation and task addresses', () => {
   assert.deepEqual(routeOf('minimax-music-v3.0'), {
     path: '/v1/wand/minimax-music/generation', query: '', kind: 'music',
   });
+  assert.deepEqual(routeOf('minimax-music-v2.6'), {
+    path: '/v1/wand/minimax-music/generation', query: '', kind: 'music',
+  });
+  /* Mureka's own address is its lyrics way; its other two are chosen by how the song is made (makeMureka) */
+  for (const model of ['mureka-music-v9', 'mureka-music-v9.5']) {
+    assert.deepEqual(routeOf(model), { path: '/v1/wand/mureka-music/generation', query: '', kind: 'music' });
+  }
   for (const model of MODELS.sfx) {
     assert.deepEqual(routeOf(model.id), { path: '/v1/wand/ll-music/generation', query: '', kind: 'sfx' });
   }
-  assert.deepEqual(routeOf('minimax-speech-2.8-hd'), {
-    path: '/v1/wand/minimax-tts/sync_tts', query: '', kind: 'tts',
-  });
+  for (const model of MODELS.tts) {
+    assert.deepEqual(routeOf(model.id), {
+      path: '/v1/wand/minimax-tts/sync_tts', query: '', kind: 'tts',
+    }, `${model.id} shares the 同步语音合成 address`);
+  }
   assert.deepEqual(routeOf('minimax-voice-design'), {
     path: '/v1/wand/minimax-tts/sync_design', query: '', kind: 'design',
   });
@@ -388,6 +413,12 @@ test('each model is sent to its guide\'s generation and task addresses', () => {
   });
   assert.deepEqual(routeOf('wand-asr-v1'), {
     path: '/v1/wand/asrproxy/sync_transcribe', query: '', kind: 'asr',
+  });
+  assert.deepEqual(routeOf('hy-asr-3.0-preview'), {
+    path: '/v1/wand/asrproxy/sync_transcribe', query: '', kind: 'asr',
+  }, 'Hy-ASR-3.0-Preview is the WAND sync endpoint under its own name');
+  assert.deepEqual(routeOf('hy-asr-3.0'), {
+    path: '/v1/tenlai/asrproxy/hy/sentence_recognition', query: '', kind: 'asr',
   });
   for (const model of MODELS.erase) {
     assert.deepEqual(routeOf(model.id), { path: '/v1/wand/tool/video-erase', query: '/v1/wand/tool/video-erase/tasks/', kind: 'erase' });
@@ -398,21 +429,25 @@ test('each model is sent to its guide\'s generation and task addresses', () => {
   assert.deepEqual(routeOf('wand-video-enhance-color'), { path: '/v1/wand/tool/video-enhance-color', query: '/v1/wand/tool/video-enhance-color/tasks/', kind: 'color' });
   assert.deepEqual(routeOf('wand-video-privacy-mask'), { path: '/v1/wand/tool/video-privacy-mask', query: '/v1/wand/tool/video-privacy-mask/tasks/', kind: 'privacy' });
   assert.deepEqual(routeOf('wand-video-interpolate-frames'), { path: '/v1/wand/tool/video-interpolate-frames', query: '/v1/wand/tool/video-interpolate-frames/tasks/', kind: 'interpolate' });
+  assert.deepEqual(routeOf('wand-audio-separate'), { path: '/v1/wand/tool/audio-separate', query: '/v1/wand/tool/audio-separate/tasks/', kind: 'separate' });
+  assert.deepEqual(routeOf('wand-audio-denoise'), { path: '/v1/wand/tool/audio-denoise', query: '/v1/wand/tool/audio-denoise/tasks/', kind: 'denoise' });
   assert.deepEqual(routeOf('wand-image-repair'), { path: '/v1/wand/tool/image-repair', query: '/v1/wand/tool/image-repair/tasks/', kind: 'image-repair' });
   assert.deepEqual(routeOf('wand-image-super-resolution'), { path: '/v1/wand/tool/image-super-resolution', query: '/v1/wand/tool/image-super-resolution/tasks/', kind: 'image-upscale' });
   assert.deepEqual(routeOf('wand-image-outpainting'), { path: '/v1/wand/tool/image-outpainting', query: '/v1/wand/tool/image-outpainting/tasks/', kind: 'image-outpaint' });
-  assert.deepEqual(routeOf('wand-image-cutout'), { path: '/v1/wand/tool/image-cutout', query: '/v1/wand/tool/image-cutout/tasks/', kind: 'image-cutout' });
+  for (const model of ['wand-image-cutout-1.0-lite', 'wand-image-cutout-1.0-flash']) {
+    assert.deepEqual(routeOf(model), { path: '/v1/wand/tool/image-cutout', query: '/v1/wand/tool/image-cutout/tasks/', kind: 'image-cutout' });
+  }
   assert.deepEqual(routeOf('wand-image-erase-1.0'), { path: '/v1/wand/tool/image-erase-1.0', query: '/v1/wand/tool/image-erase-1.0/tasks/', kind: 'image-erase' });
   assert.deepEqual(routeOf('wand-image-beauty-1.0'), { path: '/v1/wand/tool/image-beauty-1.0', query: '/v1/wand/tool/image-beauty-1.0/tasks/', kind: 'image-beauty' });
   assert.throws(() => routeOf('unknown-model'), /has no model/);
-  assert.throws(() => routeOf('minimax-music-v2.6'), /has no model/);
-  assert.throws(() => routeOf('mureka-music-v9'), /has no model/);
+  assert.throws(() => routeOf('minimax-music-v1'), /has no model/);
+  assert.throws(() => routeOf('mureka-music-v10'), /has no model/);
   assert.throws(() => routeOf('custom-model-ll-mg-v2'), /has no model/);
   assert.throws(() => routeOf('custom-model-ll-se-v1'), /has no model/);
-  assert.throws(() => routeOf('minimax-speech-2.8-turbo'), /has no model/);
+  assert.throws(() => routeOf('minimax-speech-2.5-hd'), /has no model/);
   assert.throws(() => routeOf('tenlai-tts-v1.0'), /has no model/);
   assert.throws(() => routeOf('wand-dubbing-clone'), /has no model/);
-  assert.throws(() => routeOf('hy-asr-3.0-preview'), /has no model/);
+  assert.throws(() => routeOf('hy-asr-3.0-pro'), /has no model/);
   assert.throws(() => routeOf('tenlai-asr-v1.0'), /has no model/);
 });
 
@@ -1924,6 +1959,202 @@ test('music: --sec is noted as the model has no length setting, and prompts over
   assert.equal(full.receipt.src, 'assets/audio/music/full.mp3');
 });
 
+test('music: --lyrics are the song\'s own words (a line each, the guide\'s structure tags kept) and no lyrics_optimizer is sent; v2.6 is served the same way', async () => {
+  answeredMusic();
+  seen.length = 0;
+  const lyrics = '[Verse]\n街灯微亮晚风轻抚\n影子拉长独自漫步\n[Chorus]\n推开木门香气弥漫';
+  const result = await tokenhub.run('music', { out: 'song', prompt: '独立民谣, 忧郁', lyrics }, mctx({ model: 'minimax-music-v2.6' }));
+  assert.deepEqual(seen[0].body, { model: 'minimax-music-v2.6', prompt: '独立民谣, 忧郁', lyrics, output_format: 'url', audio_setting: { format: 'mp3' } });
+  assert.deepEqual(result.index[0].from, { mode: 'generate', prompt: '独立民谣, 忧郁', lyrics, provider: 'tokenhub', model: 'minimax-music-v2.6' });
+  assert.equal(result.receipt.model, 'minimax-music-v2.6');
+  /* the line break as an agent writes it on a command line: the two characters `\n` are a new line */
+  seen.length = 0;
+  await tokenhub.run('music', { out: 'escaped', prompt: 'pop', lyrics: '[Verse]\\nfirst line\\nsecond line\r\nthird' }, mctx());
+  assert.equal(seen[0].body.lyrics, '[Verse]\nfirst line\nsecond line\nthird');
+  assert.equal('lyrics_optimizer' in seen[0].body, false);
+  seen.length = 0;
+  await tokenhub.run('music', { out: 'edge', prompt: 'pop', lyrics: 'x'.repeat(3500) }, mctx());
+  assert.equal(seen[0].body.lyrics.length, 3500, 'the cap itself is taken');
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('music', { out: 'long', prompt: 'pop', lyrics: 'x'.repeat(3501) }, mctx()),
+    /--lyrics: MiniMax-Music-v3\.0 takes lyrics of at most 3500 characters; this one has 3501\./);
+  assert.equal(seen.length, 0, 'nothing was submitted for a refused request');
+  /* words that are only spaces are no words: the lyrics are written from the prompt, as when none were given */
+  seen.length = 0;
+  await tokenhub.run('music', { out: 'blank', prompt: 'pop', lyrics: '  \n ' }, mctx());
+  assert.equal('lyrics' in seen[0].body, false);
+  assert.equal(seen[0].body.lyrics_optimizer, true);
+});
+
+test('music: --instrumental is sent as is_instrumental with no lyrics, and takes no --lyrics; the prompt is its own', async () => {
+  answeredMusic();
+  seen.length = 0;
+  const result = await tokenhub.run('music', { out: 'piano', prompt: '舒缓的钢琴曲, 适合专注学习', instrumental: true }, mctx());
+  assert.deepEqual(seen[0].body, { model: 'minimax-music-v3.0', prompt: '舒缓的钢琴曲, 适合专注学习', is_instrumental: true,
+    output_format: 'url', audio_setting: { format: 'mp3' } });
+  assert.deepEqual(result.index[0].from, { mode: 'generate', prompt: '舒缓的钢琴曲, 适合专注学习', instrumental: true, provider: 'tokenhub', model: 'minimax-music-v3.0' });
+  await assert.rejects(tokenhub.run('music', { out: 'both', prompt: 'pop', lyrics: 'words', instrumental: true }, mctx()),
+    /--instrumental: MiniMax-Music-v3\.0 makes a track with no voice: it takes no --lyrics\./);
+  await assert.rejects(tokenhub.run('music', { out: 'words', prompt: 'x'.repeat(2001), instrumental: true }, mctx()),
+    /takes prompts of at most 2000 characters; this one has 2001/);
+  assert.equal(seen.length, 2, 'only the instrumental request and its download were made');
+});
+
+test('music: --sample-rate and --bitrate go in audio_setting and --watermark as aigc_watermark; each is left out unasked', async () => {
+  answeredMusic();
+  seen.length = 0;
+  const result = await tokenhub.run('music', { out: 'fine', prompt: 'jazz', 'sample-rate': 44100, bitrate: 256000, watermark: true }, mctx());
+  assert.deepEqual(seen[0].body, { model: 'minimax-music-v3.0', prompt: 'jazz', lyrics_optimizer: true, output_format: 'url',
+    audio_setting: { format: 'mp3', sample_rate: 44100, bitrate: 256000 }, aigc_watermark: true });
+  assert.deepEqual(result.index[0].from, { mode: 'generate', prompt: 'jazz', sampleRate: 44100, bitrate: 256000, watermark: true, provider: 'tokenhub', model: 'minimax-music-v3.0' });
+  seen.length = 0;
+  await tokenhub.run('music', { out: 'rate', prompt: 'jazz', 'sample-rate': 32000 }, mctx());
+  assert.deepEqual(seen[0].body.audio_setting, { format: 'mp3', sample_rate: 32000 });
+  assert.equal('aigc_watermark' in seen[0].body, false);
+  seen.length = 0;
+  await tokenhub.run('music', { out: 'notwatermark', prompt: 'jazz', watermark: false }, mctx());
+  assert.equal('aigc_watermark' in seen[0].body, false);
+  for (const bad of ['sample-rate', 'bitrate']) {
+    for (const value of ['44100.5', 0, -1, 'loud']) {
+      await assert.rejects(tokenhub.run('music', { out: 'bad', prompt: 'jazz', [bad]: value }, mctx()), new RegExp(`--${bad}: a whole number`));
+    }
+  }
+  assert.equal(seen.length, 2, 'nothing was submitted for a refused value');
+});
+
+/** A run whose Mureka-Music track answers at once: succeeded, one choice with a URL and its length in ms. */
+const answeredMureka = (extra = {}) => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  reply = (call) => {
+    const route = ['/v1/wand/mureka-music/generation', '/v1/wand/mureka-music/easy-generation', '/v1/wand/mureka-music/instrumental-generation'].includes(call.url.pathname);
+    if (call.method === 'POST' && route) {
+      return [200, { id: 'mureka-task', created_at: 1790166087, finished_at: 1790166137, model: 'mureka-9', status: 'succeeded', watermarked: true,
+        choices: [{ url: `${base}/made.mp3`, flac_url: `${base}/made.flac`, duration: 162630, id: '162503562821633', lyrics_sections: [] }],
+        trace_id: 'trace-mureka', tokenhub_usage: { total_tokens: 33000 }, request_id: 'req-mureka', ...extra }];
+    }
+    return [404, {}];
+  };
+};
+const rctx = (extra = {}) => mctx({ model: 'mureka-music-v9', ...extra });
+
+test('music: Mureka with the words written from the prompt goes to easy-generation, with the kinds of music asked; the file is fetched and landed', async () => {
+  answeredMureka();
+  seen.length = 0;
+  const result = await tokenhub.run('music', { out: 'hit', prompt: '一首明亮夏日氛围、带有抓耳副歌的情歌', style: ['Pop', 'rock'] }, rctx());
+  assert.equal(seen.length, 2, 'the music request and the download of its file');
+  assert.equal(seen[0].url.pathname, '/v1/wand/mureka-music/easy-generation');
+  assert.equal(seen[0].headers.authorization, `Bearer ${KEY}`);
+  assert.deepEqual(seen[0].body, { model: 'mureka-music-v9', n: 1, prompt: '一首明亮夏日氛围、带有抓耳副歌的情歌', styles: ['pop', 'rock'] });
+  assert.equal(result.files[0].path, 'assets/audio/music/hit.mp3');
+  assert.equal(result.files[0].bytes.length, 16000);
+  assert.deepEqual(result.index, [{ src: 'assets/audio/music/hit.mp3', kind: 'audio', dur: 162.63,
+    from: { mode: 'generate', prompt: '一首明亮夏日氛围、带有抓耳副歌的情歌', styles: ['pop', 'rock'], provider: 'tokenhub', model: 'mureka-music-v9' } }]);
+  assert.deepEqual(result.receipt, { provider: 'tokenhub', model: 'mureka-music-v9', src: 'assets/audio/music/hit.mp3', dur: 162.63, traceId: 'trace-mureka' });
+  seen.length = 0;
+  await tokenhub.run('music', { out: 'plain', prompt: 'lofi' }, rctx());
+  assert.deepEqual(seen[0].body, { model: 'mureka-music-v9', n: 1, prompt: 'lofi' }, 'no styles, none sent');
+});
+
+test('music: Mureka with its own words goes to generation (the lyrics, their style, the voice), and with no voice to instrumental-generation', async () => {
+  answeredMureka();
+  seen.length = 0;
+  const lyrics = '[Verse]\nWalking through the city lights at midnight\n[Chorus]\nHold on to the memories';
+  const sung = await tokenhub.run('music', { out: 'city', prompt: 'pop, emotional, slow tempo', lyrics, singer: 'female' }, rctx({ model: 'mureka-music-v9.5' }));
+  assert.equal(seen[0].url.pathname, '/v1/wand/mureka-music/generation');
+  assert.deepEqual(seen[0].body, { model: 'mureka-music-v9.5', n: 1, lyrics, prompt: 'pop, emotional, slow tempo', gender: 'female' });
+  assert.deepEqual(sung.index[0].from, { mode: 'generate', prompt: 'pop, emotional, slow tempo', lyrics, singer: 'female', provider: 'tokenhub', model: 'mureka-music-v9.5' });
+  seen.length = 0;
+  await tokenhub.run('music', { out: 'nostyle', prompt: 'pop', lyrics: '[Verse]\\nwords' }, rctx());
+  assert.deepEqual(seen[0].body, { model: 'mureka-music-v9', n: 1, lyrics: '[Verse]\nwords', prompt: 'pop' }, 'no voice asked, none sent');
+  seen.length = 0;
+  const quiet = await tokenhub.run('music', { out: 'study', prompt: 'lo-fi, cozy, warm piano', instrumental: true }, rctx());
+  assert.equal(seen[0].url.pathname, '/v1/wand/mureka-music/instrumental-generation');
+  assert.deepEqual(seen[0].body, { model: 'mureka-music-v9', n: 1, prompt: 'lo-fi, cozy, warm piano' });
+  assert.deepEqual(quiet.index[0].from, { mode: 'generate', prompt: 'lo-fi, cozy, warm piano', instrumental: true, provider: 'tokenhub', model: 'mureka-music-v9' });
+  await assert.rejects(tokenhub.run('music', { out: 'both', prompt: 'pop', lyrics: 'words', instrumental: true }, rctx()),
+    /--instrumental: Mureka-Music-v9 makes a track with no voice: it takes no --lyrics\./);
+});
+
+test('music: Mureka v9.5 is asked for the length (--sec), v9 is not; what the guide does not take for a way is left out and noted', async () => {
+  answeredMureka();
+  seen.length = 0;
+  const timed = await tokenhub.run('music', { out: 'short', prompt: 'pop', sec: 45, style: 'jazz', singer: 'male', 'sample-rate': 44100, watermark: true }, rctx({ model: 'mureka-music-v9.5' }));
+  assert.deepEqual(seen[0].body, { model: 'mureka-music-v9.5', n: 1, prompt: 'pop', styles: ['jazz'], duration: 45 });
+  assert.deepEqual(timed.index[0].from, { mode: 'generate', prompt: 'pop', styles: ['jazz'], sec: 45, provider: 'tokenhub', model: 'mureka-music-v9.5' });
+  assert.deepEqual(timed.receipt.notes, [
+    '--singer: Mureka-Music-v9.5 takes a voice only for a song with its own words; it was left out',
+    '--sec: Mureka-Music-v9.5 was asked for 45 seconds; the track is as long as it made it',
+    '--sample-rate: Mureka-Music-v9.5 takes no such setting; it was left out',
+    '--watermark: Mureka-Music-v9.5 takes no such setting; it was left out (the service marks the end of every track itself, 5 seconds)',
+  ]);
+  seen.length = 0;
+  const untimed = await tokenhub.run('music', { out: 'long', prompt: 'pop', sec: 12.6 }, rctx());
+  assert.deepEqual(seen[0].body, { model: 'mureka-music-v9', n: 1, prompt: 'pop' });
+  assert.ok(untimed.receipt.notes.some((n) => /--sec: Mureka-Music-v9 has no length setting/.test(n)));
+  assert.equal('sec' in untimed.index[0].from, false);
+  seen.length = 0;
+  const styled = await tokenhub.run('music', { out: 'styled', prompt: 'pop', lyrics: '[Verse]\nwords', style: 'rock' }, rctx());
+  assert.deepEqual(seen[0].body, { model: 'mureka-music-v9', n: 1, lyrics: '[Verse]\nwords', prompt: 'pop' });
+  assert.ok(styled.receipt.notes.some((n) => /--style: .* only when the words are written from the prompt/.test(n)));
+});
+
+test('music: Mureka refuses what its guide caps or does not name before any request: the caps by way, a kind of music it does not have', async () => {
+  answeredMureka();
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('music', { out: 'a', prompt: 'x'.repeat(2001) }, rctx()), /--prompt: Mureka-Music-v9 takes prompts of at most 2000 characters; this one has 2001\./);
+  await assert.rejects(tokenhub.run('music', { out: 'b', prompt: 'x'.repeat(1025), lyrics: '[Verse]\nwords' }, rctx()),
+    /--prompt: Mureka-Music-v9 takes a style of at most 1024 characters beside the song's own words; this one has 1025\./);
+  await assert.rejects(tokenhub.run('music', { out: 'c', prompt: 'x'.repeat(1025), instrumental: true }, rctx()),
+    /--prompt: Mureka-Music-v9 takes prompts of at most 1024 characters for a track with no voice; this one has 1025\./);
+  await assert.rejects(tokenhub.run('music', { out: 'd', prompt: 'pop', lyrics: 'x'.repeat(5001) }, rctx()), /--lyrics: Mureka-Music-v9 takes lyrics of at most 5000 characters; this one has 5001\./);
+  await assert.rejects(tokenhub.run('music', { out: 'e', prompt: 'pop', style: 'disco' }, rctx()), /--style: Mureka-Music-v9 takes these kinds of music: pop, rock, jazz, r&b, edm, ambient, folk, latin, k-pop, j-pop, house, gospel, lo-fi\./);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+  seen.length = 0;
+  await tokenhub.run('music', { out: 'edge', prompt: 'x'.repeat(2000) }, rctx());
+  assert.equal(seen[0].body.prompt.length, 2000, 'the cap itself is taken');
+});
+
+test('music: Mureka\'s answer that is not succeeded is a refusal (failed, cancelled) or an unfinished run not said to be refused (timed out); quota is the balance', async () => {
+  const run = (args) => tokenhub.run('music', { out: 'x', prompt: 'pop', ...args }, rctx());
+  reply = () => [200, { status: 'failed', failed_reason: 'content review failed', id: 't1', trace_id: 'trace-f', request_id: 'req-f' }];
+  await assert.rejects(run({}), (error) => {
+    assert.match(error.message, /TokenHub could not make it: content review failed \(trace-f, req-f, t1\)\./);
+    assert.equal(error.rejected, true);
+    return true;
+  });
+  reply = () => [200, { status: 'cancelled', id: 't2', request_id: 'req-c' }];
+  await assert.rejects(run({}), (error) => { assert.match(error.message, /could not make it: cancelled \(req-c, t2\)/); assert.equal(error.rejected, true); return true; });
+  reply = () => [200, { status: 'timeouted', id: 't3', trace_id: 'trace-t' }];
+  await assert.rejects(run({}), (error) => { assert.match(error.message, /did not finish making it: timeouted \(trace-t, t3\)\. Tell the person before trying again: it may have been charged\./); assert.equal(error.rejected, undefined); return true; });
+  reply = () => [200, { status: 'succeeded', id: 't4', choices: [] }];
+  await assert.rejects(run({}), /answered without the music/);
+  reply = () => [200, { status: 'succeeded', choices: [{ url: 'not a link' }] }];
+  await assert.rejects(run({}), /answered without a music file address/);
+  reply = () => [200, { base_resp: { status_code: 1008, status_msg: 'insufficient balance' } }];
+  await assert.rejects(run({}), (error) => error.code === 'balance');
+  reply = () => [200, { error: { type: 'invalid_request_error', message: 'model is required' }, request_id: 'req-e' }];
+  await assert.rejects(run({}), (error) => { assert.match(error.message, /could not make it: model is required \(req-e\)\./); assert.equal(error.rejected, true); return true; });
+  /* the guide's error statuses */
+  reply = () => [451, { error: { message: 'request params did not pass the safety check', type: 'invalid_request_error' } }];
+  await assert.rejects(run({}), (error) => { assert.match(error.message, /could not make it: request params did not pass the safety check \(it did not pass review\)\./); assert.equal(error.rejected, true); return true; });
+  reply = () => [429, { error: { message: 'You exceeded your current quota, please check your billing details', type: 'insufficient_quota' } }];
+  await assert.rejects(run({}), (error) => error.code === 'balance');
+  reply = () => [429, { error: { message: 'Rate limit reached for requests' } }];
+  await assert.rejects(run({}), (error) => { assert.match(error.message, /could not make it: Rate limit reached for requests\./); assert.equal(error.rejected, true); return true; });
+  reply = () => [400, 'bad request'];
+  await assert.rejects(run({}), (error) => { assert.match(error.message, /could not make it: bad request\./); assert.equal(error.rejected, true); return true; });
+  reply = () => [401, { error: { message: 'Invalid Authentication' } }];
+  await assert.rejects(run({}), /did not accept your key|answered 401/);
+  reply = () => [503, { error: { message: 'The engine is currently overloaded' } }];
+  await assert.rejects(run({}), (error) => { assert.equal(error.rejected, undefined, 'a service failure is not a refusal'); return true; });
+  /* a hand-off run keeps the link */
+  answeredMureka();
+  seen.length = 0;
+  const handed = await tokenhub.run('music', { out: 'hand', prompt: 'pop' }, rctx({ handOff: true }));
+  assert.deepEqual(handed.files, [{ path: 'assets/audio/music/hand.mp3', url: `${process.env.OPENFILM_TOKENHUB_URL}/made.mp3`, type: 'audio/mpeg' }]);
+  assert.equal(seen.length, 1);
+});
+
 test('music: base_resp failures on HTTP 200 are refused with the reason and ids; 1008 is the account\'s balance', async () => {
   reply = () => [200, { data: { status: 1 }, trace_id: 'trace-bad', request_id: 'req-bad',
     base_resp: { status_code: 1026, status_msg: 'input content sensitive' } }];
@@ -2163,6 +2394,24 @@ test('tts: the line must have text and a voice and be under 10000 characters, ch
   const full = await tokenhub.run('tts', { out: 'full', text: 'y'.repeat(9999), voice: 'v' }, tctx());
   assert.equal(seen[0].body.text.length, 9999);
   assert.equal(full.receipt.src, 'assets/audio/vo/full.mp3');
+});
+
+test('tts: each MiniMax Speech model speaks the same request under its own model name, and the text cap names the model asked for', async () => {
+  for (const [id, name] of [['minimax-speech-02-turbo', 'MiniMax-Speech-02-Turbo'], ['minimax-speech-2.6-hd', 'MiniMax-Speech-2.6-HD']]) {
+    answeredTts();
+    seen.length = 0;
+    const made = await tokenhub.run('tts', { out: 'line', text: 'Hello there.', voice: 'minimax_55e81114-ce7e-4ca1' }, tctx({ model: id }));
+    assert.equal(seen[0].url.pathname, '/v1/wand/minimax-tts/sync_tts');
+    const sent = seen[0].body;
+    assert.equal(sent.model, id);
+    assert.deepEqual(Object.keys(sent).sort(), ['audio_setting', 'model', 'output_format', 'subtitle_enable', 'subtitle_type', 'text', 'voice_setting']);
+    assert.equal(made.receipt.model, id);
+    assert.equal(made.index[0].from.model, id);
+    seen.length = 0;
+    await assert.rejects(tokenhub.run('tts', { out: 'long', text: 'x'.repeat(10000), voice: 'v' }, tctx({ model: id })),
+      new RegExp(`--text: ${name} takes text shorter than 10000 characters; this one has 10000\\.`));
+    assert.equal(seen.length, 0, 'nothing was submitted');
+  }
 });
 
 test('tts: a missing audio_length is measured from the MP3, and a hand-off run keeps the link', async () => {
@@ -2873,7 +3122,7 @@ test('asr: WAND-ASR-V1 speech is posted inline as Base64 to the sync endpoint an
   assert.deepEqual(result.cost, { note: 'billed by TokenHub to your key' });
 });
 
-test('asr: MP3 and Ogg speech name their coding, other bytes are left to auto, and wand-asr-v1 is the only model', async () => {
+test('asr: MP3 and Ogg speech name their coding, other bytes are left to auto, and Hy-ASR-3.0-Preview is the WAND sync endpoint under its own name', async () => {
   answeredAsr({}, { text: 'One two.', sentences: [] });
   const mp3 = new Uint8Array(Buffer.concat([Buffer.from('ID3'), Buffer.alloc(12)]));
   seen.length = 0;
@@ -2891,7 +3140,96 @@ test('asr: MP3 and Ogg speech name their coding, other bytes are left to auto, a
   await tokenhub.run('asr', { src: 'line.m4a' }, actx({ read: async () => new Uint8Array([1, 2, 3]) }));
   assert.deepEqual(seen[0].body, { model: 'wand-asr-v1', data: 'AQID' });
   await tokenhub.run('asr', { src: 'line.wav' }, actx({ model: 'hy-asr-3.0-preview', read: async () => wavBytes }));
-  assert.equal(seen.at(-1).body.model, 'wand-asr-v1', 'another ASR model is not adapted');
+  assert.deepEqual(seen.at(-1).body, { model: 'hy-asr-3.0-preview', data: Buffer.from(wavBytes).toString('base64'), voice_encode_format: 'wav' });
+  assert.equal(seen.at(-1).url.pathname, '/v1/wand/asrproxy/sync_transcribe');
+});
+
+test('asr: Hy ASR 3.0 posts short speech to Tenlai\'s sentence recognition with its length, and its text alone is the transcript', async () => {
+  reply = (call) => {
+    if (call.method === 'POST' && call.url.pathname === '/v1/tenlai/asrproxy/hy/sentence_recognition') {
+      return [200, { output: { duration_ms: 15230, text: '大家好，欢迎来到今天的会议 今天我们讨论产品规划', request_id: 'req-hy', status: 'completed' } }];
+    }
+    return [404, {}];
+  };
+  const line = actx({ model: 'hy-asr-3.0' });
+  seen.length = 0;
+  const result = await tokenhub.run('asr', { src: 'assets/line.wav' }, { ...line, read: async () => wavBytes });
+  assert.equal(seen[0].url.pathname, '/v1/tenlai/asrproxy/hy/sentence_recognition');
+  assert.deepEqual(seen[0].body, { model: 'hy-asr-3.0', source_type: 1, data: Buffer.from(wavBytes).toString('base64'), data_len: wavBytes.length, voice_encode_format: 'wav' });
+  assert.deepEqual(result.files, []);
+  assert.deepEqual(result.index, [{ src: 'assets/line.wav', dur: 15.23, text: '大家好，欢迎来到今天的会议 今天我们讨论产品规划', words: [], transcribed: true }]);
+  assert.deepEqual(result.receipt, { provider: 'tokenhub', model: 'hy-asr-3.0', src: 'assets/line.wav', dur: 15.23,
+    text: '大家好，欢迎来到今天的会议 今天我们讨论产品规划', words: 0, requestId: 'req-hy' });
+  /* the guide names pcm, wav, mp3, silk, speex, m4a, aac and amr to it, told from the file's first bytes (hyCodingOf): without the name the service closes the connection, so what cannot be named is refused here, unsent */
+  seen.length = 0;
+  await tokenhub.run('asr', { src: 'line.mp3' }, { ...line, read: async () => new Uint8Array(Buffer.concat([Buffer.from('ID3'), Buffer.alloc(12)])) });
+  assert.deepEqual(seen[0].body, { model: 'hy-asr-3.0', source_type: 1, data: Buffer.from('ID3' + '\0'.repeat(12)).toString('base64'), data_len: 15, voice_encode_format: 'mp3' });
+  const headed = (...parts) => new Uint8Array(Buffer.concat(parts.map((p) => Buffer.from(p))));
+  const mp4 = (brand) => headed([0, 0, 0, 0x18], 'ftyp', brand, '\0\0\0\0');
+  const cases = [
+    [mp4('M4A '), 'm4a'], [headed([0xff, 0xf1, 0x60, 0x40]), 'aac'], ['#!AMR\n', 'amr'], ['#!SILK_V3', 'silk'],
+    /* a sync word with a layer is MP3, not ADTS */
+    [[0xff, 0xfb, 0x90, 0x00], 'mp3'],
+  ];
+  for (const [bytes, coding] of cases) {
+    seen.length = 0;
+    reply = () => [200, { output: { duration_ms: 1000, text: 'ok' }, status: 'completed', request_id: 'req-coding' }];
+    await tokenhub.run('asr', { src: 'line.bin' }, { ...line, read: async () => headed(bytes) });
+    assert.equal(seen[0].body.voice_encode_format, coding, `${coding} is named`);
+    assert.equal(seen[0].body.data_len, bytes.length);
+  }
+  /* a video, and a coding OpenFilm cannot tell, are refused before anything is sent: the service answers "Audio decoding failed" for a clip with a picture, and closes the connection otherwise */
+  const ogg = headed('OggS', '\0\0\0\0\0\0\0\0\0\0\0\0');
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('asr', { src: 'clip.mp4' }, { ...line, read: async () => mp4('isom') }),
+    /Hy ASR 3\.0 transcribes sound, not a video file: clip\.mp4 has a picture in it\. Save its sound as a WAV or MP3 first\./);
+  await assert.rejects(tokenhub.run('asr', { src: 'line.ogg' }, { ...line, read: async () => ogg }),
+    /Hy ASR 3\.0 takes sound coded as pcm, wav, mp3, silk, speex, m4a, aac or amr, and OpenFilm cannot tell how line\.ogg is coded\. Save it as a WAV or MP3 first\./);
+  assert.equal(seen.length, 0, 'nothing is sent of what the service cannot take');
+  /* from a web address when the run gives one */
+  seen.length = 0;
+  await tokenhub.run('asr', { src: 'line.wav' }, { ...line, read: async () => wavBytes, link: async () => 'https://example.com/line.wav' });
+  assert.deepEqual(seen[0].body, { model: 'hy-asr-3.0', source_type: 0, input_url: 'https://example.com/line.wav', voice_encode_format: 'wav' });
+  /* a failed status and an error are refused, with the request id the answer carries in output */
+  reply = () => [200, { output: { status: 'failed', request_id: 'req-bad', error: { code: 'InvalidParameter', message: 'bad data' } } }];
+  await assert.rejects(tokenhub.run('asr', { src: 'a.wav' }, { ...line, read: async () => wavBytes }), /TokenHub could not transcribe it: bad data \(req-bad\)/);
+  reply = () => [200, { output: { status: 'queued' } }];
+  await assert.rejects(tokenhub.run('asr', { src: 'a.wav' }, { ...line, read: async () => wavBytes }), /could not transcribe it: queued/);
+  reply = () => [200, { output: { duration_ms: 1000 } }];
+  await assert.rejects(tokenhub.run('asr', { src: 'a.wav' }, { ...line, read: async () => wavBytes }), /answered without the transcript/);
+  /* as the gateway says it, with HTTP 200: the code and the message in its words, and its request id */
+  reply = () => [200, { Response: { Error: { Code: 'InvalidParameterValue', Message: 'audio exceeds limit, duration 65000 ms, base64 2773336 bytes' }, RequestId: 'd590-4adc' } }];
+  await assert.rejects(tokenhub.run('asr', { src: 'long.wav' }, { ...line, read: async () => wavBytes }),
+    /TokenHub could not transcribe it: InvalidParameterValue: audio exceeds limit, duration 65000 ms, base64 2773336 bytes \(d590-4adc\)/);
+  reply = () => [200, { Response: { Error: { Code: 'InvalidParameterValue', Message: 'Audio decoding failed, please check the audio format!' }, RequestId: 'ce275cb8' } }];
+  await assert.rejects(tokenhub.run('asr', { src: 'a.wav' }, { ...line, read: async () => wavBytes }), /InvalidParameterValue: Audio decoding failed/);
+});
+
+test('asr: Hy ASR 3.0 takes at most 3 MB, raw and as Base64, said before anything is sent; WAND-ASR-V1 and Hy-ASR-3.0-Preview take 75 MB', async () => {
+  reply = () => [404, {}];
+  const mb = 1024 * 1024;
+  const big = new Uint8Array(3 * mb + 1);
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('asr', { src: 'big.wav' }, actx({ model: 'hy-asr-3.0', read: async () => big })),
+    /Hy ASR 3\.0 transcribes at most 60 seconds of sound, files of at most 3 MB \(3 MB as Base64 too\); big\.wav is 3\.0 MB/);
+  /* 2.4 MB fits the file's limit but is over 3 MB once Base64 */
+  const base64Big = new Uint8Array(Math.round(2.4 * mb));
+  await assert.rejects(tokenhub.run('asr', { src: 'big.wav' }, actx({ model: 'hy-asr-3.0', read: async () => base64Big })),
+    /files of at most 3 MB \(3 MB as Base64 too\); big\.wav is larger as Base64/);
+  assert.equal(seen.length, 0, 'nothing is sent of a file the guide cannot take');
+  const fits = new Uint8Array(2 * mb);
+  fits.set(Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WAVE')]));
+  reply = () => [200, { output: { duration_ms: 1000, text: 'ok', status: 'completed' } }];
+  await tokenhub.run('asr', { src: 'two.wav' }, actx({ model: 'hy-asr-3.0', read: async () => fits }));
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].body.data_len, 2 * mb);
+  const over = new Uint8Array(75 * mb + 1);
+  seen.length = 0;
+  for (const model of ['wand-asr-v1', 'hy-asr-3.0-preview']) {
+    await assert.rejects(tokenhub.run('asr', { src: 'big.wav' }, actx({ model, read: async () => over })),
+      new RegExp(`${model === 'wand-asr-v1' ? 'WAND-ASR-V1' : 'Hy-ASR-3\\.0-Preview'} transcribes at most 30 minutes of audio or video, files of at most 75 MB sent inline \\(100 MB as Base64\\); big\\.wav is 76 MB`));
+  }
+  assert.equal(seen.length, 0);
 });
 
 test('asr: sentence text builds the text when output.text is missing, empty speech is an empty transcript, and missing output is refused', async () => {
@@ -3143,6 +3481,127 @@ const vtoolCtx = (model, extra = {}) => ({ key: KEY, root: '', model, signal: ne
   read: async () => new Uint8Array([1, 2, 3]), ...extra });
 const b64 = (bytes) => Buffer.from(bytes).toString('base64');
 
+/* ── the 音频工具 guide: 人声背景声分离 ── */
+
+const SEPARATE = 'wand-audio-separate';
+const SEPARATE_PATH = '/v1/wand/tool/audio-separate';
+
+test('separate: a recording goes in audio_url, a clip in video_url; the voice is kept by default and the track lands as audio', async () => {
+  answeredVideoTool(SEPARATE_PATH, 'sep-1');
+  seen.length = 0;
+  const voice = await tokenhub.run('separate', { src: 'assets/audio/song.wav', out: 'voice' }, vtoolCtx(SEPARATE));
+  const post = seen[0];
+  assert.equal(post.method, 'POST');
+  assert.equal(post.url.pathname, SEPARATE_PATH);
+  assert.equal(post.headers.authorization, `Bearer ${KEY}`);
+  assert.equal(post.headers['content-type'], 'application/json');
+  assert.deepEqual(post.body, { audio_url: `data:audio/wav;base64,${b64([1, 2, 3])}`, track: ['Vocal'] }, 'the guide\'s defaults are left to it');
+  assert.deepEqual(seen.slice(1).map((c) => c.url.pathname), [`${SEPARATE_PATH}/tasks/sep-1`, `${SEPARATE_PATH}/tasks/sep-1`, `${SEPARATE_PATH}/tasks/sep-1`, '/made.mp4']);
+  assert.equal(voice.files[0].path, 'assets/audio/separate/voice.m4a');
+  assert.equal(Buffer.from(voice.files[0].bytes).toString(), 'mp4');
+  assert.deepEqual(voice.index[0], { src: 'assets/audio/separate/voice.m4a', kind: 'audio',
+    from: { mode: 'separate', src: 'assets/audio/song.wav', provider: 'tokenhub', model: SEPARATE, track: ['Vocal'] } });
+  assert.deepEqual(voice.receipt, { provider: 'tokenhub', model: SEPARATE, src: 'assets/audio/separate/voice.m4a', of: 'assets/audio/song.wav',
+    container: 'm4a', track: ['Vocal'], taskId: 'sep-1', requestId: 'req-2' });
+
+  answeredVideoTool(SEPARATE_PATH, 'sep-2', []);
+  seen.length = 0;
+  const accompaniment = await tokenhub.run('separate', { src: 'assets/video/concert.mov', out: 'music', scene: 'Music', track: 'background', container: 'flac', 'sample-rate': 48000 },
+    vtoolCtx(SEPARATE));
+  assert.deepEqual(seen[0].body, { video_url: `data:video/quicktime;base64,${b64([1, 2, 3])}`, track: ['Background'], scene: 'Music', container: 'flac', codec: 'flac', sample_rate: 48000 },
+    'a codec goes with a container that is not m4a');
+  assert.equal(accompaniment.files[0].path, 'assets/audio/separate/music.flac');
+  assert.equal(accompaniment.receipt.container, 'flac');
+});
+
+test('separate: the other track combinations, the codecs each container takes, a public address, and a hand-off run', async () => {
+  answeredVideoTool(SEPARATE_PATH, 'sep-3', []);
+  seen.length = 0;
+  const noVoice = await tokenhub.run('separate', { src: 'https://cdn.example/a.mp4?sig=1', out: 'novoice', track: ['background', 'sound'] }, vtoolCtx(SEPARATE));
+  assert.deepEqual(seen.find((c) => c.method === 'POST').body, { video_url: 'https://cdn.example/a.mp4?sig=1', track: ['Background', 'Sound'] }, 'a web address is sent as it is');
+  assert.equal(noVoice.receipt.track.length, 2);
+  seen.length = 0;
+  await tokenhub.run('separate', { src: 'https://cdn.example/a.mp3', out: 'x', track: 'Sound, Vocal', container: 'mp3' }, vtoolCtx(SEPARATE));
+  assert.deepEqual(seen.find((c) => c.method === 'POST').body, { audio_url: 'https://cdn.example/a.mp3', track: ['Vocal', 'Sound'], container: 'mp3', codec: 'mp3' }, 'commas are split and the guide\'s order is kept');
+  seen.length = 0;
+  await tokenhub.run('separate', { src: 'https://cdn.example/a.mp3', out: 'y', codec: 'mp3' }, vtoolCtx(SEPARATE));
+  assert.deepEqual(seen.find((c) => c.method === 'POST').body, { audio_url: 'https://cdn.example/a.mp3', track: ['Vocal'], codec: 'mp3' }, 'mp3 in an m4a file needs only the codec');
+  seen.length = 0;
+  const handed = await tokenhub.run('separate', { src: 'https://cdn.example/a.mp4', out: 'z', container: 'ogg' }, vtoolCtx(SEPARATE, { handOff: true }));
+  assert.deepEqual(handed.files, [{ path: 'assets/audio/separate/z.ogg', url: `${process.env.OPENFILM_TOKENHUB_URL}/made.mp4`, type: 'audio/ogg' }]);
+  seen.length = 0;
+  const linked = await tokenhub.run('separate', { src: 'assets/audio/a.wav', out: 'w' }, vtoolCtx(SEPARATE, { link: async () => 'https://cdn.example/a.wav', read: async () => { throw new Error('not read'); } }));
+  assert.deepEqual(seen.find((c) => c.method === 'POST').body, { audio_url: 'https://cdn.example/a.wav', track: ['Vocal'] });
+  assert.equal(linked.receipt.src, 'assets/audio/separate/w.m4a');
+});
+
+test('separate: every setting is checked against the guide before anything is sent', async () => {
+  answeredVideoTool(SEPARATE_PATH, 'sep-4', []);
+  seen.length = 0;
+  const bad = [
+    [{ src: 'a.mp3', out: 'x', track: 'melody' }, /--track: TokenHub's 人声背景声分离 keeps vocal, background or sound; melody is not one\./],
+    [{ src: 'a.mp3', out: 'x', track: 'vocal,background' }, /--track: .* keeps Vocal, Background, Sound, Background and Sound, Vocal and Sound in the Normal scene; Vocal and Background is not one of them\./],
+    [{ src: 'a.mp3', out: 'x', scene: 'music', track: 'vocal,sound' }, /--track: .* keeps Vocal, Background in the Music scene; Vocal and Sound is not one of them\./],
+    [{ src: 'a.mp3', out: 'x', scene: 'concert' }, /--scene: TokenHub's 人声背景声分离 takes normal or music; concert is not one\./],
+    [{ src: 'a.mp3', out: 'x', container: 'wav' }, /--container: .* takes m4a, mp3, flac, ogg; wav is not one\./],
+    [{ src: 'a.mp3', out: 'x', container: 'ogg', codec: 'aac' }, /--codec: .* takes flac with a ogg file; aac is not one\./],
+    [{ src: 'a.mp3', out: 'x', codec: 'opus' }, /--codec: .* takes aac, mp3, ac3 with a m4a file; opus is not one\./],
+    [{ src: 'a.mp3', out: 'x', 'sample-rate': 22050 }, /--sample-rate: .* takes a sample rate of 32000, 44100, 48000; 22050 is not one\./],
+    [{ src: 'a.mp3', 'sample-rate': 44100 }, /--out is a name/],
+  ];
+  for (const [args, pattern] of bad) await assert.rejects(tokenhub.run('separate', args, vtoolCtx(SEPARATE)), pattern);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+  await tokenhub.run('separate', { src: 'https://cdn.example/a.mp3', out: 'ok', 'sample-rate': '44100' }, vtoolCtx(SEPARATE));
+  assert.deepEqual(seen.find((c) => c.method === 'POST').body, { audio_url: 'https://cdn.example/a.mp3', track: ['Vocal'] }, 'the default sample rate, as digits, is the guide\'s own and is left out');
+});
+
+test('denoise: a recording or a clip is sent with the file settings only, and the cleaned track lands as audio', async () => {
+  const path = '/v1/wand/tool/audio-denoise';
+  answeredVideoTool(path, 'den-1');
+  seen.length = 0;
+  const made = await tokenhub.run('denoise', { src: 'assets/upload/lesson.mp3', out: 'clean' }, vtoolCtx('wand-audio-denoise'));
+  const post = seen[0];
+  assert.equal(post.url.pathname, path);
+  assert.deepEqual(post.body, { audio_url: `data:audio/mpeg;base64,${b64([1, 2, 3])}` }, 'the guide\'s defaults are left to it: nothing says how much noise to remove');
+  assert.deepEqual(seen.slice(1).map((c) => c.url.pathname), [`${path}/tasks/den-1`, `${path}/tasks/den-1`, `${path}/tasks/den-1`, '/made.mp4']);
+  assert.equal(made.files[0].path, 'assets/audio/denoise/clean.m4a');
+  assert.deepEqual(made.index[0], { src: 'assets/audio/denoise/clean.m4a', kind: 'audio',
+    from: { mode: 'denoise', src: 'assets/upload/lesson.mp3', provider: 'tokenhub', model: 'wand-audio-denoise' } });
+  assert.deepEqual(made.receipt, { provider: 'tokenhub', model: 'wand-audio-denoise', src: 'assets/audio/denoise/clean.m4a', of: 'assets/upload/lesson.mp3',
+    container: 'm4a', taskId: 'den-1', requestId: 'req-2' });
+  answeredVideoTool(path, 'den-2', []);
+  seen.length = 0;
+  const ogg = await tokenhub.run('denoise', { src: 'https://cdn.example/talk.mp4', out: 'speech', container: 'ogg', 'sample-rate': '32000' }, vtoolCtx('wand-audio-denoise'));
+  assert.deepEqual(seen.find((c) => c.method === 'POST').body, { video_url: 'https://cdn.example/talk.mp4', container: 'ogg', codec: 'flac', sample_rate: 32000 });
+  assert.equal(ogg.files[0].path, 'assets/audio/denoise/speech.ogg');
+  seen.length = 0;
+  await assert.rejects(tokenhub.run('denoise', { src: 'a.mp3', out: 'x', container: 'ogg', codec: 'mp3' }, vtoolCtx('wand-audio-denoise')),
+    /--codec: TokenHub's 音频降噪 takes flac with a ogg file; mp3 is not one\./);
+  assert.equal(seen.length, 0, 'nothing was submitted');
+});
+
+test('separate: a task that fails is a refusal with its code, a quota used up is the account\'s, and a run started again waits for its task', async () => {
+  const base = process.env.OPENFILM_TOKENHUB_URL;
+  reply = (call) => call.url.pathname === `${SEPARATE_PATH}/tasks/sep-5`
+    ? [200, { task_id: 'sep-5', status: 'failed', progress: 100, error: { code: 'InvalidParameterValue', message: 'no usable audio track' }, request_id: 'req-f' }]
+    : [404, {}];
+  await assert.rejects(tokenhub.run('separate', { src: 'a.mp4', out: 'x' }, vtoolCtx(SEPARATE, { resume: { task: 'sep-5' } })),
+    /TokenHub could not separate the voice from the background sound: InvalidParameterValue: no usable audio track \(sep-5, req-f\)\./);
+  reply = () => [429, { request_id: 'req-q', error: { message: 'quota', type: 'quota_exceeded' } }];
+  await assert.rejects(tokenhub.run('separate', { src: 'a.mp4', out: 'x' }, vtoolCtx(SEPARATE)), /balance|quota/i);
+  answeredVideoTool(SEPARATE_PATH, 'sep-6', ['in_progress']);
+  const kept = [];
+  const made = await tokenhub.run('separate', { src: 'a.mp4', out: 'x' }, vtoolCtx(SEPARATE, { checkpoint: async (job) => { kept.push(job); } }));
+  assert.deepEqual(kept, [{ task: 'sep-6' }]);
+  answeredVideoTool(SEPARATE_PATH, 'sep-6', []);
+  seen.length = 0;
+  const again = await tokenhub.run('separate', { src: 'a.mp4', out: 'x' }, vtoolCtx(SEPARATE, { resume: { task: 'sep-6' } }));
+  assert.ok(!seen.some((c) => c.method === 'POST'), 'nothing is submitted again');
+  assert.equal(again.receipt.taskId, 'sep-6');
+  assert.ok(!again.index[0].dur, 'a web address has no length to read');
+  assert.equal(base, process.env.OPENFILM_TOKENHUB_URL);
+});
+
 test('enhance: sends the clip inline with its output settings (codec in upper case), waits for the task and lands the enhanced clip', async () => {
   const path = '/v1/wand/tool/video-enhance-premium';
   answeredVideoTool(path, 'enh-1');
@@ -3374,16 +3833,26 @@ test('image-outpaint: sends aspect_ratio and width/height as given, waits for th
   assert.deepEqual(seen[0].body, { image_url: `data:image/png;base64,${b64([1, 2, 3])}`, aspect_ratio: '4:5' });
 });
 
-test('image-cutout: sends the required version, waits for the task and lands the cut-out picture', async () => {
+test('cutout: each of its two models sends the guide\'s version for it, waits for the task and lands the cut-out picture', async () => {
   const path = '/v1/wand/tool/image-cutout';
   answeredImageTool(path, 'cut-1');
   seen.length = 0;
-  const made = await tokenhub.run('image-cutout', { src: 'assets/image/a.png', out: 'subject', version: '1.0-flash' }, ictx('wand-image-cutout'));
+  const lite = await tokenhub.run('cutout', { src: 'assets/image/a.png', out: 'subject' }, ictx('wand-image-cutout-1.0-lite'));
+  assert.deepEqual(seen[0].body, { image_url: `data:image/png;base64,${b64([1, 2, 3])}`, version: '1.0-lite' });
+  assert.deepEqual(lite.receipt, { provider: 'tokenhub', model: 'wand-image-cutout-1.0-lite', src: 'assets/image/subject.png', of: 'assets/image/a.png',
+    version: '1.0-lite', taskId: 'cut-1', requestId: 'req-2' });
+  assert.deepEqual(lite.index[0], { src: 'assets/image/subject.png', kind: 'image',
+    from: { mode: 'cutout', src: 'assets/image/a.png', provider: 'tokenhub', model: 'wand-image-cutout-1.0-lite', version: '1.0-lite' } });
+
+  seen.length = 0;
+  const flash = await tokenhub.run('cutout', { src: 'assets/image/a.png', out: 'subject' }, ictx('wand-image-cutout-1.0-flash'));
   assert.deepEqual(seen[0].body, { image_url: `data:image/png;base64,${b64([1, 2, 3])}`, version: '1.0-flash' });
-  assert.deepEqual(made.receipt, { provider: 'tokenhub', model: 'wand-image-cutout', src: 'assets/image/subject.png', of: 'assets/image/a.png',
-    version: '1.0-flash', taskId: 'cut-1', requestId: 'req-2' });
-  assert.deepEqual(made.index[0], { src: 'assets/image/subject.png', kind: 'image',
-    from: { mode: 'image-cutout', src: 'assets/image/a.png', provider: 'tokenhub', model: 'wand-image-cutout', version: '1.0-flash' } });
+  assert.equal(flash.receipt.version, '1.0-flash');
+
+  /* the version is the model's, never an argument's */
+  seen.length = 0;
+  await tokenhub.run('cutout', { src: 'assets/image/a.png', out: 'again', version: '2.0' }, ictx('wand-image-cutout-1.0-lite'));
+  assert.equal(seen[0].body.version, '1.0-lite');
 });
 
 test('image-erase and image-beauty: send the trimmed prompt, wait for the task and land the picture', async () => {
@@ -3406,8 +3875,6 @@ test('image-erase and image-beauty: send the trimmed prompt, wait for the task a
 test('图片工具: each guide\'s settings are checked strictly before any request is sent; a picture over 20 MB or no --src is refused', async () => {
   const ctx = (model) => ictx(model);
   seen.length = 0;
-  await assert.rejects(tokenhub.run('image-cutout', { src: 'a.png', out: 'x' }, ctx('wand-image-cutout')), /--version.*needs a version: 1\.0-lite or 1\.0-flash; none was given/);
-  await assert.rejects(tokenhub.run('image-cutout', { src: 'a.png', out: 'x', version: '2.0' }, ctx('wand-image-cutout')), /--version.*1\.0-lite or 1\.0-flash; 2\.0/);
   await assert.rejects(tokenhub.run('image-erase', { src: 'a.png', out: 'x', prompt: '   ' }, ctx('wand-image-erase-1.0')), /--prompt.*needs a prompt of what to erase/);
   await assert.rejects(tokenhub.run('image-beauty', { src: 'a.png', out: 'x' }, ctx('wand-image-beauty-1.0')), /--prompt.*needs a prompt of what to retouch/);
   await assert.rejects(tokenhub.run('image-upscale', { src: 'a.png', out: 'x', mode: 'auto' }, ctx('wand-image-super-resolution')), /--mode.*takes percent, aspect, fixed; auto/);

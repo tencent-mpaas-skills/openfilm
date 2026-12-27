@@ -483,7 +483,9 @@
         "resolutionUltraShort": "极致压缩要求输出短边大于 480，请调高分辨率或留空",
         "fpsRequired": "请填写目标帧率（1–120 的整数）",
         "fps": "帧率需为 1–120 的整数",
-        "bitrate": "最高码率需为 128–35000 的整数（kbps）"
+        "bitrate": "最高码率需为 128–35000 的整数（kbps）",
+        "tracks": "请选择该场景支持的音轨组合：人声背景声分离可选单项、背景声+音效或人声+音效；演唱伴奏分离只能单独保留人声或伴奏",
+        "audioCodec": "这个文件格式不支持所选编码"
       }
     },
     "imageTools": {
@@ -536,17 +538,6 @@
       "needsPicture": "先连入要扩图的图片",
       "none": "请先在 设置 → 服务 中连接能 AI 扩图的服务"
     },
-    "image-cutout": {
-      "title": "AI 抠图",
-      "caption": "分离主体与背景，输出透明底图",
-      "version": "抠图档位",
-      "versionLite": "基础版 1.0-lite",
-      "versionLiteAbout": "速度最快，适合批量、时效优先的场景",
-      "versionFlash": "标准版 1.0-flash",
-      "versionFlashAbout": "质量与速度平衡，适合边缘精度要求更高的场景",
-      "needsPicture": "先连入要抠图的图片",
-      "none": "请先在 设置 → 服务 中连接能 AI 抠图的服务"
-    },
     "image-erase": {
       "title": "图像擦除",
       "caption": "用自然语言描述要移除的目标，AI 自动定位并擦除补全",
@@ -573,17 +564,62 @@
       "needsClip": "先连入要插帧的视频",
       "none": "请先在 设置 → 服务 中连接能视频插帧的服务"
     },
+    "separate": {
+      "title": "人声背景声分离",
+      "caption": "从录音或视频的声音里留下人声、背景声或音效，输出一条音频",
+      "needsInput": "先连入要分离的音频或视频",
+      "none": "请先在 设置 → 服务 中连接能人声背景声分离的服务",
+      "tracks": "保留的音轨",
+      "tracksHint": "可多选：背景声+音效即去掉人声，人声+音效即去掉背景音乐。每次生成输出一条音频，需要其他组合请再生成一次。",
+      "track": {
+        "vocal": "人声",
+        "background": "背景声",
+        "sound": "音效"
+      },
+      "trackAbout": {
+        "vocal": "说话或演唱的声音",
+        "background": "背景声或伴奏",
+        "sound": "仅人声背景声分离场景"
+      },
+      "scene": "场景",
+      "sceneNames": {
+        "normal": "人声背景声分离",
+        "music": "演唱伴奏分离"
+      },
+      "sceneAbout": {
+        "normal": "说话声与背景声、音效分开",
+        "music": "演唱与伴奏分开，只能单独保留其一"
+      },
+      "container": "文件格式",
+      "codec": "编码",
+      "sampleRate": "采样率",
+      "sampleRateHint": "默认 44100 Hz",
+      "sampleRates": {
+        "32000": "32000 Hz",
+        "44100": "44100 Hz（默认）",
+        "48000": "48000 Hz"
+      },
+      "file": "输出",
+      "run": "开始分离"
+    },
+    "denoise": {
+      "title": "音频降噪",
+      "caption": "去掉录音或视频声音里的设备底噪与环境噪声，保留并增强人声，输出一条音频",
+      "needsInput": "先连入要降噪的音频或视频",
+      "none": "请先在 设置 → 服务 中连接能音频降噪的服务",
+      "run": "开始降噪"
+    },
     "clone": {
       "title": "音色复刻",
-      "caption": "用一段录音克隆音色，先说一句试听台词，保存为你的私有音色，可说任何台词",
-      "needsAudio": "先上传或连入要克隆音色的原始录音",
+      "caption": "用一段录音复刻音色，先说一句试听台词，保存为你的私有音色，可说任何台词",
+      "needsAudio": "先上传或连入要复刻音色的原始录音",
       "needsText": "先写下试听台词",
       "none": "请先在 设置 → 服务 中连接能复刻音色的服务",
       "preview": "试听台词",
-      "placeholder": "写下想让克隆音色说的一句试听台词…",
+      "placeholder": "写下想让复刻音色说的一句试听台词…",
       "billing": "{provider} 每复刻一次都会计费，费用见下方说明。",
       "consent": "只能克隆你自己的声音，或已获得对方许可的声音。",
-      "run": "克隆音色",
+      "run": "音色复刻",
       "again": "已克隆：重新生成会替换这个音色",
       "voiceReady": "已克隆：{name}",
       "wireHint": "把它连入配音节点，就能用这个音色说话",
@@ -777,9 +813,6 @@
       "backgroundAuto": "自动",
       "backgroundNone": "透明背景",
       "by": "由 {agent} 添加",
-      "count": "生成数量",
-      "countOthers": "{n}个",
-      "countPictures": "{n}张",
       "default": "{name}（设置）",
       "earlier": "上一版",
       "empty": "尚未生成",
@@ -801,6 +834,26 @@
       "image": "图片",
       "later": "下一版",
       "length": "时长",
+      "lyrics": "歌词",
+      "lyricsHint": "歌曲的歌词，每行一句；可用 [Verse]、[Chorus] 等标记段落。接入的文字节点会接在后面一起演唱。",
+      "lyricsPlaceholder": "[Verse]\n在这里写歌曲的歌词，每行一句\n\n[Chorus]\n…",
+      "mode": "模式",
+      "modeNames": {
+        "auto": "自动写词",
+        "instrumental": "纯音乐",
+        "lyrics": "自定义歌词"
+      },
+      "modeAbout": {
+        "auto": "由服务根据提示词写出歌词",
+        "instrumental": "只有音乐，没有人声",
+        "lyrics": "按你写的或接入的歌词演唱"
+      },
+      "promptHint": "描述音乐：风格、情绪、场景；最多 {n} 字",
+      "promptTitle": "提示词",
+      "singer": "人声",
+      "singerAny": "不限",
+      "singerFemale": "女声",
+      "singerMale": "男声",
       "making": "生成中…",
       "model": "模型",
       "music": "音乐",
@@ -833,7 +886,7 @@
       "stop": "停止",
       "stopTip": "停止等待。已开始的生成仍会完成并计费，结果会保存到本项目的素材里。",
       "tts": "配音",
-      "clone": "克隆音色",
+      "clone": "音色复刻",
       "design": "音色设计",
       "tooManyRefs": "这个模型最多能接 {n} 张参考图，请去掉多出的连线",
       "targetLength": "目标时长",
@@ -1076,10 +1129,11 @@
         "color": "色彩增强",
         "privacy": "隐私打码",
         "interpolate": "视频插帧",
+        "separate": "人声背景声分离",
+        "denoise": "音频降噪",
         "image-repair": "图像修复",
         "image-upscale": "图像超分",
         "image-outpaint": "AI 扩图",
-        "image-cutout": "AI 抠图",
         "image-erase": "图像擦除",
         "image-beauty": "图像美颜"
       },

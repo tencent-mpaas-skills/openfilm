@@ -502,3 +502,69 @@ test('saving a board keeps picked picture ids only for mentions still in the pro
   ], edges: [{ id: 'e', from: 'hill', to: 'out' }] });
   assert.deepEqual(board.nodes[1].pictureRefs, [picked]);
 });
+
+test('an agent lays out a tool node: its preset names the verb, what it works on is wired in, its settings are its opts', async () => {
+  const exists = async (/** @type {string} */ p) => p.startsWith('assets/');
+  const { canvas, added } = await applyCanvasOps({ nodes: [{ id: 'clip', x: 0, y: 0, path: 'assets/clip.mp4' }], edges: [] }, [
+    { op: 'add', kind: 'video', id: 'dub', preset: 'dub', prompt: '', via: 'tokenhub', inputs: ['clip'], opts: { lang: 'zh' } },
+    { op: 'add', kind: 'tts', id: 'sep', preset: 'separate', inputs: ['clip'], opts: { tracks: ['background', 'sound'], scene: 'music', container: 'flac', sampleRate: 48000 } },
+    { op: 'add', kind: 'video', id: 'smooth', preset: 'interpolate', inputs: ['clip'], opts: { fps: 60, codec: 'H265', resolution: '1920x1080', maxVideoBitrate: 8000 } },
+    { op: 'add', kind: 'image', id: 'erase', preset: 'image-erase', inputs: ['clip'], prompt: 'the watermark in the corner' },
+    { op: 'add', kind: 'tts', id: 'cloned', preset: 'clone', inputs: ['clip'], opts: { text: 'Hello there.' } },
+    { op: 'add', kind: 'music', id: 'song', prompt: 'a folk song', opts: { songWords: 'lyrics', lyrics: '[Verse]\nRain on the road', singer: 'female' } },
+  ], { by: { agent: 'test' }, exists });
+  assert.deepEqual(added, ['dub', 'sep', 'smooth', 'erase', 'cloned', 'song']);
+  const by = (/** @type {string} */ id) => canvas.nodes.find((n) => n.id === id);
+  assert.deepEqual([by('dub')?.preset, by('dub')?.opts], ['dub', { lang: 'zh' }]);
+  assert.deepEqual(by('sep')?.opts, { tracks: ['background', 'sound'], scene: 'music', container: 'flac', sampleRate: 48000 });
+  assert.deepEqual(by('smooth')?.opts, { fps: 60, codec: 'H265', resolution: '1920x1080', maxVideoBitrate: 8000 });
+  assert.equal(by('erase')?.prompt, 'the watermark in the corner');
+  assert.deepEqual(by('cloned')?.opts, { text: 'Hello there.' });
+  assert.deepEqual(by('song')?.opts, { songWords: 'lyrics', lyrics: '[Verse]\nRain on the road', singer: 'female' });
+  /* each wired from the clip, in the order given */
+  assert.deepEqual(canvas.edges.map((e) => [e.from, e.to]), [['clip', 'dub'], ['clip', 'sep'], ['clip', 'smooth'], ['clip', 'erase'], ['clip', 'cloned']]);
+  /* read back, a tool's settings are still said */
+  const read = parseCanvas(JSON.parse(JSON.stringify(canvas)));
+  assert.deepEqual(read.nodes.find((/** @type {{ id: string }} */ n) => n.id === 'sep')?.opts, by('sep')?.opts);
+});
+
+test('a tool node takes its own settings only, each as the canvas keeps them; another node takes none of them', async () => {
+  const exists = async () => true;
+  const board = { nodes: [{ id: 'clip', x: 0, y: 0, path: 'assets/clip.mp4' }, { id: 'dub', x: 300, y: 0, make: 'video', preset: 'dub' },
+    { id: 'plain', x: 600, y: 0, make: 'video', prompt: 'a road' }], edges: [{ id: 'e', from: 'clip', to: 'dub' }] };
+  const add = (/** @type {Record<string, unknown>} */ step, said) => assert.rejects(applyCanvasOps(board, [{ op: 'add', inputs: ['clip'], ...step }], { exists }),
+    (e) => e instanceof CanvasOpError && said.test(e.message));
+  await add({ kind: 'video', preset: 'dub', opts: { lang: 'fr' } }, /bad value for opts\.lang; opts fields are .*lang/);
+  await add({ kind: 'video', preset: 'dub', opts: { tracks: ['vocal'] } }, /opts has no tracks; opts fields are ratio, sec, frames, quality, mode, size, transparent, format, gifFrames, frameMs, mask, markup, count, voice, style, effect, camera, lang$/);
+  await add({ kind: 'video', preset: 'transcode', opts: { fps: 0 } }, /bad value for opts\.fps/);
+  await add({ kind: 'video', preset: 'privacy', opts: { fps: 30 } }, /opts has no fps/);
+  await add({ kind: 'video', preset: 'interpolate', opts: { codec: 'VP9' } }, /bad value for opts\.codec/);
+  await add({ kind: 'tts', preset: 'separate', opts: { tracks: ['voice'] } }, /bad value for opts\.tracks/);
+  await add({ kind: 'tts', preset: 'clone', opts: { sample: '../out.wav' } }, /bad value for opts\.sample/);
+  await add({ kind: 'sfx', prompt: 'a bell', opts: { lyrics: 'la la' } }, /opts has no lyrics/);
+  await add({ kind: 'music', prompt: 'a song', opts: { singer: 'deep' } }, /bad value for opts\.singer/);
+  await add({ kind: 'video', prompt: 'a road', opts: { lang: 'zh' } }, /opts has no lang/);
+  /* set: the node's preset says what it takes, and a step may switch the preset and give the new tool's settings at once */
+  await assert.rejects(applyCanvasOps(board, [{ op: 'set', id: 'dub', opts: { scene: 'normal' } }], { exists }), /opts has no scene;.*lang$/);
+  await assert.rejects(applyCanvasOps(board, [{ op: 'set', id: 'plain', opts: { lang: 'zh' } }], { exists }), /opts has no lang/);
+  await assert.rejects(applyCanvasOps(board, [{ op: 'set', id: 'plain', opts: { sec: 999 } }], { exists }), /bad value for opts\.sec/);
+  /* a step may switch a node to a tool and give the tool's settings at once; a tool is a node of the kind of what it makes */
+  const { canvas } = await applyCanvasOps(board, [
+    { op: 'set', id: 'dub', opts: { lang: 'en' } },
+    { op: 'set', id: 'plain', preset: 'enhance', prompt: '', opts: { fps: 30, resolution: '1920x1080' } },
+  ], { exists });
+  assert.deepEqual(canvas.nodes.map((n) => [n.id, n.preset, n.opts]).slice(1), [['dub', 'dub', { lang: 'en' }], ['plain', 'enhance', { fps: 30, resolution: '1920x1080' }]]);
+  await assert.rejects(applyCanvasOps(board, [{ op: 'set', id: 'plain', preset: 'denoise' }], { exists }), /denoise makes a sound, so its kind is tts/);
+  await add({ kind: 'tts', preset: 'erase' }, /erase makes a clip, so its kind is video/);
+});
+
+test('a field or preset named like one of the prototype\'s is no setting: dropped as read, refused as a step, never a crash', async () => {
+  const board = parseCanvas({ nodes: [{ id: 'v', x: 0, y: 0, make: 'video', opts: { constructor: 1, toString: 'x', __proto__: null, sec: 4 } }], edges: [] });
+  assert.deepEqual(board.nodes[0].opts, { sec: 4 });
+  const exists = async () => false;
+  /* a preset is the agent's to name (the canvas's own presets are many): such a name is kept as any other, not mistaken for a tool */
+  const { canvas } = await applyCanvasOps({ nodes: [{ id: 'v', x: 0, y: 0, make: 'video' }], edges: [] }, [{ op: 'set', id: 'v', preset: 'constructor' }], { exists });
+  assert.equal(canvas.nodes[0].preset, 'constructor');
+  await assert.rejects(applyCanvasOps({ nodes: [{ id: 'v', x: 0, y: 0, make: 'image' }], edges: [] }, [{ op: 'set', id: 'v', opts: { constructor: 'x' } }], { exists }),
+    /opts has no constructor/);
+});

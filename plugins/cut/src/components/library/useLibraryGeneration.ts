@@ -83,11 +83,13 @@ export function useLibraryGeneration(options: Options): GenerationActions {
         args.duration = String(Math.round(input.seconds));
         if (input.ratio) args['aspect-ratio'] = input.ratio;
       }
-      if (verb === 'music' || verb === 'sfx') args.sec = String(input.seconds);
+      /* a music model with no length setting (MiniMax-Music: a track is as long as it makes it) is asked for no length, and kept whole */
+      const untimed = verb === 'music' && Boolean(input.model?.spec?.untimed);
+      if ((verb === 'music' && !untimed) || verb === 'sfx') args.sec = String(input.seconds);
       const receipt = receiptOf<{ src?: string; dur?: number; w?: number; h?: number }>(await makeMedia(folder, verb, args, pick));
       if (!receipt.src) throw new Error(t('plugin.cut.assetGeneration.missingResult'));
       const actual = typeof receipt.dur === 'number' && receipt.dur > 0 ? receipt.dur : input.seconds;
-      const length = verb === 'tts' ? actual : Math.min(input.seconds, actual);
+      const length = verb === 'tts' || untimed ? actual : Math.min(input.seconds, actual);
       const file = {
         ...job.placeholder, path: receipt.src, durationMs: Math.round(length * 1000),
         ...(receipt.w && receipt.h ? { w: receipt.w, h: receipt.h } : {}),

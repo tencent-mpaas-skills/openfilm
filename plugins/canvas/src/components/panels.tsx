@@ -11,9 +11,9 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { NodeToolbar, Position, useStore } from '@xyflow/react';
 import {
-  ArrowUp, ArrowUpRight, Camera, ChevronLeft, ChevronRight, FileText, AudioLines, Brush, Palette, UserRound, Film, Grid2x2, LayoutDashboard, Orbit, Check, ChevronDown, Clapperboard, CopyPlus, Download, FolderSearch, Group, Images, LayoutGrid, Maximize2, Mic, Minimize2, Music, Plus, Sparkles, Square, Trash2, Ungroup, Video, X, Type as TypeIcon, MessageSquareQuote, Shapes, ChevronUp, AtSign, Scissors, Upload, Image as ImageIcon, SunMedium, Expand, Layers, Repeat, Wand2, Crop, SlidersHorizontal, MessageSquareText, Lightbulb, GalleryHorizontal, Settings2, SkipBack, SkipForward, ScissorsLineDashed, RectangleHorizontal, ChevronsRight, PersonStanding, GripVertical, RotateCcw, Replace, Eraser, Languages, Zap, EyeOff, Wrench, Frame, Smile,
+  ArrowUp, ArrowUpRight, Camera, ChevronLeft, ChevronRight, FileText, AudioLines, AudioWaveform, Brush, Palette, UserRound, Film, Grid2x2, LayoutDashboard, Orbit, Check, ChevronDown, Clapperboard, CopyPlus, Download, FolderSearch, Group, Images, LayoutGrid, Maximize2, Mic, Minimize2, Music, Plus, Sparkles, Square, Trash2, Ungroup, Video, X, Type as TypeIcon, MessageSquareQuote, Shapes, ChevronUp, AtSign, Scissors, Upload, Image as ImageIcon, SunMedium, Expand, Layers, Repeat, Wand2, Crop, SlidersHorizontal, MessageSquareText, Lightbulb, GalleryHorizontal, Settings2, SkipBack, SkipForward, ScissorsLineDashed, RectangleHorizontal, ChevronsRight, PersonStanding, GripVertical, RotateCcw, Replace, Eraser, Languages, Zap, EyeOff, Wrench, Frame, Smile,
 } from 'lucide-react';
-import { GIF_FRAMES, GIF_FRAME_MS, IMAGE_RATIOS, MAKE_COUNTS, MAKE_MEDIA, VIDEO_RATIOS, forMode, frameRatio, isOwnPreset, lengthOf, lengthRange, modeOf, modesFor, ratioOf, wiredVoice, isCloneSample, spokenText, switchSound, type SoundKind, type VideoMode } from '../lib/canvas';
+import { GIF_FRAMES, GIF_FRAME_MS, IMAGE_RATIOS, MAKE_MEDIA, VIDEO_RATIOS, forMode, frameRatio, isOwnPreset, lengthOf, lengthRange, modeOf, modesFor, ratioOf, wiredVoice, isCloneSample, spokenText, switchSound, type SoundKind, type VideoMode } from '../lib/canvas';
 import { PRESETS, PRESET_GROUPS, presetOf, type CanvasPreset, type PresetGroup } from '../lib/canvas-presets';
 
 /** each preset's picture of what it makes (made for OpenFilm), by its id */
@@ -49,6 +49,8 @@ const PICK = 'flex h-9 min-w-0 items-center gap-1.5 rounded-[10px] px-2.5 text-[
 /** the panel under a selected node: wider and rounder than the menus, a hairline round it */
 const PANEL = `cv-bar-bottom relative ${GENERATION_PANEL}`;
 const PROMPT = `mt-3 ${GENERATION_PROMPT}`;
+/* a words box with its own ground, where two sit one above the other (a song's music described, then its lyrics) */
+const BOXED = 'rounded-[12px] bg-[var(--cv-chip)] px-2.5 py-2';
 const COMPOSER_FOOTER = 'mt-2 flex min-w-0 items-center gap-1';
 
 /** A corner button of a composer: its tools, its words larger. */
@@ -279,7 +281,6 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
     ...(board.imageTools('image-repair').length ? [tool('image-repair', t('plugin.canvas.canvas.image-repair.title'), Wrench, () => { setOpen(null); board.openImageTool(id, file.path, 'image-repair'); })] : []),
     ...(board.imageTools('image-upscale').length ? [tool('image-upscale', t('plugin.canvas.canvas.image-upscale.title'), Maximize2, () => { setOpen(null); board.openImageTool(id, file.path, 'image-upscale'); })] : []),
     ...(board.imageTools('image-outpaint').length ? [tool('image-outpaint', t('plugin.canvas.canvas.image-outpaint.title'), Frame, () => { setOpen(null); board.openImageTool(id, file.path, 'image-outpaint'); })] : []),
-    ...(board.imageTools('image-cutout').length ? [tool('image-cutout', t('plugin.canvas.canvas.image-cutout.title'), Scissors, () => { setOpen(null); board.openImageTool(id, file.path, 'image-cutout'); })] : []),
     ...(board.imageTools('image-erase').length ? [tool('image-erase', t('plugin.canvas.canvas.image-erase.title'), Eraser, () => { setOpen(null); board.openImageTool(id, file.path, 'image-erase'); })] : []),
     ...(board.imageTools('image-beauty').length ? [tool('image-beauty', t('plugin.canvas.canvas.image-beauty.title'), Smile, () => { setOpen(null); board.openImageTool(id, file.path, 'image-beauty'); })] : []),
     { key: 'create', label: t('plugin.canvas.canvas.create.title'), icon: LayoutDashboard, picker: <PresetPicker hasPicture onPick={(p) => from(p)} tools={tools} /> },
@@ -330,6 +331,10 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
     ...(board.maskers.length ? [tool('privacy', t('plugin.canvas.canvas.privacy.title'), EyeOff, () => { setOpen(null); board.openVideoTool(id, file.path, 'privacy'); })] : []),
     /* the clip's frame rate raised by a connected model: its settings, then made at once */
     ...(board.interpolators.length ? [tool('interpolate', t('plugin.canvas.canvas.interpolate.title'), Film, () => { setOpen(null); board.openVideoTool(id, file.path, 'interpolate'); })] : []),
+    /* the clip's voice kept apart from its background sound by a connected model: its settings, then made at once */
+    ...(board.separators.length ? [tool('separate', t('plugin.canvas.canvas.separate.title'), AudioLines, () => { setOpen(null); board.openVideoTool(id, file.path, 'separate'); })] : []),
+    /* the clip's noise taken out by a connected model: its settings, then made at once */
+    ...(board.denoisers.length ? [tool('denoise', t('plugin.canvas.canvas.denoise.title'), AudioWaveform, () => { setOpen(null); board.openVideoTool(id, file.path, 'denoise'); })] : []),
     tool('shots', t('plugin.canvas.canvas.clipTools.shots'), LayoutGrid, () => board.shots(id, file.path)),
     ...(can.agent ? [menu('agent', t('plugin.canvas.canvas.assist.title'), MessageSquareText, t('plugin.canvas.canvas.create.captions.agent'), 'amber', [
       { key: 'shotList', icon: Clapperboard, label: t('plugin.canvas.canvas.clipTools.shotList'), about: t('plugin.canvas.canvas.clipTools.shotListAbout'), run: () => board.clipAssist(id, file.path, 'shots') },
@@ -339,6 +344,10 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
   ] : file.kind === 'audio' ? [
     /* the recording's words written down beside it, as a text card, by the speech-to-text service set in Settings */
     tool('transcribe', t('plugin.canvas.canvas.clipTools.transcribe'), FileText, () => board.transcribe(id, file.path)),
+    /* the recording's voice, background sound or sound effects kept apart by a connected model: its settings, then made at once */
+    ...(board.separators.length ? [tool('separate', t('plugin.canvas.canvas.separate.title'), AudioLines, () => { setOpen(null); board.openVideoTool(id, file.path, 'separate'); })] : []),
+    /* the recording's noise taken out by a connected model: its settings, then made at once */
+    ...(board.denoisers.length ? [tool('denoise', t('plugin.canvas.canvas.denoise.title'), AudioWaveform, () => { setOpen(null); board.openVideoTool(id, file.path, 'denoise'); })] : []),
     /* the recording's voice cloned into a private voice, saying a line written here first */
     ...(board.cloners.length ? [menu('clone', t('plugin.canvas.canvas.clone.title'), AudioLines, t('plugin.canvas.canvas.clone.caption'), 'blue',
       board.cloners.map((c) => ({ key: c.key, icon: AudioLines, label: c.name, about: c.provider,
@@ -518,7 +527,7 @@ export function LengthPicker({ value, range, only, label, onChange }: { value: n
   );
 }
 
-/** A titled row of choices, the one in use lit (a node's spec: its quality, size, background, length, count). */
+/** A titled row of choices, the one in use lit (a node's spec: its quality, size, background, length). */
 function Choices({ title, items, columns }: { title: string; columns: number; items: Array<{ key: string; label: string; on: boolean; pick: () => void }> }) {
   return (
     <div>
@@ -976,6 +985,7 @@ function GridPicker({ onPick }: { onPick: (rows: number, cols: number) => void }
 export function MakePanel({ id, data }: { id: string; data: MakeData }) {
   if (data.preset === 'clone') return <ClonePanel id={id} data={data} />;
   if (data.preset === 'design') return <DesignPanel id={id} data={data} />;
+  if (data.preset === 'separate' || data.preset === 'denoise') return <AudioToolPanel id={id} data={data} />;
   return <MakePanelInner id={id} data={data} />;
 }
 
@@ -1114,6 +1124,75 @@ function DesignPanel({ id, data }: { id: string; data: MakeData }) {
         ) : (
           <Tooltip label={!prompt ? t('plugin.canvas.canvas.design.needsPrompt') : !text ? t('plugin.canvas.canvas.design.needsText') : t('plugin.canvas.canvas.design.run')}>
             <button type="button" aria-label={t('plugin.canvas.canvas.design.run')} disabled={!prompt || !text || !choices.length} onClick={() => board.make(id)}
+              className={SEND}><ArrowUp size={17} /></button>
+          </Tooltip>
+        )}
+      </div>
+      {error ? <div className="mt-2 select-text text-[12px] leading-snug text-red-500">{error}</div> : null}
+    </Composer>
+  );
+}
+
+/**
+ * An 音频工具 node's panel (人声背景声分离, 音频降噪): for the separation the tracks it keeps and its scene, then its
+ * file, as its settings window set them; the model that does it; Make (⌘↵) on the recording or clip wired into it, or
+ * Stop while it is at it.
+ */
+function AudioToolPanel({ id, data }: { id: string; data: MakeData }) {
+  const verb = data.preset === 'denoise' ? 'denoise' : 'separate';
+  const t = useT();
+  const board = useBoard();
+  const [open, setOpen] = React.useState<string | null>(null);
+  const [expanded, setExpanded] = React.useState(false);
+  const run = board.run(id);
+  const error = board.error(id);
+  const choices = verb === 'denoise' ? board.denoisers : board.separators;
+  const picked = choices.find((c) => isPick(c, data.via, data.model)) ?? choices[0];
+  const opts = data.opts ?? {};
+  const tracks = (opts.tracks?.length ? opts.tracks : ['vocal']).map((track) => t(`plugin.canvas.canvas.separate.track.${track}`)).join(' + ');
+  const rows: Array<[string, string]> = [];
+  if (verb === 'separate') {
+    rows.push([t('plugin.canvas.canvas.separate.tracks'), tracks], [t('plugin.canvas.canvas.separate.scene'), t(`plugin.canvas.canvas.separate.sceneNames.${opts.scene ?? 'normal'}`)]);
+  }
+  rows.push([t('plugin.canvas.canvas.separate.file'), `${(opts.container ?? 'm4a').toUpperCase()} · ${t(`plugin.canvas.canvas.separate.sampleRates.${opts.sampleRate ?? 44100}`)}`]);
+  return (
+    <Composer id={id} shown={board.single === id && !board.readOnly} expanded={expanded} setExpanded={setExpanded}>
+      <div className="mb-2 rounded-[10px] bg-[var(--cv-chip)] px-2.5 py-2">
+        {rows.map(([name, value]) => (
+          <div key={name} className="flex items-baseline gap-2 text-[12.5px] leading-[20px]">
+            <span className="shrink-0 text-[var(--cv-ink-3)]">{name}</span>
+            <span className="min-w-0 flex-1 truncate text-[var(--cv-ink)]">{value}</span>
+          </div>
+        ))}
+      </div>
+      <div className={COMPOSER_FOOTER}>
+        {choices.length ? (
+          <Popover open={open === 'model'} onOpenChange={(v) => setOpen(v ? 'model' : null)} placement="top"
+            trigger={(
+              <button type="button" data-model-tag={verb} className={PICK} onClick={() => setOpen(open === 'model' ? null : 'model')}>
+                {picked ? <ProviderMark id={picked.via} size={16} /> : <AudioLines size={15} />}
+                <span className="max-w-[200px] truncate">{picked?.name ?? t(`plugin.canvas.canvas.${verb}.title`)}</span>
+                <ChevronDown size={14} className="shrink-0 text-[var(--cv-ink-2)]" />
+              </button>
+            )}>
+            <div className={`${MENU} p-0`}>
+              <ModelMenu verb={verb} state={board.providers ?? null} follow
+                pick={data.via ? { via: data.via, ...(data.model ? { model: data.model } : {}) } : null}
+                onPick={(pick) => { board.willChange(); board.setData(id, { via: pick?.via, model: pick?.model }); setOpen(null); }}
+                onConnect={(p) => { setOpen(null); connectService(p); }}
+                onManage={() => { setOpen(null); board.openSettings(); }} />
+            </div>
+          </Popover>
+        ) : <span className="flex-1" />}
+        <span className="flex-1" />
+        {run ? (
+          <Tooltip label={t('plugin.canvas.canvas.make.stopTip')} wrap>
+            <button type="button" aria-label={t('plugin.canvas.canvas.make.stop')} onClick={() => board.stop(id)}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[12px] bg-[var(--cv-invert)] text-[var(--cv-on-invert)]"><Square size={11} fill="currentColor" /></button>
+          </Tooltip>
+        ) : (
+          <Tooltip label={t(`plugin.canvas.canvas.${verb}.run`)}>
+            <button type="button" aria-label={t(`plugin.canvas.canvas.${verb}.run`)} disabled={!choices.length} onClick={() => board.make(id)}
               className={SEND}><ArrowUp size={17} /></button>
           </Tooltip>
         )}
@@ -1313,6 +1392,14 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
   /* a clip from a first frame is its shape, unless one is picked (computed below, once the frames are known) */
   let ratio = ratioOf(data.opts?.ratio, eff ?? model);
   const sec = lengthOf(data.make, data.opts?.sec, model, mode ?? undefined);
+  /* a music node's mode, for a model that takes the song's own words: the words written from the prompt, the lyrics, or no voice.
+     Shown beside the model, as a clip's way is */
+  const songWords = data.make === 'music' && model?.lyrics ? data.opts?.songWords : undefined;
+  const songWay: 'auto' | 'lyrics' | 'instrumental' = songWords === 'lyrics' || songWords === 'instrumental' ? songWords : 'auto';
+  const songWays = [
+    { key: 'auto' as const, icon: Music }, { key: 'lyrics' as const, icon: Mic },
+    ...(model?.instrumental ? [{ key: 'instrumental' as const, icon: AudioLines }] : []),
+  ];
   /* a clip made from frames: its first (and last) frame as slots, the pictures wired in filling them in order */
   const pictureInputs = inputs.filter((i) => i.media === 'image');
   const slots: Array<{ label: 'first' | 'last'; input: (typeof inputs)[number] | undefined }> = mode === 'first' ? [{ label: 'first', input: pictureInputs[0] }]
@@ -1333,13 +1420,10 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
   const size = sizes ? (data.opts?.size && sizes.includes(data.opts.size) ? data.opts.size
     : defaultSize && sizes.includes(defaultSize) ? defaultSize
       : sizes.find((z) => z === '1k' || z === '720p') ?? sizes.find((z) => z === '768p') ?? sizes[0]!) : null;
-  const counts: readonly number[] = data.make === 'image' && model?.counts?.length ? model.counts : MAKE_COUNTS;
-  const count = data.opts?.count && counts.includes(data.opts.count) ? data.opts.count : 1;
   const ratioShown = ratio === 'auto' || ratio === 'adaptive' ? t('plugin.canvas.canvas.make.ratioAuto') : ratio;
   const spec = [data.opts?.format && model?.formats?.includes(data.opts.format) ? data.opts.format.toUpperCase() : null, ratios ? ratioShown : null, quality ? t(`plugin.canvas.canvas.make.qualities.${quality}`) : null, size ? size.toUpperCase() : null,
     lengths && sec !== null ? t('plugin.canvas.canvas.make.seconds').replace('{n}', String(sec)) : null,
-    eff?.targetSeconds ? (data.opts?.targetSeconds !== undefined ? t('plugin.canvas.canvas.make.seconds').replace('{n}', String(data.opts.targetSeconds)) : t('plugin.canvas.canvas.make.ratioAuto')) : null,
-    t(data.make === 'image' ? 'plugin.canvas.canvas.make.countPictures' : 'plugin.canvas.canvas.make.countOthers').replace('{n}', String(count))].filter(Boolean).join(' · ');
+    eff?.targetSeconds ? (data.opts?.targetSeconds !== undefined ? t('plugin.canvas.canvas.make.seconds').replace('{n}', String(data.opts.targetSeconds)) : t('plugin.canvas.canvas.make.ratioAuto')) : null].filter(Boolean).join(' · ');
   const overRefsMessage = overRefs ? t('plugin.canvas.canvas.make.tooManyRefs').replace('{n}', String(maxRefs)) : undefined;
   const localError = requestError ?? overRefsMessage;
   const error = localError ?? board.error(id);
@@ -1578,6 +1662,13 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
             </span>
           </div>
         ) : null}
+        {songWay === 'lyrics' ? (
+          /* own lyrics: two boxes, the music described above, the song's words below, each saying what it is for */
+          <div className={OPTION_TITLE}>
+            {t('plugin.canvas.canvas.make.promptTitle')}
+            <span className="ml-1.5 font-normal text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.make.promptHint').replace('{n}', String(model?.promptMax ?? 2000))}</span>
+          </div>
+        ) : null}
         <div className="relative">
           <textarea
             {...prompt.props}
@@ -1607,7 +1698,7 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
               if (document.activeElement !== area.current) setMention(null);
             }, 150)}
             placeholder={preset ? t('plugin.canvas.canvas.presets.hint') : data.make === 'tts' && inputs.some((i) => i.text) ? t('plugin.canvas.canvas.panel.placeholder.ttsMore') : t(`plugin.canvas.canvas.panel.placeholder.${data.make}`)}
-            className={PROMPT}
+            className={songWay === 'lyrics' ? `${PROMPT} ${BOXED}` : PROMPT}
           />
           {mention && takesSubjects ? (
             /* Pick from the board directly, or browse the subject library and project assets. */
@@ -1651,6 +1742,27 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
             </div>
           ) : null}
         </div>
+        {songWay === 'lyrics' ? (
+          /* the song's words: a line each, its parts marked ([Verse], [Chorus]); a note wired in is sung after them */
+          <div className="mt-2">
+            <div className={OPTION_TITLE}>
+              {t('plugin.canvas.canvas.make.lyrics')}
+              <span className="ml-1.5 font-normal text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.make.lyricsHint')}</span>
+            </div>
+            <textarea value={data.opts?.lyrics ?? ''} rows={7} aria-label={t('plugin.canvas.canvas.make.lyrics')} onFocus={board.willChange}
+              onChange={(event) => setOpts({ lyrics: event.currentTarget.value || undefined })}
+              placeholder={t('plugin.canvas.canvas.make.lyricsPlaceholder')}
+              className={`${PROMPT} min-h-0 ${BOXED}`} />
+            {model?.singer ? (
+              /* the voice the song is sung in, where its model takes one: the service's choice, a woman's or a man's */
+              <Choices title={t('plugin.canvas.canvas.make.singer')} columns={3} items={[
+                { key: 'any', label: t('plugin.canvas.canvas.make.singerAny'), on: data.opts?.singer !== 'female' && data.opts?.singer !== 'male', pick: () => setOpts({ singer: undefined }) },
+                { key: 'female', label: t('plugin.canvas.canvas.make.singerFemale'), on: data.opts?.singer === 'female', pick: () => setOpts({ singer: 'female' }) },
+                { key: 'male', label: t('plugin.canvas.canvas.make.singerMale'), on: data.opts?.singer === 'male', pick: () => setOpts({ singer: 'male' }) },
+              ]} />
+            ) : null}
+          </div>
+        ) : null}
         <div className={COMPOSER_FOOTER}>
           {every.length && issue !== 'off' ? (
             <Popover open={open === 'model'} onOpenChange={(v) => setOpen(v ? 'model' : null)} placement="top"
@@ -1684,6 +1796,32 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
                 className={`${PICK} text-amber-500 hover:text-amber-400`}><span className="truncate">{modelLabel}</span></button>
             </Tooltip>
           )}
+          {data.make === 'music' && model?.lyrics ? (
+            /* the mode, beside the model: how the track's words come (the MiniMax 音乐生成 guide's three ways) */
+            <Popover open={open === 'song'} onOpenChange={(v) => setOpen(v ? 'song' : null)} placement="top"
+              trigger={(
+                <button type="button" data-mode-tag="music" className={PICK} onClick={() => setOpen(open === 'song' ? null : 'song')}>
+                  {React.createElement(songWays.find((w) => w.key === songWay)!.icon, { size: 14 })}
+                  <span className="max-w-[160px] truncate">{t(`plugin.canvas.canvas.make.modeNames.${songWay}`)}</span><ChevronDown size={13} />
+                </button>
+              )}>
+              {/* the popup menu (globals.css .of-menu) */}
+              <div className={`${MENU} w-[248px]`}>
+                <div className="of-menu-header">{t('plugin.canvas.canvas.make.mode')}</div>
+                {songWays.map((way) => (
+                  <button key={way.key} type="button" onClick={() => { setOpts({ songWords: way.key === 'auto' ? undefined : way.key }); setOpen(null); }}
+                    data-two-line="" className="of-menu-item">
+                    <span className="of-menu-icon">{React.createElement(way.icon, { size: 15 })}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block">{t(`plugin.canvas.canvas.make.modeNames.${way.key}`)}</span>
+                      <span className="of-menu-sub truncate">{t(`plugin.canvas.canvas.make.modeAbout.${way.key}`)}</span>
+                    </span>
+                    {way.key === songWay ? <Check aria-hidden /> : null}
+                  </button>
+                ))}
+              </div>
+            </Popover>
+          ) : null}
           {data.make === 'tts' && !model?.workflowAudio && every.length ? (
             <Popover open={open === 'voice'} onOpenChange={(v) => setOpen(v ? 'voice' : null)} placement="top"
               trigger={(
@@ -1840,7 +1978,6 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
                       <div className="mt-1 text-[11px] text-[var(--cv-ink-3)]">{t('plugin.canvas.canvas.make.targetLengthHint').replace('{min}', String(eff.targetSeconds[0])).replace('{max}', String(eff.targetSeconds[1]))}</div>
                     </div>
                   ) : null}
-                  <Choices title={t('plugin.canvas.canvas.make.count')} columns={3} items={counts.map((c) => ({ key: String(c), label: t(data.make === 'image' ? 'plugin.canvas.canvas.make.countPictures' : 'plugin.canvas.canvas.make.countOthers').replace('{n}', String(c)), on: c === count, pick: () => setOpts({ count: c > 1 ? c : undefined }) }))} />
                 </div>
               </Popover>
             </>

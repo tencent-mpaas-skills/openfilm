@@ -178,6 +178,18 @@ function answer(call) {
     return [200, { task_id: 'interpolate-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/interpolated.mp4` }, request_id: 'req-interpolate-done' }];
   }
   if (call.path === '/files/interpolated.mp4') return [200, Buffer.from('interpolated mp4')];
+  /* TokenHub's WAND-Vega-Audio separation: a job submitted, asked about once, completed with the kept track */
+  if (call.path === '/v1/wand/tool/audio-separate') return [200, { task_id: 'separate-e2e', status: 'queued', request_id: 'req-separate' }];
+  if (call.path === '/v1/wand/tool/audio-separate/tasks/separate-e2e') {
+    return [200, { task_id: 'separate-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/vocals.m4a` }, request_id: 'req-separate-done' }];
+  }
+  if (call.path === '/files/vocals.m4a') return [200, Buffer.from('separated m4a')];
+  /* TokenHub's 音频降噪: the same kind of job */
+  if (call.path === '/v1/wand/tool/audio-denoise') return [200, { task_id: 'denoise-e2e', status: 'queued', request_id: 'req-denoise' }];
+  if (call.path === '/v1/wand/tool/audio-denoise/tasks/denoise-e2e') {
+    return [200, { task_id: 'denoise-e2e', status: 'completed', progress: 100, output: { file_url: `${base}/files/clean.flac` }, request_id: 'req-denoise-done' }];
+  }
+  if (call.path === '/files/clean.flac') return [200, Buffer.from('denoised flac')];
   /* TokenHub's 图片工具 jobs (图像修复, 图像超分, AI 扩图, AI 抠图, 图像擦除, 图像美颜): each a submission, a task query, then the picture */
   if (call.path === '/v1/wand/tool/image-repair') return [200, { task_id: 'repair-e2e', status: 'queued', request_id: 'req-repair' }];
   if (call.path === '/v1/wand/tool/image-repair/tasks/repair-e2e') {
@@ -215,6 +227,11 @@ function answer(call) {
     return [200, { task: { id: 'h3-e2e', status: 'succeeded', content: { url: `${base}/files/clip.mp4` }, duration: 6 }, request_id: 'req-h3-done' }];
   }
   if (call.path === '/files/clip.mp4') return [200, Buffer.from('mp4')];
+  /* TokenHub's Mureka-Music track: one synchronous request on any of its three addresses, then the file at the link it gave */
+  if (/^\/v1\/wand\/mureka-music\/(generation|easy-generation|instrumental-generation)$/.test(call.path)) {
+    return [200, { id: 'mureka-e2e', status: 'succeeded', watermarked: true, choices: [{ url: `${base}/files/song.mp3`, duration: 162630, id: 'c1' }],
+      trace_id: 'trace-mureka-e2e', request_id: 'req-mureka-e2e' }];
+  }
   /* TokenHub's MiniMax-Music-v3.0 track: one synchronous request, then the file at the link it gave */
   if (call.path === '/v1/wand/minimax-music/generation') {
     return [200, { data: { audio: `${base}/files/song.mp3`, status: 2 },
@@ -823,6 +840,63 @@ test('interpolate: TokenHub interpolates a clip to the frame rate asked and land
   await assert.rejects(runGet(root, 'interpolate', { src: 'talk.mp4', out: 'x', fps: '121' }, { via: 'tokenhub' }), /--fps is a whole number from 1 to 120/);
 });
 
+test('separate: TokenHub keeps the voice of a recording or of a video\'s sound and lands one audio file; every setting is the guide\'s', async () => {
+  const root = project();
+  writeFileSync(join(root, 'song.mp3'), 'mp3');
+  writeFileSync(join(root, 'talk.mp4'), 'mp4');
+  const voice = JSON.parse(await runGet(root, 'separate', { src: 'song.mp3', out: 'vocals' }, { via: 'tokenhub' }));
+  assert.equal(voice.src, 'assets/audio/separate/vocals.m4a');
+  assert.equal(voice.of, 'song.mp3');
+  assert.equal(voice.model, 'wand-audio-separate');
+  assert.deepEqual(voice.track, ['Vocal'], 'the voice alone is kept by default');
+  assert.equal(voice.container, 'm4a');
+  assert.equal(voice.taskId, 'separate-e2e');
+  assert.equal(readFileSync(join(root, 'assets/audio/separate/vocals.m4a'), 'utf8'), 'separated m4a');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/audio-separate');
+  assert.ok(submitted, 'the separation job was submitted');
+  assert.deepEqual(JSON.parse(submitted.body), { audio_url: `data:audio/mpeg;base64,${b64('mp3')}`, track: ['Vocal'] });
+  assert.ok(calls.some((c) => c.path === '/v1/wand/tool/audio-separate/tasks/separate-e2e'));
+  calls.length = 0;
+  const accompaniment = JSON.parse(await runGet(root, 'separate', { src: 'talk.mp4', out: 'backing', track: ['background'], scene: 'music', container: 'flac', 'sample-rate': '48000' }, { via: 'tokenhub' }));
+  assert.equal(accompaniment.src, 'assets/audio/separate/backing.flac');
+  assert.deepEqual(JSON.parse(calls.find((c) => c.path === '/v1/wand/tool/audio-separate').body), { video_url: `data:video/mp4;base64,${b64('mp4')}`,
+    track: ['Background'], scene: 'Music', container: 'flac', codec: 'flac', sample_rate: 48000 });
+  assert.equal(readFileSync(join(root, 'assets/audio/separate/backing.flac'), 'utf8'), 'separated m4a');
+  await assert.rejects(runGet(root, 'separate', { src: 'talk.mp4', out: 'x', track: 'melody' }, { via: 'tokenhub' }), /--track is one of vocal, background, sound/);
+  await assert.rejects(runGet(root, 'separate', { src: 'talk.mp4', out: 'x', container: 'wav' }, { via: 'tokenhub' }), /--container is one of m4a, mp3, flac, ogg/);
+  await assert.rejects(runGet(root, 'separate', { src: 'talk.mp4', out: 'x', scene: 'music', track: ['vocal', 'sound'] }, { via: 'tokenhub' }), /keeps Vocal, Background in the Music scene; Vocal and Sound is not one of them/);
+  mkdirSync(join(root, 'assets/image'));
+  writeFileSync(join(root, 'assets/image/a.png'), 'a picture');
+  await assert.rejects(runGet(root, 'separate', { src: 'assets/image/a.png', out: 'x' }, { via: 'tokenhub' }), /--src wants a sound or video file; a\.png is not one/);
+  assert.deepEqual(Object.entries(VERBS.separate.options).map(([n, o]) => flagHelp(n, o)), ['--src <path>', '--out <name>', '[--track <vocal|background|sound>]', '[--scene <normal|music>]',
+    '[--container <m4a|mp3|flac|ogg>]', '[--codec <aac|mp3|ac3|flac>]', '[--sample-rate <32000|44100|48000>]', '[--fresh]'], 'the help the agent reads');
+  assert.match(VERBS.separate.help, /--src a sound or video file/);
+});
+
+test('denoise: TokenHub takes the noise out of a recording or of a video\'s sound and lands one audio file; it takes the file settings only', async () => {
+  const root = project();
+  writeFileSync(join(root, 'lesson.mp3'), 'mp3');
+  writeFileSync(join(root, 'talk.mp4'), 'mp4');
+  const clean = JSON.parse(await runGet(root, 'denoise', { src: 'lesson.mp3', out: 'clean' }, { via: 'tokenhub' }));
+  assert.equal(clean.src, 'assets/audio/denoise/clean.m4a');
+  assert.equal(clean.model, 'wand-audio-denoise');
+  assert.equal(clean.container, 'm4a');
+  assert.equal(clean.track, undefined, 'no track is kept or dropped: the noise alone goes');
+  assert.equal(clean.taskId, 'denoise-e2e');
+  const submitted = calls.find((c) => c.path === '/v1/wand/tool/audio-denoise');
+  assert.deepEqual(JSON.parse(submitted.body), { audio_url: `data:audio/mpeg;base64,${b64('mp3')}` });
+  calls.length = 0;
+  const speech = JSON.parse(await runGet(root, 'denoise', { src: 'talk.mp4', out: 'speech', container: 'flac', 'sample-rate': '32000' }, { via: 'tokenhub' }));
+  assert.equal(speech.src, 'assets/audio/denoise/speech.flac');
+  assert.deepEqual(JSON.parse(calls.find((c) => c.path === '/v1/wand/tool/audio-denoise').body), { video_url: `data:video/mp4;base64,${b64('mp4')}`,
+    container: 'flac', codec: 'flac', sample_rate: 32000 }, 'flac is the codec a flac file takes');
+  assert.equal(readFileSync(join(root, 'assets/audio/denoise/speech.flac'), 'utf8'), 'denoised flac');
+  await assert.rejects(runGet(root, 'denoise', { src: 'talk.mp4', out: 'x', track: 'vocal' }, { via: 'tokenhub' }), /denoise has no --track/);
+  await assert.rejects(runGet(root, 'denoise', { src: 'talk.mp4', out: 'x', codec: 'h264' }, { via: 'tokenhub' }), /--codec is one of aac, mp3, ac3, flac/);
+  assert.deepEqual(Object.entries(VERBS.denoise.options).map(([n, o]) => flagHelp(n, o)), ['--src <path>', '--out <name>', '[--container <m4a|mp3|flac|ogg>]', '[--codec <aac|mp3|ac3|flac>]',
+    '[--sample-rate <32000|44100|48000>]', '[--fresh]'], 'the help the agent reads');
+});
+
 test('image-repair: TokenHub repairs a picture of the project, sent inline, and lands the repaired picture; --src must be a picture', async () => {
   const root = project();
   writeFileSync(join(root, 'old.jpg'), 'jpg');
@@ -886,22 +960,22 @@ test('image-outpaint: TokenHub extends a picture with aspect ratio and width/hei
   await assert.rejects(runGet(root, 'image-outpaint', { src: 'frame.png', out: 'x', width: '4096', height: '2304' }, { via: 'tokenhub' }), /shorter side at most 2048/);
 });
 
-test('image-cutout: TokenHub cuts out a picture with the version asked and lands it; --version is required and one it takes', async () => {
+test('cutout: TokenHub cuts out a picture with the model chosen (its version) and lands it', async () => {
   const root = project();
   writeFileSync(join(root, 'small.png'), 'png');
-  const receipt = JSON.parse(await runGet(root, 'image-cutout', { src: 'small.png', out: 'subject', version: '1.0-flash' }, { via: 'tokenhub' }));
+  const receipt = JSON.parse(await runGet(root, 'cutout', { src: 'small.png', out: 'subject' }, { via: 'tokenhub', model: 'wand-image-cutout-1.0-flash' }));
   assert.equal(receipt.src, 'assets/image/subject.png');
   assert.equal(receipt.of, 'small.png');
-  assert.equal(receipt.model, 'wand-image-cutout');
+  assert.equal(receipt.model, 'wand-image-cutout-1.0-flash');
   assert.equal(receipt.version, '1.0-flash');
   assert.equal(receipt.taskId, 'cutout-e2e');
   assert.equal(readFileSync(join(root, 'assets/image/subject.png'), 'utf8'), 'cutout png');
   const submitted = calls.find((c) => c.path === '/v1/wand/tool/image-cutout');
-  assert.ok(submitted, 'the AI cutout job was submitted');
+  assert.ok(submitted, 'the cutout job was submitted');
   assert.deepEqual(JSON.parse(submitted.body), { image_url: `data:image/png;base64,${b64('png')}`, version: '1.0-flash' });
   assert.ok(calls.some((c) => c.path === '/v1/wand/tool/image-cutout/tasks/cutout-e2e'));
-  await assert.rejects(runGet(root, 'image-cutout', { src: 'small.png', out: 'x' }, { via: 'tokenhub' }), /image-cutout needs --version/);
-  await assert.rejects(runGet(root, 'image-cutout', { src: 'small.png', out: 'x', version: '2.0' }, { via: 'tokenhub' }), /--version is one of 1.0-lite, 1.0-flash/);
+  /* one verb for the job: the tool TokenHub's cut-out once was is no verb now */
+  await assert.rejects(runGet(root, 'image-cutout', { src: 'small.png', out: 'x' }, { via: 'tokenhub' }), /there is no image-cutout/);
 });
 
 test('image-erase and image-beauty: TokenHub erases from or retouches a picture with its prompt and lands it; --prompt is required', async () => {
@@ -1140,6 +1214,64 @@ test('music: TokenHub MiniMax-Music-v3.0 sends the prompt for auto-written lyric
     lyrics_optimizer: true, output_format: 'url', audio_setting: { format: 'mp3' } });
 });
 
+test('music: TokenHub takes the song\'s own words, a track with no voice, the sample rate, the bitrate and an AI mark; a service without them is refused the words', async () => {
+  const root = project();
+  const submitted = () => JSON.parse(calls.filter((c) => c.path === '/v1/wand/minimax-music/generation').at(-1).body);
+  const receipt = JSON.parse(await runGet(root, 'music', { out: 'song', prompt: '独立民谣, 忧郁', lyrics: '[Verse]\\n街灯微亮晚风轻抚\\n[Chorus]\\n推开木门香气弥漫' },
+    { via: 'tokenhub', model: 'minimax-music-v2.6' }));
+  assert.equal(receipt.src, 'assets/audio/music/song.mp3');
+  assert.equal(receipt.model, 'minimax-music-v2.6');
+  assert.deepEqual(submitted(), { model: 'minimax-music-v2.6', prompt: '独立民谣, 忧郁', lyrics: '[Verse]\n街灯微亮晚风轻抚\n[Chorus]\n推开木门香气弥漫',
+    output_format: 'url', audio_setting: { format: 'mp3' } });
+  await runGet(root, 'music', { out: 'piano', prompt: '舒缓的钢琴曲', instrumental: true, 'sample-rate': '44100', bitrate: '256000', watermark: true },
+    { via: 'tokenhub', model: 'minimax-music-v3.0' });
+  assert.deepEqual(submitted(), { model: 'minimax-music-v3.0', prompt: '舒缓的钢琴曲', is_instrumental: true, output_format: 'url',
+    audio_setting: { format: 'mp3', sample_rate: 44100, bitrate: 256000 }, aigc_watermark: true });
+  await runGet(root, 'music', { out: 'loop', prompt: 'lofi beat', 'sample-rate': '32000' }, { via: 'tokenhub' });
+  assert.deepEqual(submitted().audio_setting, { format: 'mp3', sample_rate: 32000 });
+  assert.equal('aigc_watermark' in submitted(), false);
+
+  /* what the guide does not take is refused before anything is sent */
+  const before = calls.length;
+  await assert.rejects(runGet(root, 'music', { out: 'both', prompt: 'pop', lyrics: 'words', instrumental: true }, { via: 'tokenhub' }), /takes no --lyrics/);
+  await assert.rejects(runGet(root, 'music', { out: 'long', prompt: 'pop', lyrics: 'x'.repeat(3501) }, { via: 'tokenhub' }), /takes lyrics of at most 3500 characters/);
+  await assert.rejects(runGet(root, 'music', { out: 'rate', prompt: 'pop', 'sample-rate': '44100.5' }, { via: 'tokenhub' }), /--sample-rate is a whole number from 1 to 1000000/);
+  /* a service that makes music from the prompt alone never sets the person's words aside unsaid */
+  await assert.rejects(runGet(root, 'music', { out: 'other', prompt: 'pop', lyrics: 'words' }, { via: 'elevenlabs' }), /ElevenLabs takes no --lyrics for music/);
+  await assert.rejects(runGet(root, 'music', { out: 'other', prompt: 'pop', instrumental: true }, { via: 'elevenlabs' }), /ElevenLabs takes no --instrumental for music/);
+  await runGet(root, 'music', { out: 'unmarked', prompt: 'pop', watermark: true, 'sample-rate': '44100' }, { via: 'elevenlabs' });
+  assert.ok(calls.slice(before).some((c) => c.path !== '/v1/wand/minimax-music/generation'), 'the sound and the mark are dropped for a service without them, and its track is made');
+});
+
+test('music: TokenHub Mureka-Music goes to the address of how the song is made: its own words (with the voice asked), the prompt alone (with kinds of music), or no voice; v9.5 is asked its length', async () => {
+  const root = project();
+  const sent = () => calls.filter((c) => /^\/v1\/wand\/mureka-music\//.test(c.path)).at(-1);
+  const receipt = JSON.parse(await runGet(root, 'music', { out: 'city', prompt: 'pop, emotional', lyrics: '[Verse]\\nWalking through the city lights', singer: 'female' },
+    { via: 'tokenhub', model: 'mureka-music-v9' }));
+  assert.equal(receipt.model, 'mureka-music-v9');
+  assert.equal(receipt.src, 'assets/audio/music/city.mp3');
+  assert.equal(receipt.dur, 162.63);
+  assert.equal(receipt.traceId, 'trace-mureka-e2e');
+  assert.equal(readFileSync(join(root, 'assets/audio/music/city.mp3')).length, 16000);
+  assert.equal(sent().path, '/v1/wand/mureka-music/generation');
+  assert.deepEqual(JSON.parse(sent().body), { model: 'mureka-music-v9', n: 1, lyrics: '[Verse]\nWalking through the city lights', prompt: 'pop, emotional', gender: 'female' });
+  await runGet(root, 'music', { out: 'hit', prompt: 'a bright summer love song', style: 'pop', sec: '45' }, { via: 'tokenhub', model: 'mureka-music-v9.5' });
+  assert.equal(sent().path, '/v1/wand/mureka-music/easy-generation');
+  assert.deepEqual(JSON.parse(sent().body), { model: 'mureka-music-v9.5', n: 1, prompt: 'a bright summer love song', styles: ['pop'], duration: 45 });
+  await runGet(root, 'music', { out: 'study', prompt: 'lo-fi, cozy', instrumental: true }, { via: 'tokenhub', model: 'mureka-music-v9' });
+  assert.equal(sent().path, '/v1/wand/mureka-music/instrumental-generation');
+  assert.deepEqual(JSON.parse(sent().body), { model: 'mureka-music-v9', n: 1, prompt: 'lo-fi, cozy' });
+
+  /* what the guide does not take is refused before anything is sent */
+  const before = calls.length;
+  await assert.rejects(runGet(root, 'music', { out: 'kind', prompt: 'pop', style: 'disco' }, { via: 'tokenhub', model: 'mureka-music-v9' }), /--style: Mureka-Music-v9 takes these kinds of music: pop, rock/);
+  await assert.rejects(runGet(root, 'music', { out: 'voice', prompt: 'pop', singer: 'soprano' }, { via: 'tokenhub' }), /--singer is one of female, male/);
+  await assert.rejects(runGet(root, 'music', { out: 'long', prompt: 'pop', lyrics: 'x'.repeat(5001) }, { via: 'tokenhub', model: 'mureka-music-v9' }), /takes lyrics of at most 5000 characters/);
+  /* the voice and the kinds of music are hints a service without them goes without, its track made */
+  await runGet(root, 'music', { out: 'novoice', prompt: 'pop', singer: 'male', style: 'jazz' }, { via: 'elevenlabs' });
+  assert.equal(calls.slice(before).filter((c) => /mureka-music/.test(c.path)).length, 0, 'nothing was sent to Mureka');
+});
+
 test('sfx: TokenHub custom-model-ll-se-v2 turns the description and length into an effect, fetches and lands it', async () => {
   const root = project();
   const receipt = JSON.parse(await runGet(root, 'sfx', { out: 'rain', prompt: 'heavy rain on a metal roof', sec: '8' },
@@ -1228,7 +1360,7 @@ test('clone: TokenHub clones a recording into a voice of its own with a spoken p
   assert.equal(voice.language, 'zh');
   assert.equal(voice.status, 'ready');
   assert.equal(voice.preview, 'preview.mp3');
-  assert.deepEqual(voice.models, ['minimax-speech-2.8-hd']);
+  assert.deepEqual(voice.models, ['minimax-speech-2.8-hd'], 'the one speech model the voice was cloned with');
   assert.equal(voice.connection, voiceConnection('tokenhub', 'tokenhub-test-0123456789'));
   assert.deepEqual(readFileSync(join(voiceFolder(voice.uid), 'preview.mp3')), mp3(1.2));
   assert.deepEqual(voice.clone.request, { model: 'minimax-voice-clone', tts_model: 'minimax-speech-2.8-hd', text: 'Hello from my own voice.', output_format: 'url', src: 'assets/upload/me.wav' });
@@ -1295,7 +1427,7 @@ test('design: TokenHub designs a voice from words alone with a preview line, lan
   assert.equal(voice.language, 'zh');
   assert.equal(voice.status, 'ready');
   assert.equal(voice.preview, 'preview.mp3');
-  assert.deepEqual(voice.models, ['minimax-speech-2.8-hd'], 'a designed voice is spoken by the voice-over model, not the design model');
+  assert.deepEqual(voice.models, ['minimax-speech-2.8-hd'], 'a designed voice is spoken by the voice-over model it was made with, not the design model');
   assert.equal(voice.engine, 'minimax');
   assert.equal(voice.connection, voiceConnection('tokenhub', 'tokenhub-test-0123456789'));
   assert.deepEqual(readFileSync(join(voiceFolder(voice.uid), 'preview.mp3')), mp3(1.5));
@@ -1850,7 +1982,7 @@ test('openfilm get: what can be got here, connected, partly or not at all; wrong
       + 'Until then, take what OpenFilm\'s own library has (its verbs are free and need nothing connected), make sound and pictures in code, '
       + 'or use a service the person has a key for (with its API docs), and save them under assets/. '
       + `\`openfilm media get <what> --help\` shows what one kind takes (${media.join(', ')}).\n\n${services()}\n`);
-    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts, sound effects\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), Firecrawl \(web search\), Fish Audio \(voice-over, transcripts\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), TokenHub \(images, video, voice-over, voice changing, voice cloning, voice design, music, sound effects, transcripts, subtitles and watermarks erased, video dubbing and translation, video super-resolution, video transcoding, video color enhancement, video privacy masking, video frame interpolation, image repair, image super-resolution, image outpainting, AI cutouts, image erasing, image retouching\), Volcengine \(video, images, sound effects, music\), Xiaomi MiMo \(voice-over, transcripts\)\. Free, open to everyone, connected with no key: Internet Archive \(video search\), NASA \(image search, video search\), Wikimedia Commons \(image search, video search\)\. In Studio, the OpenFilm logo at the top left opens Settings/);
+    assert.match(services(), /^Media services, each used with the person's own key: Alibaba \(transcripts, sound effects\), Brave Search \(web search\), Cartesia \(voice-over\), Doubao \(voice-over, transcripts\), ElevenLabs \(voice-over, voice changing, sound effects, music, transcripts\), fal\.ai \(images, video, music, sound effects\), Firecrawl \(web search\), Fish Audio \(voice-over, transcripts\), .*, Microsoft Azure \(voice-over\), .*, Tavily \(web search\), TokenHub \(images, video, voice-over, voice changing, voice cloning, voice design, music, sound effects, transcripts, subtitles and watermarks erased, video dubbing and translation, video super-resolution, video transcoding, video color enhancement, video privacy masking, video frame interpolation, vocal and background sound separation, audio noise reduction, image repair, image super-resolution, image outpainting, backgrounds taken out, image erasing, image retouching\), Volcengine \(video, images, sound effects, music\), Xiaomi MiMo \(voice-over, transcripts\)\. Free, open to everyone, connected with no key: Internet Archive \(video search\), NASA \(image search, video search\), Wikimedia Commons \(image search, video search\)\. In Studio, the OpenFilm logo at the top left opens Settings/);
 
     /* partly: what is connected, then one line for the rest with the services that make each, then the services there
        are; never who makes what is connected */

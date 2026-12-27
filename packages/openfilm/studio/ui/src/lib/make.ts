@@ -25,6 +25,12 @@ export interface MakeOptions {
   format?: 'gif' | 'svg'; gifFrames?: number; frameMs?: number; mask?: string; markup?: string;
   /** a voice-over's voice, its id at its service (`openfilm media get tts --voice`) */
   voice?: string;
+  /** a track's voice, for a music model that takes its own words: written from the prompt, the song's own lyrics, or none (an instrumental) */
+  songWords?: 'auto' | 'lyrics' | 'instrumental';
+  /** the song's own lyrics, a line each, when a music node's words are its own */
+  lyrics?: string;
+  /** the voice a song with its own words is sung in, where its model takes one */
+  singer?: 'female' | 'male';
   /** the language a clip is dubbed into (`get dub --lang`), its picture unchanged */
   lang?: 'zh' | 'en';
   /** a clip interpolated to a higher frame rate (`get interpolate --fps`) */
@@ -44,13 +50,19 @@ export interface MakeOptions {
   /** a clip's privacy mask target and effect (`get privacy --target`, `--effect`) */
   target?: 'Face' | 'FacePlate';
   maskEffect?: 'Blur' | 'Mosaic';
-  /** an image tool's settings (`get image-upscale`, `image-outpaint`, `image-cutout`): super-resolution's mode and
-      multiplier or target sides, outpainting's aspect ratio and size, cutout's version */
+  /** the tracks a recording's or a clip's sound is separated into and kept together (`get separate --track`, `--scene`,
+      `--container`, `--codec`, `--sample-rate`): one audio file as long as the input */
+  tracks?: Array<'vocal' | 'background' | 'sound'>;
+  scene?: 'normal' | 'music';
+  container?: 'm4a' | 'mp3' | 'flac' | 'ogg';
+  audioCodec?: 'aac' | 'mp3' | 'ac3' | 'flac';
+  sampleRate?: 32000 | 44100 | 48000;
+  /** an image tool's settings (`get image-upscale`, `image-outpaint`): super-resolution's mode and
+      multiplier or target sides, outpainting's aspect ratio and size */
   scaleMode?: 'percent' | 'aspect' | 'fixed';
   percent?: number;
   width?: number; height?: number; longSide?: number; shortSide?: number;
   aspectRatio?: string;
-  version?: '1.0-lite' | '1.0-flash';
   /** a voice cloned from a recording on the canvas (`get clone`): its private voice (`my:<uid>`, once made) and the
       name it was saved under */
   voiceUid?: string; voiceName?: string;
@@ -96,6 +108,12 @@ export interface ModelSpec {
   workflowAudio?: boolean;
   /** a clip with no length setting (the model takes it in words): no length picker, no `--duration` */
   untimed?: boolean;
+  /** a music model that takes the song's own words (`--lyrics`); without them they are written from the prompt */
+  lyrics?: boolean;
+  /** a music model that makes a track with no voice (`--instrumental`) */
+  instrumental?: boolean;
+  /** a music model that takes the voice a song with its own words is sung in (`--singer` female or male) */
+  singer?: boolean;
   /** a video model that turns a wired-in clip into a new clip of the same motion (`--video`): the clip is the source, not a reference */
   reconstruct?: boolean;
   /** the ways a video model makes clips, when not every way its capabilities suggest */

@@ -483,7 +483,9 @@
         "resolutionUltraShort": "Ultra compression needs an output short side over 480; raise the resolution or leave it empty",
         "fpsRequired": "Enter a target frame rate (whole number 1–120)",
         "fps": "Frame rate must be a whole number from 1 to 120",
-        "bitrate": "Max bitrate must be a whole number from 128 to 35000 kbps"
+        "bitrate": "Max bitrate must be a whole number from 128 to 35000 kbps",
+        "tracks": "Pick a combination the scene keeps: speech keeps one track, background + sound effects or voice + sound effects; music keeps the voice or the accompaniment alone",
+        "audioCodec": "That file format does not take this codec"
       }
     },
     "imageTools": {
@@ -536,17 +538,6 @@
       "needsPicture": "Wire in a picture to extend",
       "none": "Connect a service that extends pictures in Settings → Services"
     },
-    "image-cutout": {
-      "title": "AI cutout",
-      "caption": "Separates the subject from the background into a transparent PNG",
-      "version": "Cutout version",
-      "versionLite": "Basic 1.0-lite",
-      "versionLiteAbout": "Fastest, suited to batches and speed-first work",
-      "versionFlash": "Standard 1.0-flash",
-      "versionFlashAbout": "Balanced quality and speed, for finer edges",
-      "needsPicture": "Wire in a picture to cut out",
-      "none": "Connect a service that cuts out pictures in Settings → Services"
-    },
     "image-erase": {
       "title": "Erase from image",
       "caption": "Describe what to remove; AI finds it, erases it and fills in the background",
@@ -572,6 +563,51 @@
       "fps120": "120 fps",
       "needsClip": "Wire in a clip to interpolate",
       "none": "Connect a service that interpolates frames in Settings → Services"
+    },
+    "separate": {
+      "title": "Vocal and background separation",
+      "caption": "Keeps the voice, the background sound or the sound effects of a recording or a clip's sound as one audio file",
+      "needsInput": "Wire in a recording or a clip to separate",
+      "none": "Connect a service that separates a voice from background sound in Settings → Services",
+      "tracks": "Tracks to keep",
+      "tracksHint": "More than one can be picked: background + sound effects leaves the voice out, voice + sound effects leaves the background music out. Each run makes one audio file; run it again for another combination.",
+      "track": {
+        "vocal": "Voice",
+        "background": "Background",
+        "sound": "Sound effects"
+      },
+      "trackAbout": {
+        "vocal": "Speech or singing",
+        "background": "Background sound or accompaniment",
+        "sound": "Speech scenes only"
+      },
+      "scene": "Scene",
+      "sceneNames": {
+        "normal": "Speech",
+        "music": "Music"
+      },
+      "sceneAbout": {
+        "normal": "A speaking voice apart from background sound and effects",
+        "music": "A sung voice apart from its accompaniment; one of the two alone"
+      },
+      "container": "File format",
+      "codec": "Codec",
+      "sampleRate": "Sample rate",
+      "sampleRateHint": "44100 Hz is the default",
+      "sampleRates": {
+        "32000": "32000 Hz",
+        "44100": "44100 Hz (default)",
+        "48000": "48000 Hz"
+      },
+      "file": "Output",
+      "run": "Separate"
+    },
+    "denoise": {
+      "title": "Audio noise reduction",
+      "caption": "Takes device hiss and environmental noise out of a recording or a clip's sound, keeping the voice, as one audio file",
+      "needsInput": "Wire in a recording or a clip to denoise",
+      "none": "Connect a service that reduces audio noise in Settings → Services",
+      "run": "Denoise"
     },
     "clone": {
       "title": "Clone voice",
@@ -777,9 +813,6 @@
       "backgroundAuto": "Auto",
       "backgroundNone": "Transparent",
       "by": "Added by {agent}",
-      "count": "How many",
-      "countOthers": "×{n}",
-      "countPictures": "×{n}",
       "default": "{name} (Settings)",
       "earlier": "Earlier version",
       "empty": "Nothing made yet",
@@ -801,6 +834,26 @@
       "image": "Image",
       "later": "Later version",
       "length": "Length",
+      "lyrics": "Lyrics",
+      "lyricsHint": "The song's words, a line each; [Verse], [Chorus] and the like mark its parts. A note wired in is sung after them.",
+      "lyricsPlaceholder": "[Verse]\nWrite the song's words here, a line each\n\n[Chorus]\n…",
+      "mode": "Mode",
+      "modeNames": {
+        "auto": "Lyrics from the prompt",
+        "instrumental": "No voice",
+        "lyrics": "Own lyrics"
+      },
+      "modeAbout": {
+        "auto": "The service writes the words from the prompt",
+        "instrumental": "Music only, with nothing sung",
+        "lyrics": "The words you write or wire in, as they are"
+      },
+      "promptHint": "the music: style, mood, scene; at most {n} characters",
+      "promptTitle": "Prompt",
+      "singer": "Voice",
+      "singerAny": "Any",
+      "singerFemale": "Female",
+      "singerMale": "Male",
       "making": "Making…",
       "model": "Model",
       "music": "Music",
@@ -1076,10 +1129,11 @@
         "color": "Enhance color",
         "privacy": "Mask for privacy",
         "interpolate": "Frame interpolation",
+        "separate": "Vocal and background separation",
+        "denoise": "Audio noise reduction",
         "image-repair": "Image repair",
         "image-upscale": "Upscale image",
         "image-outpaint": "AI outpainting",
-        "image-cutout": "AI cutout",
         "image-erase": "Erase from image",
         "image-beauty": "Retouch portrait"
       },

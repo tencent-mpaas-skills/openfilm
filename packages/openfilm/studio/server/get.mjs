@@ -75,8 +75,10 @@ import { mediaInput } from './media-input.mjs';
  * An option: `value` names what it takes in the help (none: a switch). `path`: a project file it names, which must be
  * a recording (`speech`) or a picture. `optIn`: listed, and passed on, only while the provider that serves the verb
  * says it takes it (its `takes`, providers/contract.mjs); for every other provider it is neither shown nor sent.
+ * `mustTake`: an opt-in option that is refused, not quietly dropped, when given and the provider serving the verb does
+ * not take it (words the person wrote for the track are never set aside unsaid).
  * @typedef {{ value?: string, required?: boolean, repeat?: boolean | 'many', choices?: string[], min?: number, max?: number,
- *   integer?: boolean, default?: string | number, alias?: string, path?: 'speech' | 'picture' | 'clip' | 'file', optIn?: boolean }} Option
+ *   integer?: boolean, default?: string | number, alias?: string, path?: 'speech' | 'picture' | 'clip' | 'file', optIn?: boolean, mustTake?: boolean }} Option
  * @typedef {{ help: string, dir?: string, timeoutSec: number, options: Record<string, Option> }} VerbSpec
  */
 
@@ -135,9 +137,16 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
     options: { out, prompt, sec: { value: 'seconds', min: 0.5, max: 22 } },
   },
   music: {
-    help: 'Music. Returns src and its measured dur. --sec is a request and the track is often longer: play the part you need with a media fragment on the clip\'s src (#t=in,out). May use credits from the selected service. If it fails, tell the person before trying again or switching services.',
+    help: 'Music. Returns src and its measured dur. --sec is a request and the track is often longer: play the part you need with a media fragment on the clip\'s src (#t=in,out). Some services take more (shown while they serve it): --lyrics, the song\'s own words, a line each, with structure tags like [Verse] and [Chorus]; without them the words are written from --prompt, and --instrumental makes a track with no voice at all; --singer female or male, the voice a song with its own words is sung in; --style, one or more of the service\'s kinds of music, with the words written from the prompt; --sample-rate in Hz and --bitrate in bps for its sound; --watermark to have the service mark the file as AI-generated. May use credits from the selected service. If it fails, tell the person before trying again or switching services.',
     dir: 'assets/audio/music', timeoutSec: 300,
-    options: { out, prompt, sec: { value: 'seconds', min: 3, max: 300 } },
+    options: { out, prompt, sec: { value: 'seconds', min: 3, max: 300 },
+      lyrics: { value: 'the words of the song, a line each', optIn: true, mustTake: true },
+      instrumental: { optIn: true, mustTake: true },
+      singer: { value: 'female|male', optIn: true, choices: ['female', 'male'] },
+      style: { value: 'a kind of music', optIn: true, repeat: 'many' },
+      'sample-rate': { value: 'Hz', optIn: true, integer: true, min: 1, max: 1_000_000 },
+      bitrate: { value: 'bps', optIn: true, integer: true, min: 1, max: 100_000_000 },
+      watermark: { optIn: true } },
   },
   asr: {
     help: 'Transcribe a recording in the project. Returns a preview of the text and its transcript: a WebVTT of the whole text in pause-separated cues, each labeled with the pause before it; cut only in pauses of 0.12 s or more. What is transcribed already is not done again (--force redoes a recording; synthesized speech never needs it).',
@@ -145,8 +154,8 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
     options: { src: { value: 'path', required: true, path: 'speech' }, force: {} },
   },
   cutout: {
-    help: 'Take the background out of a picture in the project: the same picture as a PNG, what it is of kept and the rest transparent. Returns its path and size.',
-    dir: 'assets/image', timeoutSec: 300,
+    help: 'Take the background out of a picture in the project: the same picture as a PNG, what it is of kept and the rest transparent. Made on this computer (free, the picture not uploaded), by OpenFilm\'s service, or by a service that makes it with its models (TokenHub: 1.0-Lite, basic and fastest, or 1.0-Flash, standard) -- the model chosen in Studio\'s Settings → Services. Returns its path and size. A service may use credits and take some time.',
+    dir: 'assets/image', timeoutSec: 3600,
     options: { src: { value: 'path', required: true, path: 'picture' }, out },
   },
   erase: {
@@ -191,6 +200,29 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
     options: { src: { value: 'path', required: true, path: 'clip' }, out, fps: { value: 'fps', required: true, min: 1, max: 120, integer: true },
       resolution: { value: '宽x高' }, codec: { value: 'codec' }, 'max-video-bitrate': { value: 'kbps', min: 128, max: 35000, integer: true } },
   },
+  separate: {
+    help: 'Separate the voice from the background sound of a recording or of a video\'s sound in the project: the tracks asked for are kept together as one audio file, as long as the input. '
+      + '--src a sound or video file of the project. --track the tracks to keep: vocal (a speaking or singing voice, the default), background (the background sound or accompaniment) or sound (sound effects); '
+      + 'more than one by giving --track twice or as "background+sound": background+sound keeps everything but the voice, vocal+sound everything but the background music. '
+      + '--scene normal (the default: speech and background sound) or music (a sung voice and its accompaniment, which keeps vocal or background alone). '
+      + '--container m4a (the default), mp3, flac or ogg; --codec aac (the default; an m4a file also takes mp3 or ac3, an mp3 file is mp3, flac and ogg files are flac); --sample-rate 32000, 44100 (the default) or 48000. '
+      + 'Returns src and dur. One run keeps one combination of tracks: run it again for another. May use credits from the selected service and take minutes.',
+    dir: 'assets/audio/separate', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'speech' }, out,
+      track: { value: 'track', repeat: 'many', choices: ['vocal', 'background', 'sound'], default: 'vocal' },
+      scene: { value: 'scene', choices: ['normal', 'music'] }, container: { value: 'container', choices: ['m4a', 'mp3', 'flac', 'ogg'] },
+      codec: { value: 'codec', choices: ['aac', 'mp3', 'ac3', 'flac'] }, 'sample-rate': { value: 'rate', choices: ['32000', '44100', '48000'] } },
+  },
+  denoise: {
+    help: 'Remove the noise from a recording or from a video\'s sound in the project: device hiss and environmental noise taken out, the voice kept and made clearer, as one audio file as long as the input. '
+      + '--src a sound or video file of the project; how much is removed is decided by the service. '
+      + '--container m4a (the default), mp3, flac or ogg; --codec aac (the default; an m4a file also takes mp3 or ac3, an mp3 file is mp3, flac and ogg files are flac); --sample-rate 32000, 44100 (the default) or 48000. '
+      + 'Returns src and dur. May use credits from the selected service and take minutes.',
+    dir: 'assets/audio/denoise', timeoutSec: 3600,
+    options: { src: { value: 'path', required: true, path: 'speech' }, out,
+      container: { value: 'container', choices: ['m4a', 'mp3', 'flac', 'ogg'] },
+      codec: { value: 'codec', choices: ['aac', 'mp3', 'ac3', 'flac'] }, 'sample-rate': { value: 'rate', choices: ['32000', '44100', '48000'] } },
+  },
   'image-repair': {
     help: 'Repair a picture in the project: scratches, stains, noise, blur and other defects are found and restored by the model, with nothing to set. Takes a picture of the project; returns the repaired picture\'s path and size. May use credits from the selected service and take some time.',
     dir: 'assets/image', timeoutSec: 3600,
@@ -210,11 +242,6 @@ export const VERBS = /** @type {Record<string, VerbSpec>} */ ({
     options: { src: { value: 'path', required: true, path: 'picture' }, out,
       'aspect-ratio': { value: 'ratio', choices: ['1:1', '3:2', '2:3', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] },
       width: { value: 'n', min: 128, max: 4096, integer: true }, height: { value: 'n', min: 128, max: 4096, integer: true } },
-  },
-  'image-cutout': {
-    help: 'Take the background out of a picture in the project with AI cutout: the subject is separated with natural edges as a transparent PNG. --version 1.0-lite (basic, fastest) or 1.0-flash (standard, quality and speed balanced). Takes a picture of the project; returns the cut-out picture\'s path and size. May use credits from the selected service and take some time.',
-    dir: 'assets/image', timeoutSec: 3600,
-    options: { src: { value: 'path', required: true, path: 'picture' }, out, version: { value: 'version', required: true, choices: ['1.0-lite', '1.0-flash'] } },
   },
   'image-erase': {
     help: 'Erase something from a picture in the project described in words: the model finds it, removes it and fills in the background. --prompt what to erase, such as "擦除画面右下角的水印" (required; name the kind of thing — text, watermark, logo or object — and roughly where it is). Takes a picture of the project; returns the erased picture\'s path and size. May use credits from the selected service and take some time.',
@@ -292,7 +319,7 @@ const makers = (verb) => {
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0] ?? 'no service here makes it yet';
 };
 /* Starting another paid take while a matching request is pending is an explicit choice. */
-for (const kind of ['tts', 'sts', 'clone', 'design', 'sfx', 'music', 'image', 'video', 'cutout', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty', 'asr']) VERBS[kind].options.fresh = {};
+for (const kind of ['tts', 'sts', 'clone', 'design', 'sfx', 'music', 'image', 'video', 'cutout', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'separate', 'denoise', 'image-repair', 'image-upscale', 'image-outpaint', 'image-erase', 'image-beauty', 'asr']) VERBS[kind].options.fresh = {};
 
 /** What is not connected here, which services make each, and where the person connects one. @param {string[]} verbs */
 const notConnected = (verbs) => `Not connected here: ${verbs.map((v) => `${v} (${makers(v)})`).join(', ')}. `
@@ -320,7 +347,7 @@ const NO_OWN_SERVICES = 'The person has added no services of their own. In Studi
 
 /** Each kind of media, in words (finding voices is part of voice-over). */
 const WORDS = /** @type {Record<string, string>} */ ({
-  tts: 'voice-over', sts: 'voice changing', clone: 'voice cloning', design: 'voice design', music: 'music', sfx: 'sound effects', asr: 'transcripts', cutout: 'backgrounds taken out', erase: 'subtitles and watermarks erased', dub: 'video dubbing and translation', enhance: 'video super-resolution', transcode: 'video transcoding', color: 'video color enhancement', privacy: 'video privacy masking', interpolate: 'video frame interpolation', 'image-repair': 'image repair', 'image-upscale': 'image super-resolution', 'image-outpaint': 'image outpainting', 'image-cutout': 'AI cutouts', 'image-erase': 'image erasing', 'image-beauty': 'image retouching', image: 'images', 'image-search': 'image search', 'video-search': 'video search',
+  tts: 'voice-over', sts: 'voice changing', clone: 'voice cloning', design: 'voice design', music: 'music', sfx: 'sound effects', asr: 'transcripts', cutout: 'backgrounds taken out', erase: 'subtitles and watermarks erased', dub: 'video dubbing and translation', enhance: 'video super-resolution', transcode: 'video transcoding', color: 'video color enhancement', privacy: 'video privacy masking', interpolate: 'video frame interpolation', separate: 'vocal and background sound separation', denoise: 'audio noise reduction', 'image-repair': 'image repair', 'image-upscale': 'image super-resolution', 'image-outpaint': 'image outpainting', 'image-erase': 'image erasing', 'image-beauty': 'image retouching', image: 'images', 'image-search': 'image search', 'video-search': 'video search',
   video: 'video', translate: 'subtitle translation', 'web-search': 'web search',
 });
 /**
@@ -759,7 +786,9 @@ export async function runGet(root, verb, given, { via, model, yes = false, ask, 
 
   /* an opt-in option goes only to a provider that takes it: for any other it is dropped, and its request is as before */
   for (const [name, option] of Object.entries(VERBS[verb].options)) {
-    if (option.optIn && !takes(provider, verb, name)) delete args[name];
+    if (!option.optIn || takes(provider, verb, name)) continue;
+    if (args[name] !== undefined && option.mustTake) throw usage(`${provider.name} takes no --${name} for ${verb}: it makes music from --prompt alone.`);
+    delete args[name];
   }
 
   if (verb === 'sts' && sampleOf && provider.id !== 'openfilm' && !provider.clones) {
@@ -1070,7 +1099,7 @@ export async function recoverRuns(root, { made, signal } = {}) {
  * TokenHub a clip or picture worked on by its video or image tools).
  * @type {Map<string, string[] | null>}
  */
-const RESUMABLE = new Map([['fal', null], ['openrouter', null], ['volcengine', null], ['google', ['video']], ['dashscope', ['asr', 'sfx']], ['tokenhub', ['erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty']]]);
+const RESUMABLE = new Map([['fal', null], ['openrouter', null], ['volcengine', null], ['google', ['video']], ['dashscope', ['asr', 'sfx']], ['tokenhub', ['erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'separate', 'denoise', 'image-repair', 'image-upscale', 'image-outpaint', 'image-erase', 'image-beauty', 'cutout']]]);
 const resumable = (/** @type {string} */ id, /** @type {string} */ verb) => RESUMABLE.has(id) && (RESUMABLE.get(id)?.includes(verb) ?? true);
 
 /** A key's short, one-way tag: a record is the key's, without the key written anywhere. @param {string} key */

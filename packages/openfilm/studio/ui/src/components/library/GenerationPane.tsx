@@ -68,7 +68,9 @@ function GenerationForm({ kind, actions }: { kind: GenerationKind; actions: Gene
   const voiceId = voiceOptions.find((v) => v.id === voice)?.id ?? voiceOptions[0]?.id ?? (voice.trim() || undefined);
   const ratios: readonly string[] = selected?.spec?.ratios?.filter((r) => /^\d+:\d+$/.test(r)) ?? (kind === 'video' ? VIDEO_RATIOS : IMAGE_RATIOS);
   const shape = ratios.includes(ratio) ? ratio : ratios[0];
-  const limits = kind === 'video' || kind === 'music' || kind === 'sound' ? MAKE_SECONDS[kind === 'sound' ? 'sfx' : kind] : undefined;
+  /* a music model with no length setting (MiniMax-Music: a track is as long as it makes it) is offered no length, and asked for none */
+  const timed = !(kind === 'music' && selected?.spec?.untimed);
+  const limits = timed && (kind === 'video' || kind === 'music' || kind === 'sound') ? MAKE_SECONDS[kind === 'sound' ? 'sfx' : kind] : undefined;
   const lengths = limits ? selected?.spec?.only?.length ? selected.spec.only
     : [...new Set([selected?.spec?.seconds?.[0] ?? limits.min, limits.default, 5, 10, 15, 30, 60, selected?.spec?.seconds?.[1] ?? limits.max])]
       .filter((n) => n >= (selected?.spec?.seconds?.[0] ?? limits.min) && n <= (selected?.spec?.seconds?.[1] ?? limits.max)).sort((a, b) => a - b)

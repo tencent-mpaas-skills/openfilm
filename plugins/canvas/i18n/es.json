@@ -483,7 +483,9 @@
         "resolutionUltraShort": "La compresión extrema necesita un lado corto de salida mayor de 480; sube la resolución o déjala vacía",
         "fpsRequired": "Indica una tasa de fotogramas objetivo (entero 1–120)",
         "fps": "La tasa de fotogramas debe ser un entero de 1 a 120",
-        "bitrate": "El bitrate máximo debe ser un entero de 128 a 35000 kbps"
+        "bitrate": "El bitrate máximo debe ser un entero de 128 a 35000 kbps",
+        "tracks": "Elige una combinación que la escena admita: habla admite una pista, fondo + efectos o voz + efectos; música admite solo la voz o el acompañamiento",
+        "audioCodec": "Ese formato de archivo no admite este códec"
       }
     },
     "imageTools": {
@@ -536,17 +538,6 @@
       "needsPicture": "Conecta una imagen para extender",
       "none": "Conecta un servicio que extienda imágenes en Ajustes → Servicios"
     },
-    "image-cutout": {
-      "title": "Recorte con IA",
-      "caption": "Separa el sujeto del fondo y lo entrega como PNG transparente",
-      "version": "Versión del recorte",
-      "versionLite": "Básica 1.0-lite",
-      "versionLiteAbout": "La más rápida; ideal para lotes y priorizar el tiempo",
-      "versionFlash": "Estándar 1.0-flash",
-      "versionFlashAbout": "Equilibrio entre calidad y velocidad; para bordes más precisos",
-      "needsPicture": "Conecta una imagen para recortar",
-      "none": "Conecta un servicio que recorte fondos en Ajustes → Servicios"
-    },
     "image-erase": {
       "title": "Borrar de la imagen",
       "caption": "Describe en palabras qué quitar; la IA lo localiza, lo borra y rellena el fondo",
@@ -572,6 +563,51 @@
       "fps120": "120 fps",
       "needsClip": "Conecta un clip para interpolar",
       "none": "Conecta un servicio que interpole fotogramas en Ajustes → Servicios"
+    },
+    "separate": {
+      "title": "Separación de voz y fondo",
+      "caption": "Conserva la voz, el sonido de fondo o los efectos de una grabación o del sonido de un clip como un solo archivo de audio",
+      "needsInput": "Conecta una grabación o un clip para separar",
+      "none": "Conecta un servicio que separe la voz del sonido de fondo en Ajustes → Servicios",
+      "tracks": "Pistas que se conservan",
+      "tracksHint": "Se pueden elegir varias: fondo + efectos deja fuera la voz; voz + efectos deja fuera la música de fondo. Cada ejecución crea un archivo de audio; repítela para otra combinación.",
+      "track": {
+        "vocal": "Voz",
+        "background": "Fondo",
+        "sound": "Efectos"
+      },
+      "trackAbout": {
+        "vocal": "Habla o canto",
+        "background": "Sonido de fondo o acompañamiento",
+        "sound": "Solo en escenas de habla"
+      },
+      "scene": "Escena",
+      "sceneNames": {
+        "normal": "Habla",
+        "music": "Música"
+      },
+      "sceneAbout": {
+        "normal": "Una voz hablada separada del sonido de fondo y los efectos",
+        "music": "Una voz cantada separada de su acompañamiento; solo una de las dos"
+      },
+      "container": "Formato de archivo",
+      "codec": "Códec",
+      "sampleRate": "Frecuencia de muestreo",
+      "sampleRateHint": "44100 Hz es el valor predeterminado",
+      "sampleRates": {
+        "32000": "32000 Hz",
+        "44100": "44100 Hz (predeterminado)",
+        "48000": "48000 Hz"
+      },
+      "file": "Salida",
+      "run": "Separar"
+    },
+    "denoise": {
+      "title": "Reducción de ruido de audio",
+      "caption": "Quita el ruido del equipo y del ambiente de una grabación o del sonido de un clip, conservando la voz, como un solo archivo de audio",
+      "needsInput": "Conecta una grabación o un clip para reducir el ruido",
+      "none": "Conecta un servicio que reduzca el ruido de audio en Ajustes → Servicios",
+      "run": "Reducir ruido"
     },
     "clone": {
       "title": "Clonar voz",
@@ -777,9 +813,6 @@
       "backgroundAuto": "Automático",
       "backgroundNone": "Transparente",
       "by": "Añadido por {agent}",
-      "count": "Cuántos",
-      "countOthers": "×{n}",
-      "countPictures": "×{n}",
       "default": "{name} (Ajustes)",
       "earlier": "Versión anterior",
       "empty": "Aún no se ha creado nada",
@@ -801,6 +834,26 @@
       "image": "Imagen",
       "later": "Versión siguiente",
       "length": "Duración",
+      "lyrics": "Letra",
+      "lyricsHint": "Las palabras de la canción, una línea cada una; [Verse], [Chorus] y similares marcan sus partes. Una nota conectada se canta después de ellas.",
+      "lyricsPlaceholder": "[Verse]\nEscribe aquí las palabras de la canción, una línea cada una\n\n[Chorus]\n…",
+      "mode": "Modo",
+      "modeNames": {
+        "auto": "Letra a partir del prompt",
+        "instrumental": "Sin voz",
+        "lyrics": "Letra propia"
+      },
+      "modeAbout": {
+        "auto": "El servicio escribe las palabras a partir del prompt",
+        "instrumental": "Solo música, sin nada cantado",
+        "lyrics": "Las palabras que escribes o conectas, tal cual"
+      },
+      "promptHint": "la música: estilo, ánimo, escena; como máximo {n} caracteres",
+      "promptTitle": "Prompt",
+      "singer": "Voz",
+      "singerAny": "Cualquiera",
+      "singerFemale": "Femenina",
+      "singerMale": "Masculina",
       "making": "Creando…",
       "model": "Modelo",
       "music": "Música",
@@ -1076,10 +1129,11 @@
         "color": "Mejorar color",
         "privacy": "Censurar por privacidad",
         "interpolate": "Interpolar fotogramas",
+        "separate": "Separación de voz y fondo",
+        "denoise": "Reducción de ruido de audio",
         "image-repair": "Reparar imagen",
         "image-upscale": "Ampliar imagen",
         "image-outpaint": "Expansión con IA",
-        "image-cutout": "Recorte con IA",
         "image-erase": "Borrar de la imagen",
         "image-beauty": "Retocar retrato"
       },

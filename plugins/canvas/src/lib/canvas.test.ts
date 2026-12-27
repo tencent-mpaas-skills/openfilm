@@ -154,12 +154,15 @@ test('the presets that say themselves how a node is made are one list: the panel
   for (const preset of [undefined, '', 'cogito', 'veo', 'sora']) assert.equal(isOwnPreset(preset), false, String(preset));
 });
 
-test('an image tool node keeps its settings (scaleMode, percent, width, height, longSide, shortSide, aspectRatio, version) and drops invalid ones', () => {
+test('an image tool node keeps its settings (scaleMode, percent, width, height, longSide, shortSide, aspectRatio) and drops invalid ones', () => {
   const read = (preset: string, opts: Record<string, unknown>) => readCanvasDoc({ nodes: [{ id: 'm', x: 0, y: 0, make: 'image', prompt: '', preset, opts }], edges: [] }).nodes[0];
   assert.deepEqual(read('image-upscale', { scaleMode: 'aspect', percent: 2.5, longSide: 2560, shortSide: 1440 })?.opts,
     { scaleMode: 'aspect', percent: 2.5, longSide: 2560, shortSide: 1440 });
   assert.deepEqual(read('image-outpaint', { aspectRatio: '16:9', width: 1920, height: 1080 })?.opts, { aspectRatio: '16:9', width: 1920, height: 1080 });
-  assert.deepEqual(read('image-cutout', { version: '1.0-flash' })?.opts, { version: '1.0-flash' });
+  /* a board saved while TokenHub's cut-out was a tool of its own: the node is the cut-out node now, without the tool's settings */
+  const old = readCanvasDoc({ nodes: [{ id: 'm', x: 0, y: 0, make: 'image', prompt: '', preset: 'image-cutout', opts: { version: '1.0-flash' } }], edges: [] }).nodes[0];
+  assert.equal(old?.preset, 'cutout');
+  assert.equal(old?.opts, undefined);
   assert.equal(read('image-upscale', { scaleMode: 'auto', percent: '2', version: '2.0' })?.opts, undefined);
 });
 
@@ -587,6 +590,44 @@ test('ComfyUI audio keeps the workflow voice and duration when switching models'
   assert.deepEqual(makeRequest(speech, [], 'intro', { workflowAudio: true }).args, { out: 'intro', text: 'Welcome' });
   assert.equal(makeRequest(speech, [], 'intro').args.voice, 'other-service');
   assert.deepEqual(makeRequest({ ...base, make: 'music' }, [], 'theme', { workflowAudio: true }).args, { out: 'theme', prompt: 'Welcome' });
+});
+
+test('a music model with no length setting is asked for none, and takes the song\'s own words or no voice as its spec says', () => {
+  const minimax = { untimed: true, promptMax: 2000, lyrics: true, instrumental: true };
+  const node = { id: 'm', x: 0, y: 0, make: 'music' as const, prompt: '独立民谣, 忧郁', opts: { sec: 60 } };
+  /* the length remembered on the node is not sent: a track is as long as the model makes it */
+  assert.deepEqual(makeRequest(node, [], 'theme', minimax).args, { out: 'theme', prompt: '独立民谣, 忧郁' });
+  assert.equal(makeRequest(node, [], 'theme').args.sec, '60', 'a model that says nothing keeps the length asked');
+  /* own lyrics: the note wired in is the song, not the prompt; the words written on the node are added after it */
+  const note = { from: 'n', edge: 'e', text: '[Verse]\n街灯微亮晚风轻抚' };
+  const own = makeRequest({ ...node, opts: { songWords: 'lyrics' as const, lyrics: '[Chorus]\n推开木门香气弥漫' } }, [note], 'song', minimax);
+  assert.deepEqual(own.args, { out: 'song', prompt: '独立民谣, 忧郁', lyrics: '[Verse]\n街灯微亮晚风轻抚\n\n[Chorus]\n推开木门香气弥漫' });
+  assert.deepEqual(makeRequest({ ...node, opts: { songWords: 'lyrics' } }, [note], 'song', minimax).args, { out: 'song', prompt: '独立民谣, 忧郁', lyrics: '[Verse]\n街灯微亮晚风轻抚' });
+  assert.deepEqual(makeRequest({ ...node, opts: { songWords: 'lyrics', lyrics: '[Chorus]\n推开木门香气弥漫' } }, [], 'song', minimax).args, { out: 'song', prompt: '独立民谣, 忧郁', lyrics: '[Chorus]\n推开木门香气弥漫' });
+  const none = makeRequest({ ...node, opts: { songWords: 'lyrics' } }, [], 'song', minimax);
+  assert.match(none.error ?? '', /needs the song's words/);
+  assert.equal('lyrics' in none.args, false);
+  /* no voice: the notes wired in still describe the music, as they do when the words are written from the prompt */
+  const quiet = makeRequest({ ...node, opts: { songWords: 'instrumental' } }, [note], 'piano', minimax);
+  assert.deepEqual(quiet.args, { out: 'piano', prompt: '[Verse]\n街灯微亮晚风轻抚\n\n独立民谣, 忧郁', instrumental: 'true' });
+  /* the voice it is sung in, where the model takes one (Mureka): a song with its own words only */
+  const mureka = { ...minimax, promptMax: 1024, singer: true };
+  assert.deepEqual(makeRequest({ ...node, opts: { songWords: 'lyrics', lyrics: 'words', singer: 'female' } }, [], 'song', mureka).args, { out: 'song', prompt: '独立民谣, 忧郁', lyrics: 'words', singer: 'female' });
+  assert.equal('singer' in makeRequest({ ...node, opts: { songWords: 'lyrics', lyrics: 'words', singer: 'male' } }, [], 'song', minimax).args, false, 'a model that takes no voice is not asked for one');
+  assert.equal('singer' in makeRequest({ ...node, opts: { songWords: 'instrumental', singer: 'male' } }, [], 'piano', mureka).args, false, 'nor is a track with no voice');
+  /* what the model does not take is neither asked for nor sent */
+  assert.deepEqual(makeRequest({ ...node, opts: { songWords: 'instrumental', lyrics: 'words', sec: 60 } }, [note], 'piano', { lyrics: true }).args, { out: 'piano', prompt: '[Verse]\n街灯微亮晚风轻抚\n\n独立民谣, 忧郁', sec: '60' });
+  assert.deepEqual(makeRequest({ ...node, opts: { songWords: 'lyrics', lyrics: 'words' } }, [], 'piano', { untimed: true }).args, { out: 'piano', prompt: '独立民谣, 忧郁' });
+  /* the prompt's cap, as the guide's */
+  const long = makeRequest({ ...node, prompt: 'x'.repeat(2001) }, [], 'long', minimax);
+  assert.match(long.error ?? '', /takes prompts of at most 2000 characters; this one has 2001/);
+  /* a saved board keeps the song's words, and they stay with music alone */
+  const read = readCanvasDoc({ nodes: [{ id: 'm', x: 0, y: 0, make: 'music', prompt: 'p', opts: { songWords: 'lyrics', lyrics: '[Verse]\nwords' } }], edges: [] }).nodes[0];
+  assert.deepEqual(read.opts, { songWords: 'lyrics', lyrics: '[Verse]\nwords' });
+  const switched = switchSound({ songWords: 'lyrics', lyrics: 'words', sec: 20 }, 'music', 'sfx');
+  assert.deepEqual(switched, { sec: 20 });
+  assert.deepEqual(switchSound({ songWords: 'instrumental' }, 'sfx', 'music'), { songWords: 'instrumental' }, 'back on music, the way it was asked is kept');
+  assert.deepEqual(switchSound({ songWords: 'instrumental', sec: 20 }, 'music', 'music'), { songWords: 'instrumental', sec: 20 });
 });
 
 

@@ -13,7 +13,8 @@
  *   sfx           sound effect                 --out --prompt --sec
  *   music         music                        --out --prompt --sec
  *   asr           transcribe a project file    --src --force
- *   cutout        a picture's background out   --src --out
+ *   cutout        a picture's background out   --src --out (Local services, OpenFilm's service or a
+ *                                               service that makes it, each with its models)
  *   erase         subtitles or a watermark     --src --out
  *                 erased from a video clip
  *   dub           a video clip dubbed into     --src --out --lang
@@ -27,10 +28,11 @@
  *   privacy       faces or plates masked in a   --src --out --target --effect
  *                 clip
  *   interpolate   a clip's frame rate raised    --src --out --fps --resolution --codec --max-video-bitrate
+ *   separate      a voice kept, the rest gone  --src --out --track --scene --container --codec --sample-rate
+ *   denoise       the noise gone, the voice kept --src --out --container --codec --sample-rate
  *   image-repair  a picture's defects repaired  --src --out
  *   image-upscale a picture made larger         --src --out --mode --percent --width --height --long-side --short-side
  *   image-outpaint a picture extended outward   --src --out --aspect-ratio --width --height
- *   image-cutout  a picture's background out    --src --out --version
  *   image-erase   something erased from a       --src --out --prompt
  *                 picture by prompt
  *   image-beauty  a portrait retouched by       --src --out --prompt
@@ -48,7 +50,7 @@
  */
 
 /**
- * @typedef {'voice' | 'tts' | 'sts' | 'clone' | 'design' | 'sfx' | 'music' | 'asr' | 'cutout' | 'erase' | 'dub' | 'enhance' | 'transcode' | 'color' | 'privacy' | 'interpolate' | 'image-repair' | 'image-upscale' | 'image-outpaint' | 'image-cutout' | 'image-erase' | 'image-beauty' | 'image-search' | 'video-search' | 'image' | 'video' | 'translate' | 'web-search' | 'web-fetch'} Verb
+ * @typedef {'voice' | 'tts' | 'sts' | 'clone' | 'design' | 'sfx' | 'music' | 'asr' | 'cutout' | 'erase' | 'dub' | 'enhance' | 'transcode' | 'color' | 'privacy' | 'interpolate' | 'separate' | 'denoise' | 'image-repair' | 'image-upscale' | 'image-outpaint' | 'image-erase' | 'image-beauty' | 'image-search' | 'video-search' | 'image' | 'video' | 'translate' | 'web-search' | 'web-fetch'} Verb
  */
 
 /**
@@ -139,7 +141,11 @@
  * `ratios`, its shapes; `seconds`, a clip's lengths (a range in whole seconds) or `only` some; `refs`, the most pictures
  * it is made from (`--ref` for a picture, `--input-reference` for a clip; 0: none); `frames`, a clip from a first (and
  * last) frame, or just a first frame (optional or required); `untimed`, a clip with no length setting (the canvas
- * hides its length picker and sends no `--duration`); `reconstruct`, a video model that turns a wired-in clip into a
+ * hides its length picker and sends no `--duration`; a music model with no length setting too, as MiniMax-Music's);
+ * `lyrics`, a music model that takes the song's own words (`--lyrics`; the canvas offers them, else they are written
+ * from the prompt); `instrumental`, a music model that makes a track with no voice (`--instrumental`); `singer`, a
+ * music model that takes the voice a song with its own words is sung in (`--singer`); `reconstruct`,
+ * a video model that turns a wired-in clip into a
  * new clip of the same motion (WAND-Vega-Previs Pro's video-to-white-model), the clip used as the source, not a
  * reference; `qualities`, a picture's `--quality`, the finest last;
  * `needs`, a clip made only from another clip (`--video`) or a recording spoken (`--audio`); `voice`, a clip that also takes a recording of whose voice speaks in it
@@ -161,6 +167,9 @@
  * @typedef {{
  *   workflowAudio?: boolean,
  *   untimed?: boolean,
+ *   lyrics?: boolean,
+ *   instrumental?: boolean,
+ *   singer?: boolean,
  *   reconstruct?: boolean,
  *   modes?: ('text' | 'omni' | 'first' | 'firstLast' | 'refs')[],
  *   byMode?: Partial<Record<'text' | 'omni' | 'first' | 'firstLast' | 'refs', ModeSpec>>,

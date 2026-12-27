@@ -2,9 +2,11 @@
 /**
  * Tencent Cloud TokenHub with the person's own key: WAND-Vega, Hy-Image, Vidu, Seedream, Kling, HiDream and MiniMax
  * image generation, MiniMax H3,
- * WAND-Vega-Video-1.0-Lite and hy-video-v1.5 video generation, MiniMax-Speech-2.8-HD voice-over (the MiniMax 同步语音合成
- * guide), WAND-Dubbing-STS-V1 voice changing (the WAND AI 配音 guide, §2 换声), MiniMax-Music-v3.0 music generation (the
- * MiniMax 音乐生成 guide), custom-model-ll sound effects and WAND-ASR-V1 transcription. One API key
+ * WAND-Vega-Video-1.0-Lite and hy-video-v1.5 video generation, MiniMax-Speech-2.8-HD, 2.8-Turbo, 2.6-HD, 2.6-Turbo, 02-HD
+ * and 02-Turbo voice-over (the MiniMax 同步语音合成
+ * guide), WAND-Dubbing-STS-V1 voice changing (the WAND AI 配音 guide, §2 换声), MiniMax-Music-v3.0 and v2.6 music
+ * generation (the MiniMax 音乐生成 guide), Mureka-Music-v9 and v9.5 music generation (the Mureka 音乐生成 guide),
+ * custom-model-ll sound effects and WAND-ASR-V1 transcription. One API key
  * (Authorization: Bearer), one base URL (https://tokenhub.tencentmaas.com; the intl/.cn sites are the same service in
  * another region). OPENFILM_TOKENHUB_URL points the gateway elsewhere (a proxy, a test server).
  *
@@ -43,11 +45,26 @@
  * /v1/wand/videos/previs/query; OpenFilm's `--video` chooses it for a Pro video, as the canvas does for a clip wired
  * into it.
  *
- * A track is one synchronous request. POST /v1/wand/minimax-music/generation with `model`, `prompt` (the music
- * description), `lyrics_optimizer: true` (the lyrics written from the prompt) and `output_format: "url"` answers
- * `data.audio` (a link valid 12 hours), `extra_info.music_duration` (ms) and `base_resp.status_code` (0 on success;
- * the guide's failures come there as well as in the HTTP status); the file is fetched to `assets/audio/music/<out>.mp3`.
- * Only `minimax-music-v3.0` is listed here; `minimax-music-v2.6` and Mureka are not adapted.
+ * A track is one synchronous request. POST /v1/wand/minimax-music/generation with `model` (`minimax-music-v3.0` or
+ * `minimax-music-v2.6`), `prompt` (the music description, at most 2000 characters), `output_format: "url"` and
+ * `audio_setting` answers `data.audio` (a link valid 12 hours), `extra_info.music_duration` (ms) and
+ * `base_resp.status_code` (0 on success; the guide's failures come there as well as in the HTTP status); the file is
+ * fetched to `assets/audio/music/<out>.mp3`. Three ways to make it, as the guide takes them: the song's own words
+ * (`--lyrics`, at most 3500 characters, sent as `lyrics`); none given, so `lyrics_optimizer: true` has the words
+ * written from the prompt; or `--instrumental`, sent as `is_instrumental: true`, a track with no voice (no lyrics).
+ * `--sample-rate` and `--bitrate` are `audio_setting`'s, and `--watermark` its `aigc_watermark: true`. The guide's hex
+ * answer (`output_format: "hex"`) is not asked for: the link is fetched here at once.
+ *
+ * A Mureka-Music track (`mureka-music-v9`, `mureka-music-v9.5`; the Mureka 音乐生成 guide) is one synchronous request
+ * too, to the address of how the song is made: POST /v1/wand/mureka-music/generation with the song's own `lyrics`
+ * (at most 5000 characters), its style as `prompt` (at most 1024) and `gender` (`--singer`); POST
+ * /v1/wand/mureka-music/easy-generation with `prompt` (at most 2000) and `styles` (`--style`, the guide's kinds of
+ * music) when the words are written from it; or POST /v1/wand/mureka-music/instrumental-generation with `prompt` (at
+ * most 1024) for a track with no voice. v9.5 takes `duration` (`--sec`); `n` is 1. Each answers `status`
+ * (`succeeded` with `choices[0].url`, a link valid 12 hours, and `choices[0].duration` in ms; `failed`,
+ * `timeouted`, `cancelled` otherwise), `trace_id` and `request_id`; the file is fetched to `assets/audio/music/<out>.mp3`.
+ * The service marks the end of every track with 5 seconds of its own. Its soundtrack and remix ways (v9.5) take
+ * public web addresses of a picture, a clip or a recording, which a project's files cannot be given here: not adapted.
  *
  * A sound effect is one synchronous request too. POST /v1/wand/ll-music/generation with `model` (`custom-model-ll-se-v2`
  * or `custom-model-ll-se-v3`), `text` (the effect's description), optional `duration_seconds` (0.5 to 30) and
@@ -60,8 +77,9 @@
  * characters), `voice_setting.voice_id` (the voice, required), `audio_setting.format: "mp3"`, `subtitle_enable: true`
  * with `subtitle_type: "word"` and `output_format: "url"` answers `data.audio` (a link valid 24 hours),
  * `data.subtitle_file` (a JSON file of word timings in milliseconds) and `extra_info.audio_length` (ms); the file is
- * fetched to `assets/audio/vo/<out>.mp3` and the timings become its transcript's WebVTT. Only `minimax-speech-2.8-hd`
- * is listed here; the other MiniMax Speech models and Tenlai-TTS are not adapted.
+ * fetched to `assets/audio/vo/<out>.mp3` and the timings become its transcript's WebVTT. The guide's six MiniMax Speech
+ * models (2.8-HD, 2.8-Turbo, 2.6-HD, 2.6-Turbo, 02-HD and 02-Turbo) are listed here, each the same request with its own
+ * `model`; the 2.8 series alone takes 语气词标签 in the text, which the verb does not write. Tenlai-TTS is not adapted.
  *
  * Changing a voice is a job (the WAND AI 配音 guide, §2 换声). POST /v1/wand/dubbing/async_generation with
  * `model: "wand-dubbing-sts-v1"`, `input_url` (a public http/https recording, or a video with sound, kept reachable
@@ -104,13 +122,17 @@
  * `openfilm media get voice --via tokenhub --for sts` lists them in the shared fields with the voice filters and
  * prompt applied here, as the endpoint takes none.
  *
- * A recording is transcribed by WAND-ASR-V1's synchronous endpoint. POST /v1/wand/asrproxy/sync_transcribe with
- * `model: "wand-asr-v1"` and the speech as Base64 in `data` (at most 30 minutes and 75 MB raw, 100 MB as Base64;
- * `voice_encode_format` says wav / mp3 / ogg when the bytes are one of those, else the server's auto) answers
+ * A recording is transcribed in one synchronous request, by one of three models. WAND-ASR-V1 and Hy-ASR-3.0-Preview
+ * (the Hy 同步语音识别 guide) share the WAND sync endpoint, POST /v1/wand/asrproxy/sync_transcribe, each under its own
+ * `model`, with the speech as Base64 in `data` (at most 30 minutes and 75 MB raw, 100 MB as Base64;
+ * `voice_encode_format` says wav / mp3 / ogg when the bytes are one of those, else the server's auto); they answer
  * `output.text`, `output.duration_ms`, `output.source` and `output.sentences[]` (`begin_ms`, `end_ms`, `text`). WAND
- * times sentences, not words: each sentence is passed on as one timed token. Only `wand-asr-v1` is listed here; Hy's and
- * Tenlai's ASR models are not adapted. The asynchronous WAND endpoint takes only a public `input_url`, which a project
- * file does not have, so it is not used.
+ * times sentences, not words: each sentence is passed on as one timed token. Hy ASR 3.0 (the Hy ASR 3.0 同步语音识别
+ * guide) is Tenlai's sentence recognition, POST /v1/tenlai/asrproxy/hy/sentence_recognition: at most 60 seconds and
+ * 3 MB, sound only (a clip with a picture is refused here), its coding named from the file's bytes, the speech from a
+ * web address (`source_type` 0) or in the body (`source_type` 1, `data` with `data_len`, the length before Base64); it
+ * answers the text and the duration only, so its transcript has no timed tokens. The asynchronous WAND endpoint takes
+ * only a public `input_url`, which a project file does not have, so it is not used.
  *
  * Burned-in subtitles (and, with premium, watermarks) are erased from a clip by WAND-EraseVibe+ (the 视频擦除 guide).
  * POST /v1/wand/tool/video-erase with `video_url` (a public address, or the clip as `data:video/...;base64,` of at most
@@ -130,12 +152,24 @@
  * hours) to `assets/video/<out>.mp4`. Only the output fields OpenFilm's verbs give are adapted; the guides' other
  * fields (callbacks and the like) are left out.
  *
+ * The 音频工具 guide is a job too: `separate` (人声背景声分离, WAND-Vega-Audio, POST /v1/wand/tool/audio-separate).
+ * Its input is a recording or a clip with sound, as `audio_url` or `video_url` (a public address, or inline as
+ * `data:audio/...;base64,` / `data:video/...;base64,` of at most 20 MB decoded); `track` is the one track kept (Vocal,
+ * Background, or Sound, or the guide's pairs Background+Sound and Vocal+Sound; the Music scene keeps Vocal or
+ * Background alone), with `scene` Normal / Music, `container` m4a / mp3 / flac / ogg, the `codec` its container takes
+ * and `sample_rate` 32000 / 44100 / 48000. GET /v1/wand/tool/audio-separate/tasks/<task_id> is asked until `status` is
+ * `completed`, and `output.file_url` (valid 24 hours) is the audio, fetched to `assets/audio/separate/<out>.<container>`.
+ * One task keeps one set of tracks: the verb asks for one combination per run, as the guide does. `denoise` (音频降噪,
+ * POST /v1/wand/tool/audio-denoise) takes the same input and the same file fields, with no track or scene: the noise is
+ * removed and the voice kept, the strength decided by the service. Its audio lands in `assets/audio/denoise/<out>.<container>`.
+ *
  * The 图片工具 guides are jobs of the same shape on a picture: `image-repair` (图像修复, POST /v1/wand/tool/image-repair,
  * WAND-Enhance+, nothing to set), `image-upscale` (图像超分, POST /v1/wand/tool/image-super-resolution, WAND-Enhance+:
  * `mode` percent / aspect / fixed, `percent` 1 to 10, `width` / `height` / `long_side` / `short_side` 1 to 10240),
  * `image-outpaint` (AI 扩图, POST /v1/wand/tool/image-outpainting, WAND-Vega-Image: `aspect_ratio` of its ten shapes,
- * `width` / `height` 128 to 4096 with the short side at most 2048), `image-cutout` (AI 抠图, POST
- * /v1/wand/tool/image-cutout, WAND-Vega-Image: `version` 1.0-lite or 1.0-flash), `image-erase` (大模型图像擦除 Agent, POST
+ * `width` / `height` 128 to 4096 with the short side at most 2048), `cutout` (AI 抠图, POST
+ * /v1/wand/tool/image-cutout, WAND-Vega-Image: the verb's own, which this computer and OpenFilm's service make too; here its
+ * two models are the guide's `version` 1.0-lite or 1.0-flash), `image-erase` (大模型图像擦除 Agent, POST
  * /v1/wand/tool/image-erase-1.0: `prompt`) and `image-beauty` (大模型图像美颜 Agent, POST
  * /v1/wand/tool/image-beauty-1.0: `prompt`). Each takes `image_url` (a public address, or `data:image/...;base64,` of at
  * most 20 MB decoded), answers a `task_id`, is asked about at `<route>/tasks/<task_id>` until `status` is `completed`,
@@ -215,12 +249,27 @@ const MINIMAX_IMAGE_IDS = /** @type {string[]} */ (Object.values(MINIMAX_IMAGE_M
 
 /** @param {string} id @param {string} name @returns {{ id: string, name: string, spec?: ModelSpec }} */
 const m = (id, name) => ({ id, name });
+/** What a MiniMax-Music model makes, as the canvas offers it (studio/server/providers/contract.mjs ModelSpec): no length setting, prompts of at most 2000 characters, the song's own words or no voice at all. */
+const MUSIC_SPEC = Object.freeze({ untimed: true, promptMax: 2000, lyrics: true, instrumental: true });
+/** Mureka-Music (the Mureka 音乐生成 guide), as the canvas offers it: the song's own words, no voice, the voice it is sung in; prompts of at most 1024 characters (the tightest of its caps). v9 has no length setting; v9.5 takes one (`--sec`). */
+const MUREKA_V9_SPEC = Object.freeze({ untimed: true, promptMax: 1024, lyrics: true, instrumental: true, singer: true });
+const MUREKA_V95_SPEC = Object.freeze({ promptMax: 1024, lyrics: true, instrumental: true, singer: true });
+
+/** The MiniMax Speech models the 同步语音合成 guide lists, its recommended 2.8-HD first. All share one address and one request shape; a clone speaks its preview and later lines with any of them (its `tts_model`). */
+const MINIMAX_SPEECH = [
+  m('minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD'),
+  m('minimax-speech-2.8-turbo', 'MiniMax-Speech-2.8-Turbo'),
+  m('minimax-speech-2.6-hd', 'MiniMax-Speech-2.6-HD'),
+  m('minimax-speech-2.6-turbo', 'MiniMax-Speech-2.6-Turbo'),
+  m('minimax-speech-02-hd', 'MiniMax-Speech-02-HD'),
+  m('minimax-speech-02-turbo', 'MiniMax-Speech-02-Turbo'),
+];
 
 /**
  * The models the guides name, the default first. Only models whose guide's address and fields are adapted and checked
  * here are listed; plugin.json says just these (scripts/service-plugins.mjs). For video that is MiniMax H3,
- * WAND-Vega-Video-1.0-Lite, hy-video-v1.5 and WAND-Vega-Previs-1.0 Pro / Flash / Lite; for voice-over,
- * MiniMax-Speech-2.8-HD alone; for music, MiniMax-Music-v3.0 alone.
+ * WAND-Vega-Video-1.0-Lite, hy-video-v1.5 and WAND-Vega-Previs-1.0 Pro / Flash / Lite; for voice-over, the six MiniMax
+ * Speech models (MINIMAX_SPEECH); for music, MiniMax-Music-v3.0, MiniMax-Music-v2.6, Mureka-Music-v9 and Mureka-Music-v9.5.
  */
 export const MODELS = {
   image: [
@@ -284,13 +333,9 @@ export const MODELS = {
     m(WAND_PREVIS_MODELS.flash.id, WAND_PREVIS_MODELS.flash.name),
     m(WAND_PREVIS_MODELS.lite.id, WAND_PREVIS_MODELS.lite.name),
   ],
-  tts: [
-    m('minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD'),
-  ],
+  tts: MINIMAX_SPEECH,
   /* a voice cloned by MiniMax 音色复刻: the speech model the clone will be spoken with (the clone's `tts_model`) */
-  clone: [
-    m('minimax-speech-2.8-hd', 'MiniMax-Speech-2.8-HD'),
-  ],
+  clone: MINIMAX_SPEECH,
   /* a voice designed from words by MiniMax 音色设计: the guide's fixed model, not a speech model */
   design: [
     m('minimax-voice-design', 'MiniMax-Voice-Design'),
@@ -299,7 +344,11 @@ export const MODELS = {
     m('wand-dubbing-sts-v1', 'WAND-Dubbing-STS-V1'),
   ],
   music: [
-    m('minimax-music-v3.0', 'MiniMax-Music-v3.0'),
+    /* no length setting (a track is as long as it makes it), prompts of at most 2000 characters, the song's own words or no voice at all (the canvas offers both) */
+    { ...m('minimax-music-v3.0', 'MiniMax-Music-v3.0'), spec: MUSIC_SPEC },
+    { ...m('minimax-music-v2.6', 'MiniMax-Music-v2.6'), spec: MUSIC_SPEC },
+    { ...m('mureka-music-v9', 'Mureka-Music-v9'), spec: MUREKA_V9_SPEC },
+    { ...m('mureka-music-v9.5', 'Mureka-Music-v9.5'), spec: MUREKA_V95_SPEC },
   ],
   sfx: [
     m('custom-model-ll-se-v2', 'Custom-Model-LL-SE-v2'),
@@ -307,6 +356,10 @@ export const MODELS = {
   ],
   asr: [
     m('wand-asr-v1', 'WAND-ASR-V1'),
+    /* the Hy 同步语音识别 guide: the WAND sync endpoint under its own model name */
+    m('hy-asr-3.0-preview', 'Hy-ASR-3.0-Preview'),
+    /* the Hy ASR 3.0 同步语音识别 guide: Tenlai's sentence recognition, 60 seconds at most, no sentence times */
+    m('hy-asr-3.0', 'Hy ASR 3.0'),
   ],
   erase: [
     m('wand-video-erase-1.0-lite', 'WAND-EraseVibe+ 1.0-Lite'),
@@ -331,6 +384,14 @@ export const MODELS = {
   interpolate: [
     m('wand-video-interpolate-frames', 'WAND-Enhance+ Interpolation'),
   ],
+  /* the 音频工具 guide: one model, WAND-Vega-Audio, its guide's own tool */
+  separate: [
+    m('wand-audio-separate', 'WAND-Vega-Audio Separation'),
+  ],
+  /* 音频降噪, the other 音频工具 guide: WAND-Vega-Audio too */
+  denoise: [
+    m('wand-audio-denoise', 'WAND-Vega-Audio Denoising'),
+  ],
   /* the 图片工具 guides: one model each, its guide's own tool */
   'image-repair': [
     m('wand-image-repair', 'WAND-Enhance+ Image Repair'),
@@ -341,8 +402,10 @@ export const MODELS = {
   'image-outpaint': [
     m('wand-image-outpainting', 'WAND-Vega-Image Outpainting'),
   ],
-  'image-cutout': [
-    m('wand-image-cutout', 'WAND-Vega-Image Cutout'),
+  /* `cutout` is the kernel's own verb, made too on this computer (BiRefNet) and by OpenFilm's service: TokenHub's two versions of it are its two models */
+  cutout: [
+    m('wand-image-cutout-1.0-lite', 'WAND-Vega-Image Cutout 1.0-Lite'),
+    m('wand-image-cutout-1.0-flash', 'WAND-Vega-Image Cutout 1.0-Flash'),
   ],
   'image-erase': [
     m('wand-image-erase-1.0', 'WAND-Image-Erase-1.0 Agent'),
@@ -374,9 +437,27 @@ const TOOL_LEVELS = ['Weak', 'Normal', 'Strong'];
 const TOOL_TARGETS = ['Face', 'FacePlate'];
 const TOOL_EFFECTS = ['Blur', 'Mosaic'];
 const TOOL_COMPRESS = ['standard_compress', 'ultra_compress'];
+/** 人声背景声分离's tracks as the guide names them (matched without case): a voice, the background sound, a sound effect. */
+const SEPARATE_TRACKS = /** @type {Record<string, string>} */ ({ vocal: 'Vocal', background: 'Background', sound: 'Sound' });
+/** Its scenes, matched without case: speech from background sound (the default), or a sung voice from its accompaniment. */
+const SEPARATE_SCENES = /** @type {Record<string, string>} */ ({ normal: 'Normal', music: 'Music' });
+/** The combinations of tracks each scene keeps, in the guide's own order. */
+const SEPARATE_COMBOS = /** @type {Record<string, string[][]>} */ ({
+  Normal: [['Vocal'], ['Background'], ['Sound'], ['Background', 'Sound'], ['Vocal', 'Sound']],
+  Music: [['Vocal'], ['Background']],
+});
+/** Its output containers, and for each the codecs it takes (its first is the codec to send with it). */
+const SEPARATE_CONTAINERS = /** @type {Record<string, string[]>} */ ({ m4a: ['aac', 'mp3', 'ac3'], mp3: ['mp3'], flac: ['flac'], ogg: ['flac'] });
+/** Its output sample rates (44100 is the guide's default). */
+const SEPARATE_RATES = [32000, 44100, 48000];
+/** The file type of each container, for a run that hands the link on. */
+const SEPARATE_TYPES = /** @type {Record<string, string>} */ ({ m4a: 'audio/mp4', mp3: 'audio/mpeg', flac: 'audio/flac', ogg: 'audio/ogg' });
+/** The `data:audio/...` type of a recording sent inline, by its extension (MP3 for any other). */
+const SEPARATE_AUDIO_MIME = /** @type {Record<string, string>} */ ({ mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', amr: 'audio/amr' });
 /** The 图片工具 guides' choices: AI 扩图's shapes, AI 抠图's versions and 图像超分's modes (all exact). */
 const OUTPAINT_RATIOS = ['1:1', '3:2', '2:3', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'];
-const CUTOUT_VERSIONS = ['1.0-lite', '1.0-flash'];
+/** The AI 抠图 guide's `version` for each cutout model: lite is the basic and fastest, flash the standard one. */
+const CUTOUT_VERSIONS = /** @type {Record<string, string>} */ ({ 'wand-image-cutout-1.0-lite': '1.0-lite', 'wand-image-cutout-1.0-flash': '1.0-flash' });
 const SUPER_MODES = ['percent', 'aspect', 'fixed'];
 
 /** The shapes every WAND-Vega model names. */
@@ -915,20 +996,24 @@ export function videoModelSpec(id, canLink = false) {
 }
 for (const model of MODELS.video) Object.assign(model, { spec: videoModelSpec(model.id) });
 
-/** The guide's text cap for MiniMax-Speech-2.8-HD: the text is shorter than 10000 characters. */
+/** The guide's text cap for the MiniMax Speech models: the text is shorter than 10000 characters. */
 const TTS_TEXT_MAX = 10000;
 /** The MiniMax voice-clone request's fixed model and the recordings it takes: mp3 / m4a / wav, at most 20 MB. */
 const CLONE_MODEL = 'minimax-voice-clone';
 const CLONE_EXT = ['mp3', 'm4a', 'wav'];
 const CLONE_MAX_BYTES = 20 * 1024 * 1024;
-/** The guide's prompt cap for MiniMax-Music-v3.0 (characters). */
+/** The guide's caps for MiniMax-Music: the prompt (2000 characters; 1 at least for a track with no voice) and the lyrics (3500). */
 const MUSIC_PROMPT_MAX = 2000;
+const MUSIC_LYRICS_MAX = 3500;
 
-/** WAND's synchronous recognition takes up to 30 minutes of speech in one request, at most 75 MB raw and 100 MB as Base64. */
+/** WAND-ASR-V1's and Hy-ASR-3.0-Preview's sync endpoint takes at most 30 minutes of speech, 75 MB of a file sent inline (100 MB as Base64). */
 const ASR_DATA_BYTES = 75 * 1024 * 1024;
 const ASR_BASE64_BYTES = 100 * 1024 * 1024;
+/** Hy ASR 3.0 (Tenlai's sentence recognition) takes at most 60 seconds of speech, a file of 3 MB (and 3 MB as Base64). */
+const HY_ASR_DATA_BYTES = 3 * 1024 * 1024;
+const HY_ASR_BASE64_BYTES = 3 * 1024 * 1024;
 
-/** @typedef {{ path: string, query: string, kind: 'image' | 'video' | 'tts' | 'clone' | 'design' | 'sts' | 'music' | 'sfx' | 'asr' | 'erase' | 'dub' | 'enhance' | 'transcode' | 'color' | 'privacy' | 'interpolate' | 'image-repair' | 'image-upscale' | 'image-outpaint' | 'image-cutout' | 'image-erase' | 'image-beauty' }} Route */
+/** @typedef {{ path: string, query: string, kind: 'image' | 'video' | 'tts' | 'clone' | 'design' | 'sts' | 'music' | 'sfx' | 'asr' | 'erase' | 'dub' | 'enhance' | 'transcode' | 'color' | 'privacy' | 'interpolate' | 'separate' | 'denoise' | 'image-repair' | 'image-upscale' | 'image-outpaint' | 'image-cutout' | 'image-erase' | 'image-beauty' }} Route */
 /** The guides' addresses: pictures, clips and voice changes are jobs (a submission and a task query); a voice-over, a track, a sound effect and a transcript answer in one request. */
 const WAND_IMAGE = /** @type {Route} */ ({ path: '/v1/wand/vega-images/generations', query: '/v1/wand/vega-images/tasks/', kind: 'image' });
 /** The Hy-Image models' synchronous endpoints (no task query). */
@@ -977,6 +1062,18 @@ const WAND_PREVIS_ROUTE = /** @type {Route} */ ({ path: '/v1/wand/videos/previs'
 /** The WAND-Vega-Previs video-to-white-model job (pro only): same query, its source clip as a `video_url` element. */
 const WAND_PREVIS_RECONSTRUCT_ROUTE = /** @type {Route} */ ({ path: '/v1/wand/videos/previs/reconstruct', query: '/v1/wand/videos/previs/query', kind: 'video' });
 const MINIMAX_MUSIC = /** @type {Route} */ ({ path: '/v1/wand/minimax-music/generation', query: '', kind: 'music' });
+/** Mureka-Music (the Mureka 音乐生成 guide), one synchronous request each by what makes the song: its own lyrics, a prompt alone, or no voice. */
+const MUREKA_LYRICS = /** @type {Route} */ ({ path: '/v1/wand/mureka-music/generation', query: '', kind: 'music' });
+const MUREKA_EASY = /** @type {Route} */ ({ path: '/v1/wand/mureka-music/easy-generation', query: '', kind: 'music' });
+const MUREKA_INSTRUMENTAL = /** @type {Route} */ ({ path: '/v1/wand/mureka-music/instrumental-generation', query: '', kind: 'music' });
+/** The Mureka models, by id. */
+const MUREKA_IDS = ['mureka-music-v9', 'mureka-music-v9.5'];
+/** The guide's kinds of music a prompt-written song may be boxed into (`styles`; its 13). */
+const MUREKA_STYLES = ['pop', 'rock', 'jazz', 'r&b', 'edm', 'ambient', 'folk', 'latin', 'k-pop', 'j-pop', 'house', 'gospel', 'lo-fi'];
+/** The guide's caps (characters): lyrics 5000; a prompt 2000 when the words are written from it, 1024 as the style of a song with its own words or of a track with no voice. */
+const MUREKA_LYRICS_MAX = 5000;
+const MUREKA_PROMPT_MAX = 2000;
+const MUREKA_STYLE_PROMPT_MAX = 1024;
 const MINIMAX_TTS = /** @type {Route} */ ({ path: '/v1/wand/minimax-tts/sync_tts', query: '', kind: 'tts' });
 /** The voice-change job (the WAND AI 配音 guide, §2 换声): submitted with a public `input_url`, polled by task `id`. */
 const WAND_STS = /** @type {Route} */ ({ path: '/v1/wand/dubbing/async_generation', query: '/v1/wand/dubbing/tasks/', kind: 'sts' });
@@ -996,6 +1093,10 @@ const VOICE_GENDERS = /** @type {Record<string, string>} */ ({ m: 'male', male: 
 /** The ages the dubbing voice query names, in the words the resource library uses (teenager and youth are young). */
 const DUBBING_AGES = /** @type {Record<string, 'young' | 'middle' | 'old'>} */ ({ teenager: 'young', youth: 'young', middle_aged: 'middle', senior: 'old' });
 const WAND_ASR = /** @type {Route} */ ({ path: '/v1/wand/asrproxy/sync_transcribe', query: '', kind: 'asr' });
+/** Hy ASR 3.0's address (the Hy ASR 3.0 同步语音识别 guide): Tenlai's sentence recognition, synchronous too. */
+const HY_ASR = /** @type {Route} */ ({ path: '/v1/tenlai/asrproxy/hy/sentence_recognition', query: '', kind: 'asr' });
+/** Hy ASR 3.0's model, as its guide fixes it. */
+const HY_ASR_MODEL = 'hy-asr-3.0';
 /** The synchronous sound-effect route (the custom-model-ll guide): the task's answer carries its audio at once. */
 const LL_SOUND = /** @type {Route} */ ({ path: '/v1/wand/ll-music/generation', query: '', kind: 'sfx' });
 /** The 视频擦除 guide's job: submitted, then asked about at `<query><task_id>`. */
@@ -1008,6 +1109,10 @@ const WAND_TRANSCODE = /** @type {Route} */ ({ path: '/v1/wand/tool/video-transc
 const WAND_COLOR = /** @type {Route} */ ({ path: '/v1/wand/tool/video-enhance-color', query: '/v1/wand/tool/video-enhance-color/tasks/', kind: 'color' });
 const WAND_PRIVACY = /** @type {Route} */ ({ path: '/v1/wand/tool/video-privacy-mask', query: '/v1/wand/tool/video-privacy-mask/tasks/', kind: 'privacy' });
 const WAND_INTERPOLATE = /** @type {Route} */ ({ path: '/v1/wand/tool/video-interpolate-frames', query: '/v1/wand/tool/video-interpolate-frames/tasks/', kind: 'interpolate' });
+/** The 音频工具 guide's job (人声背景声分离): submitted, then asked about at `<query><task_id>`. */
+const WAND_SEPARATE = /** @type {Route} */ ({ path: '/v1/wand/tool/audio-separate', query: '/v1/wand/tool/audio-separate/tasks/', kind: 'separate' });
+/** The 音频降噪 guide's job: submitted, then asked about at `<query><task_id>`. */
+const WAND_DENOISE = /** @type {Route} */ ({ path: '/v1/wand/tool/audio-denoise', query: '/v1/wand/tool/audio-denoise/tasks/', kind: 'denoise' });
 /** The 图片工具 guides' jobs: 图像修复, 图像超分, AI 扩图, AI 抠图, 图像擦除 and 图像美颜. */
 const WAND_IMAGE_REPAIR = /** @type {Route} */ ({ path: '/v1/wand/tool/image-repair', query: '/v1/wand/tool/image-repair/tasks/', kind: 'image-repair' });
 const WAND_IMAGE_UPSCALE = /** @type {Route} */ ({ path: '/v1/wand/tool/image-super-resolution', query: '/v1/wand/tool/image-super-resolution/tasks/', kind: 'image-upscale' });
@@ -1053,8 +1158,11 @@ export function routeOf(model) {
   if (MODELS.tts.some((entry) => entry.id === model)) return MINIMAX_TTS;
   if (MODELS.design.some((entry) => entry.id === model)) return MINIMAX_DESIGN_ROUTE;
   if (MODELS.sts.some((entry) => entry.id === model)) return WAND_STS;
+  /* Mureka's way depends on what is sung (makeMureka): its lyrics way is the model's own address */
+  if (MUREKA_IDS.includes(model)) return MUREKA_LYRICS;
   if (MODELS.music.some((entry) => entry.id === model)) return MINIMAX_MUSIC;
   if (MODELS.sfx.some((entry) => entry.id === model)) return LL_SOUND;
+  if (model === HY_ASR_MODEL) return HY_ASR;
   if (MODELS.asr.some((entry) => entry.id === model)) return WAND_ASR;
   if (MODELS.erase.some((entry) => entry.id === model)) return WAND_ERASE;
   if (MODELS.dub.some((entry) => entry.id === model)) return WAND_DUB;
@@ -1063,10 +1171,12 @@ export function routeOf(model) {
   if (MODELS.color.some((entry) => entry.id === model)) return WAND_COLOR;
   if (MODELS.privacy.some((entry) => entry.id === model)) return WAND_PRIVACY;
   if (MODELS.interpolate.some((entry) => entry.id === model)) return WAND_INTERPOLATE;
+  if (MODELS.separate.some((entry) => entry.id === model)) return WAND_SEPARATE;
+  if (MODELS.denoise.some((entry) => entry.id === model)) return WAND_DENOISE;
   if (MODELS['image-repair'].some((entry) => entry.id === model)) return WAND_IMAGE_REPAIR;
   if (MODELS['image-upscale'].some((entry) => entry.id === model)) return WAND_IMAGE_UPSCALE;
   if (MODELS['image-outpaint'].some((entry) => entry.id === model)) return WAND_IMAGE_OUTPAINT;
-  if (MODELS['image-cutout'].some((entry) => entry.id === model)) return WAND_IMAGE_CUTOUT;
+  if (MODELS.cutout.some((entry) => entry.id === model)) return WAND_IMAGE_CUTOUT;
   if (MODELS['image-erase'].some((entry) => entry.id === model)) return WAND_IMAGE_ERASE;
   if (MODELS['image-beauty'].some((entry) => entry.id === model)) return WAND_IMAGE_BEAUTY;
   throw new Error(`${NAME} has no model ${model}.`);
@@ -3673,26 +3783,52 @@ async function makeVideo(model, args, ctx) {
 const musicIds = (answer) => [text(answer?.trace_id), text(answer?.request_id)].filter(Boolean).join(', ');
 
 /**
- * A MiniMax-Music-v3.0 track: one synchronous request with the prompt as the music description and `lyrics_optimizer`
- * (the guide's auto-written lyrics from the prompt; OpenFilm's music verb gives only a prompt). The answer's
- * `data.audio` is a link valid 12 hours and `extra_info.music_duration` its length in ms. `base_resp.status_code` other
- * than 0 fails even on HTTP 200 (1008 is the account's balance; the rest are refusals, not uncertain charges).
+ * A MiniMax-Music track (`minimax-music-v3.0` or `minimax-music-v2.6`): one synchronous request with the prompt as the
+ * music description, as the guide takes its three ways of making it. `--lyrics` are the song's own words, sent as
+ * `lyrics` (a line each; the guide's structure tags, `[Verse]`, `[Chorus]`, are the person's to write). Without them
+ * `lyrics_optimizer: true` has the words written from the prompt. `--instrumental` is sent as `is_instrumental: true`,
+ * a track with no voice, which takes no lyrics. `--sample-rate` and `--bitrate` go in `audio_setting` beside the mp3
+ * format, `--watermark` as `aigc_watermark: true`; `output_format: "url"` is always asked, so the answer is a link to
+ * fetch here. The answer's `data.audio` is a link valid 12 hours and `extra_info.music_duration` its length in ms.
+ * `base_resp.status_code` other than 0 fails even on HTTP 200 (1008 is the account's balance; the rest are refusals,
+ * not uncertain charges).
  * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
  */
 async function makeMusic(model, args, ctx) {
+  const label = MODELS.music.find((entry) => entry.id === model)?.name ?? model;
   const prompt = needed(args, 'prompt');
   if (prompt.length > MUSIC_PROMPT_MAX) {
-    throw new Error(`--prompt: MiniMax-Music-v3.0 takes prompts of at most ${MUSIC_PROMPT_MAX} characters; this one has ${prompt.length}.`);
+    throw new Error(`--prompt: ${label} takes prompts of at most ${MUSIC_PROMPT_MAX} characters; this one has ${prompt.length}.`);
   }
+  /* the guide's line break: a newline a line, as the shell or an agent may write it (`\n`) or as it is typed */
+  const lyrics = text(args.lyrics).replace(/\r\n?/g, '\n').replace(/\\n/g, '\n');
+  if (lyrics.length > MUSIC_LYRICS_MAX) {
+    throw new Error(`--lyrics: ${label} takes lyrics of at most ${MUSIC_LYRICS_MAX} characters; this one has ${lyrics.length}.`);
+  }
+  const instrumental = args.instrumental === true;
+  if (instrumental && lyrics) throw new Error(`--instrumental: ${label} makes a track with no voice: it takes no --lyrics.`);
+  const whole = (/** @type {unknown} */ value, /** @type {string} */ flag) => {
+    const n = number(value);
+    if (n === null || !Number.isInteger(n) || n <= 0) throw new Error(`--${flag}: a whole number of ${flag === 'bitrate' ? 'bits' : 'cycles'} a second, such as ${flag === 'bitrate' ? '256000' : '44100'}.`);
+    return n;
+  };
+  const sampleRate = args['sample-rate'] === undefined ? null : whole(args['sample-rate'], 'sample-rate');
+  const bitrate = args.bitrate === undefined ? null : whole(args.bitrate, 'bitrate');
   const path = landing('audio/music', args.out, 'mp3');
   const said = [];
   const sec = number(args.sec);
-  if (sec !== null) said.push('--sec: MiniMax-Music-v3.0 has no length setting: a track is as long as it makes it');
+  if (sec !== null) said.push(`--sec: ${label} has no length setting: a track is as long as it makes it`);
   const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
   const response = await call(NAME, `${base}${MINIMAX_MUSIC.path}`, {
     method: 'POST',
     headers: { authorization: 'Bearer {key}', 'content-type': 'application/json' },
-    body: JSON.stringify({ model, prompt, lyrics_optimizer: true, output_format: 'url', audio_setting: { format: 'mp3' } }),
+    body: JSON.stringify({
+      model, prompt,
+      ...(instrumental ? { is_instrumental: true } : lyrics ? { lyrics } : { lyrics_optimizer: true }),
+      output_format: 'url',
+      audio_setting: { format: 'mp3', ...(sampleRate !== null ? { sample_rate: sampleRate } : {}), ...(bitrate !== null ? { bitrate } : {}) },
+      ...(args.watermark === true ? { aigc_watermark: true } : {}),
+    }),
   }, ctx, { keep: [400, 422, 429] });
   if (!response.ok) {
     const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
@@ -3724,14 +3860,154 @@ async function makeMusic(model, args, ctx) {
   const got = ctx.handOff ? null : await download(NAME, url, ctx);
   const bytes = got ? new Uint8Array(got.bytes) : null;
   const ms = number(answer?.extra_info?.music_duration);
-  const bitrate = number(answer?.extra_info?.bitrate);
-  const measured = bytes ? mp3Seconds(bytes, bitrate && bitrate > 0 ? bitrate / 1000 : 128) : null;
+  const answered = number(answer?.extra_info?.bitrate);
+  /* without the answer's bitrate the mp3 is measured at the one asked for, else at the service's usual 128 kbps */
+  const kbps = (answered !== null && answered > 0 ? answered : bitrate) ?? 128000;
+  const measured = bytes ? mp3Seconds(bytes, kbps / 1000) : null;
   const dur = ms !== null && ms > 0 ? round(ms / 1000) : measured ?? 0;
   const trace = text(answer?.trace_id);
   return {
     files: ctx.handOff ? [{ path, url, type: 'audio/mpeg' }] : [{ path, bytes: /** @type {Uint8Array} */ (bytes) }],
-    index: [{ src: path, kind: 'audio', dur, from: { mode: 'generate', prompt, ...(sec !== null ? { sec } : {}), provider: 'tokenhub', model } }],
+    index: [{ src: path, kind: 'audio', dur, from: { mode: 'generate', prompt, ...(lyrics ? { lyrics } : {}),
+      ...(instrumental ? { instrumental: true } : {}), ...(sec !== null ? { sec } : {}),
+      ...(sampleRate !== null ? { sampleRate } : {}), ...(bitrate !== null ? { bitrate } : {}), ...(args.watermark === true ? { watermark: true } : {}),
+      provider: 'tokenhub', model } }],
     receipt: { provider: 'tokenhub', model, src: path, dur, ...(trace ? { traceId: trace } : {}), ...notes(said) },
+    cost: billedBy(NAME),
+  };
+}
+
+/**
+ * A Mureka-Music track (`mureka-music-v9` or `mureka-music-v9.5`): one synchronous request, to the address of how the
+ * song is made, as the guide takes its three ways. The song's own words (`--lyrics`, sent as `lyrics`, at most 5000
+ * characters) with `--prompt` as its style (at most 1024) and `--singer` as `gender`; the words written from the prompt
+ * alone (`--prompt`, at most 2000, with `--style` as `styles`, the guide's kinds of music); or a track with no voice
+ * (`--instrumental`, its `--prompt` at most 1024; no lyrics). `--sec` is v9.5's `duration` in seconds (v9 has no
+ * length setting); `n` is always 1. The answer's `status` is `succeeded`, with `choices[0].url` (a link valid 12
+ * hours) and `choices[0].duration` (ms); `failed` and `cancelled` are refusals, `timeouted` not certainly unpaid. The
+ * service adds a mark of 5 seconds to the end of every track: nothing is asked, nothing to refuse. Its soundtrack and
+ * remix ways (v9.5) take public web addresses of a picture, a clip or a recording, which a run on the person's own key
+ * cannot give a project's files: not adapted.
+ * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ */
+async function makeMureka(model, args, ctx) {
+  const label = MODELS.music.find((entry) => entry.id === model)?.name ?? model;
+  const timed = model === 'mureka-music-v9.5';
+  const said = [];
+  /* the guide's line break: a newline a line, as the shell or an agent may write it (`\n`) or as it is typed */
+  const lyrics = text(args.lyrics).replace(/\r\n?/g, '\n').replace(/\\n/g, '\n');
+  const instrumental = args.instrumental === true;
+  let prompt = text(args.prompt);
+  let route;
+  if (instrumental) {
+    route = MUREKA_INSTRUMENTAL;
+    if (lyrics) throw new Error(`--instrumental: ${label} makes a track with no voice: it takes no --lyrics.`);
+    if (!prompt) throw new Error('--prompt is required.');
+    if (prompt.length > MUREKA_STYLE_PROMPT_MAX) throw new Error(`--prompt: ${label} takes prompts of at most ${MUREKA_STYLE_PROMPT_MAX} characters for a track with no voice; this one has ${prompt.length}.`);
+  } else if (lyrics) {
+    route = MUREKA_LYRICS;
+    if (lyrics.length > MUREKA_LYRICS_MAX) throw new Error(`--lyrics: ${label} takes lyrics of at most ${MUREKA_LYRICS_MAX} characters; this one has ${lyrics.length}.`);
+    if (prompt.length > MUREKA_STYLE_PROMPT_MAX) throw new Error(`--prompt: ${label} takes a style of at most ${MUREKA_STYLE_PROMPT_MAX} characters beside the song's own words; this one has ${prompt.length}.`);
+  } else {
+    route = MUREKA_EASY;
+    if (!prompt) throw new Error('--prompt is required.');
+    if (prompt.length > MUREKA_PROMPT_MAX) throw new Error(`--prompt: ${label} takes prompts of at most ${MUREKA_PROMPT_MAX} characters; this one has ${prompt.length}.`);
+  }
+  const singer = args.singer === 'female' || args.singer === 'male' ? args.singer : null;
+  if (singer && route !== MUREKA_LYRICS) { said.push(`--singer: ${label} takes a voice only for a song with its own words; it was left out`); }
+  const styles = (Array.isArray(args.style) ? args.style : args.style === undefined ? [] : [args.style]).map((s) => text(s).toLowerCase()).filter(Boolean);
+  if (styles.some((s) => !MUREKA_STYLES.includes(s))) {
+    throw new Error(`--style: ${label} takes these kinds of music: ${MUREKA_STYLES.join(', ')}.`);
+  }
+  if (styles.length && route !== MUREKA_EASY) { said.push(`--style: ${label} takes kinds of music only when the words are written from the prompt; they were left out`); }
+  const sec = number(args.sec);
+  if (sec !== null) {
+    if (timed) said.push(`--sec: ${label} was asked for ${Math.round(sec)} seconds; the track is as long as it made it`);
+    else said.push(`--sec: ${label} has no length setting: a track is as long as it makes it`);
+  }
+  for (const flag of ['sample-rate', 'bitrate', 'watermark']) {
+    if (args[flag] !== undefined) said.push(`--${flag}: ${label} takes no such setting; it was left out${flag === 'watermark' ? ' (the service marks the end of every track itself, 5 seconds)' : ''}`);
+  }
+  const path = landing('audio/music', args.out, 'mp3');
+  const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
+  const response = await call(NAME, `${base}${route.path}`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer {key}', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model, n: 1,
+      ...(route === MUREKA_LYRICS ? { lyrics, ...(prompt ? { prompt } : {}), ...(singer ? { gender: singer } : {}) } : { prompt }),
+      ...(route === MUREKA_EASY && styles.length ? { styles } : {}),
+      ...(timed && sec !== null ? { duration: Math.round(sec) } : {}),
+    }),
+  }, ctx, { keep: [400, 422, 429, 451] });
+  if (!response.ok) {
+    const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
+    const bad = number(refused?.base_resp?.status_code);
+    if (bad !== null) {
+      await response.body?.cancel();
+      if (bad === 1008) throw noBalance(NAME);
+      throw Object.assign(new Error(`${NAME} could not make it: ${text(refused?.base_resp?.status_msg) || bad}${musicIds(refused) ? ` (${musicIds(refused)})` : ''}.`), { rejected: true });
+    }
+    /* the guide's 429 whose reason is the account's money ("You exceeded your current quota, please check your billing details"), not its pace */
+    if (response.status === 429 && /exceeded your current quota|billing details/i.test(await response.clone().text().catch(() => ''))) {
+      await response.body?.cancel();
+      throw noBalance(NAME);
+    }
+    /* what was asked is refused as it stands (400, 422; 451: it did not pass review; 429: too fast); nothing else is */
+    if ([400, 422, 429, 451].includes(response.status)) {
+      /* what it said: the guide's error object, a message, a line of text */
+      const body = await response.text().catch(() => '');
+      let said = '';
+      try {
+        const parsed = JSON.parse(body);
+        const error = parsed?.error;
+        said = text(typeof error === 'string' ? error : error?.message ?? error?.code) || text(parsed?.message) || (typeof parsed === 'string' ? text(parsed) : '');
+      } catch { /* not JSON: the text itself, below */ }
+      said = said || body.replace(/\s+/g, ' ').trim().slice(0, 300);
+      if (said) said = ctx.door ? ctx.door.hide(said) : said;
+      throw Object.assign(new Error(`${NAME} could not make it: ${said || response.status}${response.status === 451 ? ' (it did not pass review)' : ''}.`), { rejected: true });
+    }
+    throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
+  }
+  const answer = /** @type {any} */ (await response.json().catch(() => null));
+  if (!answer || typeof answer !== 'object') throw new Error(`${NAME} answered without the music it was asked to make.`);
+  const ids = [...new Set([text(answer?.trace_id), text(answer?.request_id), text(answer?.id)].filter(Boolean))].join(', ');
+  /** @param {string} why @returns {string} */
+  const withIds = (why) => `${why}${ids ? ` (${ids})` : ''}`;
+  const code = number(answer?.base_resp?.status_code);
+  if (code !== null && code !== 0) {
+    if (code === 1008) throw noBalance(NAME);
+    throw Object.assign(new Error(`${NAME} could not make it: ${withIds(text(answer?.base_resp?.status_msg) || String(code))}.`), { rejected: true });
+  }
+  if (answer?.error) {
+    const why = text(answer.error.message ?? answer.error.code ?? answer.error.type) || 'error';
+    throw Object.assign(new Error(`${NAME} could not make it: ${withIds(why)}.`), { rejected: true });
+  }
+  const status = text(answer?.status).toLowerCase();
+  if (status && status !== 'succeeded') {
+    const why = text(answer?.failed_reason) || status;
+    /* failed and cancelled: nothing to pay for. Timed out: it may have been charged, so it is not said to be refused */
+    if (/^(failed|cancelled|canceled)$/.test(status)) {
+      throw Object.assign(new Error(`${NAME} could not make it: ${withIds(why)}.`), { rejected: true });
+    }
+    throw new Error(`${NAME} did not finish making it: ${withIds(why)}. Tell the person before trying again: it may have been charged.`);
+  }
+  const choice = Array.isArray(answer?.choices) ? answer?.choices[0] : null;
+  const url = text(choice?.url);
+  if (!url) throw new Error(`${NAME} answered without the music it was asked to make.`);
+  if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} answered without a music file address.`);
+  const got = ctx.handOff ? null : await download(NAME, url, ctx);
+  const bytes = got ? new Uint8Array(got.bytes) : null;
+  const ms = number(choice?.duration);
+  const measured = bytes ? mp3Seconds(bytes, 128) : null;
+  const dur = ms !== null && ms > 0 ? round(ms / 1000) : measured ?? 0;
+  return {
+    files: ctx.handOff ? [{ path, url, type: 'audio/mpeg' }] : [{ path, bytes: /** @type {Uint8Array} */ (bytes) }],
+    index: [{ src: path, kind: 'audio', dur, from: { mode: 'generate', prompt, ...(lyrics ? { lyrics } : {}),
+      ...(instrumental ? { instrumental: true } : {}), ...(singer && route === MUREKA_LYRICS ? { singer } : {}),
+      ...(route === MUREKA_EASY && styles.length ? { styles } : {}), ...(timed && sec !== null ? { sec: Math.round(sec) } : {}),
+      provider: 'tokenhub', model } }],
+    receipt: { provider: 'tokenhub', model, src: path, dur, ...(ids ? { traceId: text(answer?.trace_id) || ids } : {}), ...notes(said) },
     cost: billedBy(NAME),
   };
 }
@@ -3846,7 +4122,7 @@ function wordEntries(payload) {
 }
 
 /**
- * The word timings of a MiniMax-Speech-2.8-HD answer: `data.subtitle.timestamped_words` when the gateway sent them
+ * The word timings of a MiniMax Speech answer: `data.subtitle.timestamped_words` when the gateway sent them
  * inline, else the JSON file `data.subtitle_file` links to (the guide's word-level subtitle, milliseconds). A subtitle
  * that cannot be read leaves the audio without word timings rather than losing it.
  * @param {any} answer @param {RunContext} ctx
@@ -4130,7 +4406,8 @@ async function makeDesign(model, args, ctx) {
 }
 
 /**
- * A MiniMax-Speech-2.8-HD voice-over: one synchronous request with the line, its voice (`voice_setting.voice_id`, as
+ * A MiniMax Speech voice-over (any model of MINIMAX_SPEECH): one synchronous request with the line, its voice
+ * (`voice_setting.voice_id`, as
  * the guide names it: MiniMax's system, cloned or designed voices) and word-level subtitles asked, `output_format:
  * "url"` for the audio (a link valid 24 hours) and `extra_info.audio_length` its length in ms. `data.subtitle_file` is
  * fetched for the word timings that become the WebVTT beside the file. `base_resp.status_code` other than 0 fails even
@@ -4140,8 +4417,9 @@ async function makeDesign(model, args, ctx) {
  */
 async function makeTts(model, args, ctx) {
   const said = needed(args, 'text');
+  const label = MODELS.tts.find((entry) => entry.id === model)?.name ?? model;
   if (said.length >= TTS_TEXT_MAX) {
-    throw new Error(`--text: MiniMax-Speech-2.8-HD takes text shorter than ${TTS_TEXT_MAX} characters; this one has ${said.length}.`);
+    throw new Error(`--text: ${label} takes text shorter than ${TTS_TEXT_MAX} characters; this one has ${said.length}.`);
   }
   const path = landing('audio/vo', args.out, 'mp3');
   const sample = text(args['voice-sample']);
@@ -4585,39 +4863,88 @@ function voiceFormatOf(bytes) {
 }
 
 /**
- * A WAND-ASR-V1 transcript: one synchronous request with the speech inline as Base64 (`data`), as the sync guide takes
- * for a file that is not on the web. The answer's `output.text` is the full text, `output.source` the language heard
- * and `output.sentences[]` the timed sentences: each becomes one timed token (the guide times no words).
+ * How a sound is coded, as Hy ASR 3.0's guide names it (`voice_encode_format`: pcm, wav, mp3, silk, speex, m4a, aac, amr),
+ * told from the file's first bytes: '' when OpenFilm cannot tell (raw pcm among those), and 'video' for an MP4-family file
+ * that is not audio alone. The guide says audio or video, but the service answers "Audio decoding failed" for a clip with
+ * a picture, and closes the connection when the coding is not named.
+ * @param {Uint8Array} bytes @returns {string}
+ */
+function hyCodingOf(bytes) {
+  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const at = (/** @type {number} */ i, /** @type {string} */ s) => b.length >= i + s.length && b.toString('ascii', i, i + s.length) === s;
+  if (at(0, 'RIFF') && at(8, 'WAVE')) return 'wav';
+  /* ADTS AAC (a 12-bit sync word, then no layer) before MP3, whose first bytes are the same sync word with a layer */
+  if (b.length >= 2 && b[0] === 0xff && (b[1] & 0xf6) === 0xf0) return 'aac';
+  if (at(0, 'ID3') || (b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return 'mp3';
+  if (at(4, 'ftyp')) return at(8, 'M4A ') ? 'm4a' : 'video';
+  if (at(0, '#!AMR')) return 'amr';
+  if (at(0, '#!SILK')) return 'silk';
+  return '';
+}
+
+/**
+ * A transcript, in one synchronous request. WAND-ASR-V1 and Hy-ASR-3.0-Preview (the WAND sync endpoint, each under its
+ * own `model`) take the speech inline as Base64 (`data`), as the sync guide does for a file that is not on the web, and
+ * answer `output.text` (the full text), `output.source` (the language heard) and `output.sentences[]`: each timed
+ * sentence becomes one timed token (the guide times no words). Hy ASR 3.0 (Tenlai's sentence recognition) takes the
+ * speech from a web address (`source_type` 0, `input_url`) when the run can give one, else in the body (`source_type` 1,
+ * `data` with `data_len`, its length before Base64), and answers the text and the duration only: no sentence times, so
+ * no timed tokens (the transcript's lines are spread over the speech by OpenFilm). Its coding is named to it
+ * (`voice_encode_format`, hyCodingOf): a video, or a coding OpenFilm cannot tell, is refused here, unsent. A failure
+ * comes as the gateway's `{Response: {Error: {Code, Message}, RequestId}}`, with HTTP 200.
  * @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
  */
 async function makeAsr(model, args, ctx) {
   const src = needed(args, 'src');
+  const tenlai = model === HY_ASR_MODEL;
+  const limit = tenlai
+    ? 'Hy ASR 3.0 transcribes at most 60 seconds of sound, files of at most 3 MB (3 MB as Base64 too)'
+    : `${MODELS.asr.find((entry) => entry.id === model)?.name ?? model} transcribes at most 30 minutes of audio or video, files of at most 75 MB sent inline (100 MB as Base64)`;
+  const dataMax = tenlai ? HY_ASR_DATA_BYTES : ASR_DATA_BYTES;
+  const base64Max = tenlai ? HY_ASR_BASE64_BYTES : ASR_BASE64_BYTES;
   const bytes = await ctx.read(src);
-  if (bytes.length > ASR_DATA_BYTES) {
-    throw new Error(`--src: WAND-ASR-V1 transcribes at most 30 minutes of audio or video, files of at most 75 MB sent inline (100 MB as Base64); ${src} is ${Math.ceil(bytes.length / 1048576)} MB. Split it into parts first.`);
+  if (bytes.length > dataMax) {
+    const size = tenlai ? (bytes.length / 1048576).toFixed(1) : Math.ceil(bytes.length / 1048576);
+    throw new Error(`--src: ${limit}; ${src} is ${size} MB. Split it into parts first.`);
   }
   const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');
-  if (data.length > ASR_BASE64_BYTES) {
-    throw new Error(`--src: WAND-ASR-V1 transcribes at most 30 minutes of audio or video, files of at most 75 MB sent inline (100 MB as Base64); ${src} is larger as Base64. Split it into parts first.`);
+  if (data.length > base64Max) {
+    throw new Error(`--src: ${limit}; ${src} is larger as Base64. Split it into parts first.`);
   }
   const format = voiceFormatOf(bytes);
+  /* the body, as each guide takes it */
+  let body;
+  if (!tenlai) body = { model, data, ...(format ? { voice_encode_format: format } : {}) };
+  else {
+    const coding = hyCodingOf(bytes);
+    if (coding === 'video') throw new Error(`--src: Hy ASR 3.0 transcribes sound, not a video file: ${src} has a picture in it. Save its sound as a WAV or MP3 first.`);
+    if (!coding) throw new Error(`--src: Hy ASR 3.0 takes sound coded as pcm, wav, mp3, silk, speex, m4a, aac or amr, and OpenFilm cannot tell how ${src} is coded. Save it as a WAV or MP3 first.`);
+    const named = { voice_encode_format: coding };
+    const url = ctx.link ? text(await ctx.link(src).catch(() => '')) : '';
+    body = /^https?:\/\//i.test(url)
+      ? { model, source_type: 0, input_url: url, ...named }
+      : { model, source_type: 1, data, data_len: bytes.length, ...named };
+  }
   const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
   const response = await call(NAME, `${base}${routeOf(model).path}`, {
     method: 'POST',
     headers: { authorization: 'Bearer {key}', 'content-type': 'application/json' },
-    body: JSON.stringify({ model, data, ...(format ? { voice_encode_format: format } : {}) }),
+    body: JSON.stringify(body),
   }, ctx);
   const answer = /** @type {any} */ (await response.json().catch(() => null));
   if (!answer || typeof answer !== 'object') throw new Error(`${NAME} answered without the transcript.`);
-  const ids = [text(answer?.request_id), text(answer?.id)].filter(Boolean).join(', ');
-  const status = text(answer?.status);
-  if (answer?.error || (status && !/^completed$/i.test(status))) {
-    const error = answer?.error;
+  const output = answer.output;
+  /* a failure as the gateway sends it (the answer's own words), or as the guide shows it */
+  const gateway = answer?.Response?.Error;
+  const ids = [text(answer?.request_id), text(answer?.id), text(output?.request_id), text(answer?.Response?.RequestId)].filter(Boolean).join(', ');
+  const status = text(answer?.status) || text(output?.status);
+  const error = answer?.error ?? output?.error ?? gateway;
+  if (error || (status && !/^completed$/i.test(status))) {
     const why = (typeof error === 'string' ? text(error)
+      : gateway && error === gateway ? [text(gateway.Code), text(gateway.Message)].filter(Boolean).join(': ')
       : text(error?.message ?? error?.message_zh ?? error?.code ?? error?.type) || text(answer?.message)) || status || 'error';
     throw Object.assign(new Error(`${NAME} could not transcribe it: ${why}${ids ? ` (${ids})` : ''}.`), { rejected: true });
   }
-  const output = answer.output;
   if (!output || typeof output !== 'object') throw new Error(`${NAME} answered without the transcript.`);
   const sentences = Array.isArray(output.sentences) ? output.sentences : [];
   if (typeof output.text !== 'string' && !sentences.length) throw new Error(`${NAME} answered without the transcript.`);
@@ -4634,7 +4961,7 @@ async function makeAsr(model, args, ctx) {
   const ms = number(output.duration_ms);
   const dur = ms !== null && ms >= 0 ? round(ms / 1000) : null;
   const language = text(output.source);
-  const requestId = text(answer.request_id);
+  const requestId = text(answer.request_id) || text(output.request_id);
   return {
     files: [],
     index: [{ src, ...(dur !== null ? { dur } : {}), text: said, words, transcribed: true }],
@@ -5223,7 +5550,7 @@ async function imageToolInput(src, ctx, guide) {
   return `data:${IMAGE_REF_MIME[extOfName(src)] ?? 'image/png'};base64,${Buffer.from(bytes).toString('base64')}`;
 }
 
-/** @typedef {'image-repair' | 'image-upscale' | 'image-outpaint' | 'image-cutout' | 'image-erase' | 'image-beauty'} ImageTool */
+/** @typedef {'image-repair' | 'image-upscale' | 'image-outpaint' | 'cutout' | 'image-erase' | 'image-beauty'} ImageTool */
 /** @typedef {{ guide: string, job: string, what: string, doing: string, result: string, route: Route }} ImageToolSpec */
 /** Each 图片工具 guide's job: its route and its words in errors. */
 /** @type {Record<ImageTool, ImageToolSpec>} */
@@ -5240,7 +5567,7 @@ const IMAGE_TOOLS = {
     guide: 'AI 扩图', job: 'image outpainting', what: 'could not extend the picture', doing: 'extending the picture', result: 'extended picture',
     route: WAND_IMAGE_OUTPAINT,
   },
-  'image-cutout': {
+  cutout: {
     guide: 'AI 抠图', job: 'image cutout', what: 'could not cut out the picture', doing: 'cutting out the picture', result: 'cut-out picture',
     route: WAND_IMAGE_CUTOUT,
   },
@@ -5255,19 +5582,19 @@ const IMAGE_TOOLS = {
 };
 
 /**
- * The fields an 图片工具 guide takes from OpenFilm's arguments, checked strictly against the guide before anything is
- * sent: `version` for cutout, `prompt` for erase and beauty, the outpainting shape (`aspect_ratio`, `width`,
- * `height`) and super-resolution's `mode` with its multiplier (`percent`) or target sides (`width`, `height`,
+ * The fields an 图片工具 guide takes from OpenFilm's arguments and the model, checked strictly against the guide before
+ * anything is sent: the cutout model's `version`, `prompt` for erase and beauty, the outpainting shape (`aspect_ratio`,
+ * `width`, `height`) and super-resolution's `mode` with its multiplier (`percent`) or target sides (`width`, `height`,
  * `long_side`, `short_side`).
- * @param {ImageTool} verb @param {Record<string, unknown>} args @returns {Record<string, string | number>}
+ * @param {ImageTool} verb @param {Record<string, unknown>} args @param {string} model @returns {Record<string, string | number>}
  */
-function imageToolFields(verb, args) {
+function imageToolFields(verb, args, model) {
   const guide = IMAGE_TOOLS[verb].guide;
   /** @type {Record<string, string | number>} */
   const fields = {};
-  if (verb === 'image-cutout') {
-    const version = text(args.version);
-    if (!CUTOUT_VERSIONS.includes(version)) throw new Error(`--version: ${NAME}'s ${guide} needs a version: ${CUTOUT_VERSIONS.join(' or ')}; ${version || 'none was given'}.`);
+  if (verb === 'cutout') {
+    const version = CUTOUT_VERSIONS[model];
+    if (!version) throw new Error(`${NAME}'s ${guide} is made by one of its two models; ${model} is not one of them.`);
     fields.version = version;
   }
   if (verb === 'image-erase' || verb === 'image-beauty') {
@@ -5317,7 +5644,7 @@ async function makeImageTool(verb, model, args, ctx) {
   const spec = IMAGE_TOOLS[verb];
   const src = needed(args, 'src');
   if (!MODELS[verb].some((entry) => entry.id === model)) throw new Error(`${NAME} has no ${verb} model ${model}.`);
-  const fields = imageToolFields(verb, args);
+  const fields = imageToolFields(verb, args, model);
   const path = landing('image', args.out, 'png');
   const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
   const headers = { authorization: 'Bearer {key}' };
@@ -5380,6 +5707,224 @@ async function makeImageTool(verb, model, args, ctx) {
   };
 }
 
+/**
+ * The tracks 人声背景声分离 keeps, from `--track` (one name or several, by repeat, commas or a plus sign: vocal,
+ * background, sound), in the guide's own order. Left out it keeps the voice alone, the guide's first use. Each scene keeps only the
+ * combinations the guide lists: Normal the three alone, Background with Sound (no voice) and Vocal with Sound (no
+ * background music); Music the voice or the accompaniment alone.
+ * @param {unknown} value @param {string} scene @returns {string[]}
+ */
+function separateTracks(value, scene) {
+  const given = (Array.isArray(value) ? value : value === undefined || value === null || value === '' ? [] : [value])
+    .flatMap((item) => typeof item === 'string' ? item.split(/[+,]/) : [item])
+    .map((item) => text(item).trim().toLowerCase())
+    .filter(Boolean);
+  const kept = given.length ? [...new Set(given.map((name) => {
+    if (!Object.hasOwn(SEPARATE_TRACKS, name)) {
+      throw new Error(`--track: ${NAME}'s ${SEPARATE_GUIDE} keeps vocal, background or sound; ${name} is not one.`);
+    }
+    return SEPARATE_TRACKS[name];
+  }))] : ['Vocal'];
+  const combos = SEPARATE_COMBOS[scene];
+  const combo = combos.find((option) => option.length === kept.length && option.every((track) => kept.includes(track)));
+  if (!combo) {
+    const said = kept.length ? kept.join(' and ') : 'nothing';
+    throw new Error(`--track: ${NAME}'s ${SEPARATE_GUIDE} keeps ${combos.map((option) => option.join(' and ')).join(', ')} in the ${scene} scene; ${said} is not one of them.`);
+  }
+  return combo;
+}
+
+/**
+ * The file fields an 音频工具 guide takes from OpenFilm's arguments, in the guide's names: `container` (m4a, mp3, flac
+ * or ogg), the `codec` its container takes (m4a: aac, mp3 or ac3; mp3: mp3; flac and ogg: flac) and `sample_rate`
+ * (32000, 44100 or 48000). The guide's defaults (m4a, aac, 44100) are left out; a codec is sent whenever its container
+ * is not m4a, since the default codec fits m4a alone.
+ * @param {Record<string, unknown>} args @param {string} guide @returns {{ fields: Record<string, string | number>, container: string }}
+ */
+function audioFileFields(args, guide) {
+  const shown = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() ? value.trim() : JSON.stringify(value);
+  /** @type {Record<string, string | number>} */
+  const fields = {};
+  const container = text(args.container).trim().toLowerCase() || 'm4a';
+  if (!Object.hasOwn(SEPARATE_CONTAINERS, container)) {
+    throw new Error(`--container: ${NAME}'s ${guide} takes ${Object.keys(SEPARATE_CONTAINERS).join(', ')}; ${shown(args.container)} is not one.`);
+  }
+  const codec = text(args.codec).trim().toLowerCase() || SEPARATE_CONTAINERS[container][0];
+  if (!SEPARATE_CONTAINERS[container].includes(codec)) {
+    throw new Error(`--codec: ${NAME}'s ${guide} takes ${SEPARATE_CONTAINERS[container].join(', ')} with a ${container} file; ${shown(args.codec)} is not one.`);
+  }
+  const askedRate = args['sample-rate'];
+  let rate;
+  if (askedRate !== undefined && askedRate !== null && askedRate !== '') {
+    rate = typeof askedRate === 'number' ? askedRate : typeof askedRate === 'string' && /^\d+$/.test(askedRate.trim()) ? Number(askedRate) : NaN;
+    if (!SEPARATE_RATES.includes(rate)) {
+      throw new Error(`--sample-rate: ${NAME}'s ${guide} takes a sample rate of ${SEPARATE_RATES.join(', ')}; ${shown(askedRate)} is not one.`);
+    }
+  }
+  if (container !== 'm4a') fields.container = container;
+  if (codec !== 'aac') fields.codec = codec;
+  if (rate !== undefined && rate !== 44100) fields.sample_rate = rate;
+  return { fields, container };
+}
+
+/**
+ * The fields 人声背景声分离 takes: its `track` (separateTracks) and `scene` (Normal or Music), then the file fields
+ * (audioFileFields). The scene's default (Normal) is left out too.
+ * @param {Record<string, unknown>} args @returns {{ fields: Record<string, string | number | string[]>, container: string }}
+ */
+function separateFields(args) {
+  const guide = SEPARATE_GUIDE;
+  const shown = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() ? value.trim() : JSON.stringify(value);
+  const sceneName = text(args.scene).trim().toLowerCase();
+  if (sceneName && !Object.hasOwn(SEPARATE_SCENES, sceneName)) {
+    throw new Error(`--scene: ${NAME}'s ${guide} takes normal or music; ${shown(args.scene)} is not one.`);
+  }
+  const scene = SEPARATE_SCENES[sceneName] ?? SEPARATE_SCENES.normal;
+  const file = audioFileFields(args, guide);
+  return { fields: { track: separateTracks(args.track, scene), ...(scene !== SEPARATE_SCENES.normal ? { scene } : {}), ...file.fields }, container: file.container };
+}
+
+/**
+ * The recording or clip as an 音频工具 guide takes it (人声背景声分离 and 音频降噪 take it alike): a recording in
+ * `audio_url`, a clip with sound in `video_url`. An address when the run can give one (`ctx.link`), else inline as
+ * `data:audio/...;base64,` (the guides' form for a recording) or `data:video/...;base64,` (the form this gateway's
+ * other tools take a clip in), of at most 20 MB decoded.
+ * @param {string} src @param {RunContext} ctx @param {string} guide @returns {Promise<Record<string, string>>}
+ */
+async function audioToolInput(src, ctx, guide) {
+  /* a web address ends in its extension before any query; a project file ends in it */
+  const ext = isWeb(src) ? (/\.([a-z0-9]+)$/i.exec(new URL(src).pathname)?.[1]?.toLowerCase() ?? '') : extOfName(src);
+  const video = Object.hasOwn(ERASE_MIME, ext);
+  const field = video ? 'video_url' : 'audio_url';
+  if (isWeb(src)) return { [field]: src };
+  if (ctx.link) {
+    const url = text(await ctx.link(src));
+    if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} needs a public http or https web address for ${src}: the run gave none.`);
+    return { [field]: url };
+  }
+  const tooBig = () => new Error(`--src: ${NAME}'s ${guide} takes a ${video ? 'clip' : 'recording'} of at most ${Math.round(ERASE_BYTES / 1048576)} MB from this computer; ${src} is larger. Trim it, or export a smaller copy.`);
+  const size = ctx.inputSize?.(src);
+  if (size !== undefined && size > ERASE_BYTES) throw tooBig();
+  const bytes = await ctx.read(src);
+  if (bytes.length > ERASE_BYTES) throw tooBig();
+  const mime = video ? ERASE_MIME[ext] : SEPARATE_AUDIO_MIME[ext] ?? 'audio/mpeg';
+  return { [field]: `data:${mime};base64,${Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')}` };
+}
+
+/**
+ * The refusal or failure in an 音频工具 answer (the guides' 统一错误码: an HTTP refusal's `error.type` or a failed
+ * task's `error.code`), or null. A quota used up is the account's; the rest are refusals, not uncertain charges.
+ * @param {any} answer @param {string} what @returns {Error | null}
+ */
+function audioToolRefusal(answer, what) {
+  const error = answer?.error;
+  const state = text(answer?.status);
+  if (!error && !/^(failed|cancelled|canceled|expired)$/i.test(state)) return null;
+  const code = typeof error === 'string' ? error : text(error?.code) || text(error?.type);
+  if (/^(InsufficientQuota|quota_exceeded)$/i.test(code)) return noBalance(NAME);
+  const message = typeof error === 'object' ? text(error?.message) : '';
+  const ids = toolIds(answer);
+  return Object.assign(new Error(`${NAME} ${what}: ${[code, message].filter(Boolean).join(': ') || state || 'error'}${ids ? ` (${ids})` : ''}.`), { rejected: true });
+}
+
+/** The 音频工具 guides' own names, in their errors. */
+const SEPARATE_GUIDE = '人声背景声分离';
+const DENOISE_GUIDE = '音频降噪';
+/** @typedef {{ guide: string, route: Route, what: string, doing: string, result: string, fields: (args: Record<string, unknown>) => { fields: Record<string, string | number | string[]>, container: string } }} AudioToolSpec */
+/**
+ * Each 音频工具 guide's job: its route, its words in errors and the fields it takes. Both take a recording or a clip
+ * with sound and answer one audio file; 人声背景声分离 says which tracks to keep, 音频降噪 (WAND-Vega-Audio too: noise
+ * removed, the voice kept) only what file to write, its strength decided by the service.
+ * @type {Record<'separate' | 'denoise', AudioToolSpec>} */
+const AUDIO_TOOLS = {
+  separate: {
+    guide: SEPARATE_GUIDE, route: WAND_SEPARATE, what: 'could not separate the voice from the background sound',
+    doing: 'separating the voice from the background sound', result: 'separated track', fields: separateFields,
+  },
+  denoise: {
+    guide: DENOISE_GUIDE, route: WAND_DENOISE, what: 'could not denoise the recording',
+    doing: 'denoising the recording', result: 'denoised track', fields: (args) => audioFileFields(args, DENOISE_GUIDE),
+  },
+};
+
+/**
+ * An 音频工具 job (WAND-Vega-Audio): POST at the guide's route with a recording or a clip and the guide's fields answers
+ * a `task_id`; GET <route>/tasks/<task_id> is asked every few seconds until `status` is `completed`, and
+ * `output.file_url` (valid 24 hours) is the audio, fetched to `assets/audio/<verb>/<out>.<container>`. Its length is the
+ * input's. The job is kept with the run as it is taken (`checkpoint`), so a run started again (`resume`) waits for it
+ * instead of submitting it again.
+ * @param {'separate' | 'denoise'} verb @param {string} model @param {Record<string, unknown>} args @param {RunContext} ctx
+ */
+async function makeAudioTool(verb, model, args, ctx) {
+  const spec = AUDIO_TOOLS[verb];
+  const src = needed(args, 'src');
+  if (!MODELS[verb].some((entry) => entry.id === model)) throw new Error(`${NAME} has no ${verb} model ${model}.`);
+  const { fields, container } = spec.fields(args);
+  const path = landing(`audio/${verb}`, args.out, container);
+  const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
+  const headers = { authorization: 'Bearer {key}' };
+  const { what, doing, result, guide } = spec;
+  const poll = async (/** @type {string} */ id) => {
+    const got = await call(NAME, `${base}${spec.route.query}${encodeURIComponent(id)}`, { headers }, ctx);
+    const body = /** @type {any} */ (await got.json().catch(() => null));
+    if (!body || typeof body !== 'object') throw new Error(`${NAME} answered without the ${guide} task.`);
+    return body;
+  };
+  /** @type {any} */
+  let answer;
+  let task = ctx.resume ? text(/** @type {any} */ (ctx.resume).task) : '';
+  if (task) {
+    answer = await poll(task);
+  } else {
+    const response = await call(NAME, `${base}${spec.route.path}`, {
+      method: 'POST',
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...await audioToolInput(src, ctx, guide), ...fields }),
+    }, ctx, { keep: [400, 402, 404, 413, 422, 429] });
+    if (!response.ok) {
+      const refused = /** @type {any} */ (await response.clone().json().catch(() => null));
+      const refusal = refused && typeof refused === 'object' ? audioToolRefusal(refused, what) : null;
+      if (refusal) { await response.body?.cancel(); throw refusal; }
+      throw Object.assign(await failure(NAME, response, ctx), { status: response.status, answered: true });
+    }
+    answer = /** @type {any} */ (await response.json().catch(() => null));
+    if (!answer || typeof answer !== 'object') throw new Error(`${NAME} did not take the ${guide} request: no task id was answered.`);
+    const refused = audioToolRefusal(answer, what);
+    if (refused) throw refused;
+    task = text(answer.task_id) || text(answer.id);
+    if (!task) {
+      const ids = toolIds(answer);
+      throw new Error(`${NAME} did not take the ${guide} request: no task id${ids ? ` (${ids})` : ''}.`);
+    }
+    await ctx.checkpoint?.({ task });
+  }
+  /* the other tool jobs' allowance: 1200 polls of 3 seconds (about an hour) */
+  for (let tries = 0; ; tries++) {
+    if (/^completed$/i.test(text(answer?.status))) break;
+    const failedNow = audioToolRefusal(answer, what);
+    if (failedNow) throw failedNow;
+    if (tries >= 1200) throw new Error(`${NAME} did not finish ${doing}.`);
+    await sleep(polling.ms, ctx.signal);
+    answer = await poll(task);
+  }
+  const url = text(answer?.output?.file_url);
+  if (!url) throw new Error(`${NAME} answered without the ${result}.`);
+  if (!/^https?:\/\//i.test(url)) throw new Error(`${NAME} answered without an audio file address.`);
+  const got = ctx.handOff ? null : await download(NAME, url, ctx);
+  const bytes = got ? new Uint8Array(got.bytes) : null;
+  const seconds = await secondsOf(src, ctx);
+  const dur = seconds !== null ? round(seconds) : null;
+  const taskId = text(answer?.task_id) || task;
+  const requestId = text(answer?.request_id);
+  return {
+    files: ctx.handOff ? [{ path, url, type: SEPARATE_TYPES[container] }] : [{ path, bytes: /** @type {Uint8Array} */ (bytes) }],
+    index: [{ src: path, kind: 'audio', ...(dur !== null ? { dur } : {}), from: { mode: verb, src, provider: 'tokenhub', model, ...fields } }],
+    receipt: { provider: 'tokenhub', model, src: path, of: src, container, ...(dur !== null ? { dur } : {}),
+      ...fields, ...(taskId ? { taskId } : {}), ...(requestId ? { requestId } : {}) },
+    cost: billedBy(NAME),
+  };
+}
+
 /** @type {Provider} */
 const definition = {
   id: 'tokenhub',
@@ -5393,7 +5938,9 @@ const definition = {
   speechFormat: 'mp3',
   clones: true,
   stsVoices: true,
-  verbs: ['voice', 'image', 'video', 'tts', 'sts', 'clone', 'design', 'music', 'sfx', 'asr', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'image-repair', 'image-upscale', 'image-outpaint', 'image-cutout', 'image-erase', 'image-beauty'],
+  /* music's own words, a track with no voice, its sample rate and bitrate, and an AI mark on the file: MiniMax-Music takes them (the MiniMax 音乐生成 guide), so they are shown to the agent while TokenHub serves music */
+  takes: { music: ['lyrics', 'instrumental', 'singer', 'style', 'sample-rate', 'bitrate', 'watermark'] },
+  verbs: ['voice', 'image', 'video', 'tts', 'sts', 'clone', 'design', 'music', 'sfx', 'asr', 'erase', 'dub', 'enhance', 'transcode', 'color', 'privacy', 'interpolate', 'separate', 'denoise', 'image-repair', 'image-upscale', 'image-outpaint', 'cutout', 'image-erase', 'image-beauty'],
   models: MODELS,
   /* what one of its video models makes as OpenFilm's service runs it (it can give files web addresses) */
   modelSpec: (/** @type {string} */ verb, /** @type {string} */ model) => (
@@ -5405,7 +5952,10 @@ const definition = {
     if (verb === 'clone') return await makeClone(modelOf(MODELS, 'clone', ctx), args, ctx);
     if (verb === 'design') return await makeDesign(modelOf(MODELS, 'design', ctx), args, ctx);
     if (verb === 'asr') return await makeAsr(modelOf(MODELS, 'asr', ctx), args, ctx);
-    if (verb === 'music') return await makeMusic(modelOf(MODELS, 'music', ctx), args, ctx);
+    if (verb === 'music') {
+      const model = modelOf(MODELS, 'music', ctx);
+      return MUREKA_IDS.includes(model) ? await makeMureka(model, args, ctx) : await makeMusic(model, args, ctx);
+    }
     if (verb === 'sfx') return await makeSfx(modelOf(MODELS, 'sfx', ctx), args, ctx);
     if (verb === 'video') return await makeVideo(modelOf(MODELS, 'video', ctx), args, ctx);
     if (verb === 'erase') return await makeErase(modelOf(MODELS, 'erase', ctx), args, ctx);
@@ -5413,7 +5963,8 @@ const definition = {
     if (verb === 'enhance' || verb === 'transcode' || verb === 'color' || verb === 'privacy' || verb === 'interpolate') {
       return await makeVideoTool(verb, modelOf(MODELS, verb, ctx), args, ctx);
     }
-    if (verb === 'image-repair' || verb === 'image-upscale' || verb === 'image-outpaint' || verb === 'image-cutout' || verb === 'image-erase' || verb === 'image-beauty') {
+    if (verb === 'separate' || verb === 'denoise') return await makeAudioTool(verb, modelOf(MODELS, verb, ctx), args, ctx);
+    if (verb === 'image-repair' || verb === 'image-upscale' || verb === 'image-outpaint' || verb === 'cutout' || verb === 'image-erase' || verb === 'image-beauty') {
       return await makeImageTool(verb, modelOf(MODELS, verb, ctx), args, ctx);
     }
     if (verb !== 'image') throw new Error(`${NAME} does not do ${verb}.`);

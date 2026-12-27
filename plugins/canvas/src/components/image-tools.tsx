@@ -1,6 +1,6 @@
 /**
- * A picture worked on by an image tool (图像修复, 图像超分, AI 扩图, AI 抠图, 图像擦除, 图像美颜): the picture on the left, the
- * guide's settings on the right (mode and multiplier or target sides, aspect ratio and size, version, prompt), the
+ * A picture worked on by an image tool (图像修复, 图像超分, AI 扩图, 图像擦除, 图像美颜): the picture on the left, the
+ * guide's settings on the right (mode and multiplier or target sides, aspect ratio and size, prompt), the
  * model below. Confirmed, its node lands beside the picture wired from it and runs at once with the settings picked.
  * As a clip tool's window (clip-tools.tsx), the picture and the settings together.
  */
@@ -12,7 +12,7 @@ import { ProviderMark } from 'openfilm/studio/ui';
 import type { Choice } from './board';
 import { CanvasModal } from './libraries';
 import {
-  CUTOUT_VERSIONS, OUTPAINT_RATIOS, initialImageToolForm, imageToolIssue, imageToolOptions,
+  OUTPAINT_RATIOS, initialImageToolForm, imageToolIssue, imageToolOptions,
   type ImageToolForm, type ImageToolOptions, type ImageToolVerb,
 } from '../lib/canvas-image-tools';
 
@@ -166,14 +166,6 @@ export function ImageToolEditor({ verb, file, sources, choices, first, onClose, 
                 <p className={hint}>{t('plugin.canvas.canvas.image-outpaint.sizeHint')}</p>
               </div>
             </>
-          ) : null}
-          {verb === 'image-cutout' ? (
-            <Options title={t('plugin.canvas.canvas.image-cutout.version')} value={form.version} columns={1}
-              choices={CUTOUT_VERSIONS.map((version) => ({
-                value: version,
-                label: t(`plugin.canvas.canvas.image-cutout.version${version === '1.0-lite' ? 'Lite' : 'Flash'}`),
-                about: t(`plugin.canvas.canvas.image-cutout.version${version === '1.0-lite' ? 'Lite' : 'Flash'}About`),
-              }))} onChange={(value) => set('version', value)} />
           ) : null}
           {verb === 'image-erase' || verb === 'image-beauty' ? (
             <div>

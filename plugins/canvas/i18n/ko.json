@@ -483,7 +483,9 @@
         "resolutionUltraShort": "극한 압축은 출력 짧은 변이 480보다 커야 합니다. 해상도를 높이거나 비워 두세요",
         "fpsRequired": "목표 프레임레이트(1–120 정수)를 입력하세요",
         "fps": "프레임레이트는 1–120 정수여야 합니다",
-        "bitrate": "최대 비트레이트는 128–35000 kbps 정수여야 합니다"
+        "bitrate": "최대 비트레이트는 128–35000 kbps 정수여야 합니다",
+        "tracks": "장면이 지원하는 조합을 고르세요. 일반 장면은 한 가지, 배경음+효과음, 음성+효과음 중 하나, 음악 장면은 음성이나 반주 중 하나만 남길 수 있습니다",
+        "audioCodec": "이 파일 형식은 선택한 코덱을 지원하지 않습니다"
       }
     },
     "imageTools": {
@@ -536,17 +538,6 @@
       "needsPicture": "확장할 이미지를 연결하세요",
       "none": "설정 → 서비스에서 AI 이미지 확장을 지원하는 서비스를 연결하세요"
     },
-    "image-cutout": {
-      "title": "AI 배경 제거",
-      "caption": "피사체와 배경을 분리해 투명 PNG로 출력합니다",
-      "version": "배경 제거 등급",
-      "versionLite": "기본 1.0-lite",
-      "versionLiteAbout": "가장 빠름, 대량 처리·속도 우선 작업에 적합",
-      "versionFlash": "표준 1.0-flash",
-      "versionFlashAbout": "품질과 속도의 균형, 가장자리 정밀도가 중요한 작업에 적합",
-      "needsPicture": "배경을 제거할 이미지를 연결하세요",
-      "none": "설정 → 서비스에서 AI 배경 제거를 지원하는 서비스를 연결하세요"
-    },
     "image-erase": {
       "title": "이미지 지우기",
       "caption": "지울 대상을 자연어로 설명하면 AI가 찾아 지우고 배경을 채웁니다",
@@ -572,6 +563,51 @@
       "fps120": "120 fps",
       "needsClip": "프레임 보간할 동영상을 연결하세요",
       "none": "설정 → 서비스에서 프레임 보간을 지원하는 서비스를 연결하세요"
+    },
+    "separate": {
+      "title": "음성·배경음 분리",
+      "caption": "녹음이나 동영상의 소리에서 음성·배경음·효과음을 남겨 하나의 오디오 파일로 만듭니다",
+      "needsInput": "분리할 녹음이나 동영상을 연결하세요",
+      "none": "설정 → 서비스에서 음성과 배경음 분리를 지원하는 서비스를 연결하세요",
+      "tracks": "남길 트랙",
+      "tracksHint": "여러 개를 고를 수 있습니다. 배경음+효과음은 음성을 빼고, 음성+효과음은 배경 음악을 뺍니다. 한 번에 오디오 파일 하나가 만들어지며, 다른 조합은 다시 생성하세요.",
+      "track": {
+        "vocal": "음성",
+        "background": "배경음",
+        "sound": "효과음"
+      },
+      "trackAbout": {
+        "vocal": "말하거나 노래하는 소리",
+        "background": "배경음이나 반주",
+        "sound": "일반 장면에서만"
+      },
+      "scene": "장면",
+      "sceneNames": {
+        "normal": "일반(말과 배경음)",
+        "music": "음악(노래와 반주)"
+      },
+      "sceneAbout": {
+        "normal": "말하는 소리를 배경음·효과음에서 분리합니다",
+        "music": "노래를 반주에서 분리합니다. 둘 중 하나만 남길 수 있습니다"
+      },
+      "container": "파일 형식",
+      "codec": "코덱",
+      "sampleRate": "샘플레이트",
+      "sampleRateHint": "기본값은 44100 Hz입니다",
+      "sampleRates": {
+        "32000": "32000 Hz",
+        "44100": "44100 Hz(기본)",
+        "48000": "48000 Hz"
+      },
+      "file": "출력",
+      "run": "분리하기"
+    },
+    "denoise": {
+      "title": "오디오 노이즈 제거",
+      "caption": "녹음이나 동영상의 소리에서 기기 잡음과 환경 소음을 제거하고 음성을 남겨 하나의 오디오 파일로 만듭니다",
+      "needsInput": "노이즈를 제거할 녹음이나 동영상을 연결하세요",
+      "none": "설정 → 서비스에서 오디오 노이즈 제거를 지원하는 서비스를 연결하세요",
+      "run": "노이즈 제거"
     },
     "clone": {
       "title": "음성 복제",
@@ -777,9 +813,6 @@
       "backgroundAuto": "자동",
       "backgroundNone": "투명",
       "by": "{agent}이(가) 추가함",
-      "count": "생성 개수",
-      "countOthers": "{n}개",
-      "countPictures": "{n}장",
       "default": "{name}(설정)",
       "earlier": "이전 버전",
       "empty": "아직 생성하지 않음",
@@ -801,6 +834,26 @@
       "image": "이미지",
       "later": "다음 버전",
       "length": "길이",
+      "lyrics": "가사",
+      "lyricsHint": "노래의 가사를 한 줄씩 적습니다. [Verse], [Chorus] 등으로 파트를 표시할 수 있습니다. 연결한 노트는 그 뒤에 불립니다.",
+      "lyricsPlaceholder": "[Verse]\n여기에 노래의 가사를 한 줄씩 적습니다\n\n[Chorus]\n…",
+      "mode": "모드",
+      "modeNames": {
+        "auto": "프롬프트로 작사",
+        "instrumental": "보컬 없음",
+        "lyrics": "직접 쓴 가사"
+      },
+      "modeAbout": {
+        "auto": "서비스가 프롬프트에서 가사를 씁니다",
+        "instrumental": "노래 없이 음악만",
+        "lyrics": "직접 쓰거나 연결한 가사를 그대로 부릅니다"
+      },
+      "promptHint": "음악의 내용: 스타일, 분위기, 장면. 최대 {n}자",
+      "promptTitle": "프롬프트",
+      "singer": "보컬",
+      "singerAny": "지정 안 함",
+      "singerFemale": "여성",
+      "singerMale": "남성",
       "making": "생성 중…",
       "model": "모델",
       "music": "음악",
@@ -1076,10 +1129,11 @@
         "color": "색상 보정",
         "privacy": "개인정보 마스킹",
         "interpolate": "프레임 보간",
+        "separate": "음성·배경음 분리",
+        "denoise": "오디오 노이즈 제거",
         "image-repair": "이미지 복원",
         "image-upscale": "이미지 초해상도",
         "image-outpaint": "AI 이미지 확장",
-        "image-cutout": "AI 배경 제거",
         "image-erase": "이미지 지우기",
         "image-beauty": "이미지 뷰티"
       },

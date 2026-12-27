@@ -279,7 +279,7 @@ export function allChoicesFor(state: ProvidersState | null, kind: MakeKind): Cho
 export const eraseChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'erase' as MakeKind);
 /** The models that dub a clip into another language (`get dub`), connected now: asked by its verb, as erase is. */
 export const dubChoices = (state: ProvidersState | null): Choice[] => choicesFor(state, 'dub' as MakeKind);
-/** The models that work on a clip with a 视频工具 (`get enhance`, `transcode`, `color`, `privacy`, `interpolate`), connected now: asked by its verb, as erase is. */
+/** The models that work on a clip or a recording with a tool (`get enhance`, `transcode`, `color`, `privacy`, `interpolate`, `separate`, `denoise`), connected now: asked by its verb, as erase is. */
 export const videoToolChoices = (state: ProvidersState | null, verb: VideoToolVerb): Choice[] => choicesFor(state, verb as MakeKind);
 /** The models that work on a picture with an 图片工具 (`get image-repair`, ...), connected now: asked by its verb, as erase is. */
 export const imageToolChoices = (state: ProvidersState | null, verb: ImageToolVerb): Choice[] => choicesFor(state, verb as MakeKind);
@@ -518,9 +518,13 @@ export interface Board {
   colorists: Choice[];
   maskers: Choice[];
   interpolators: Choice[];
-  /** a video tool's settings window opened for a clip: its node is made beside it, wired from it, when confirmed */
+  /** the models that keep a voice, a background sound or sound effects apart from a recording or a clip's sound (`get separate`), connected now */
+  separators: Choice[];
+  /** the models that take noise out of a recording or a clip's sound (`get denoise`), connected now */
+  denoisers: Choice[];
+  /** a tool's settings window opened for a clip or a recording: its node is made beside it, wired from it, when confirmed */
   openVideoTool: (id: string, path: string, verb: VideoToolVerb) => void;
-  /** the models that work on a picture with the 图片工具 (`get image-repair`, `image-upscale`, `image-outpaint`, `image-cutout`, `image-erase`, `image-beauty`), connected now */
+  /** the models that work on a picture with the 图片工具 (`get image-repair`, `image-upscale`, `image-outpaint`, `image-erase`, `image-beauty`), connected now */
   imageTools: (verb: ImageToolVerb) => Choice[];
   /** an image tool's settings window opened for a picture: its node is made beside it, wired from it, when confirmed */
   openImageTool: (id: string, path: string, verb: ImageToolVerb) => void;

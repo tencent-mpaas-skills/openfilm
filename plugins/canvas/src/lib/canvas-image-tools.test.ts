@@ -15,10 +15,10 @@ test('each image tool starts from its guide\'s defaults: super-resolution at 2x,
     assert.equal(form.longSide, '');
     assert.equal(form.shortSide, '');
     assert.equal(form.aspectRatio, '');
-    assert.equal(form.version, '1.0-lite');
     assert.equal(form.prompt, '');
   }
   assert.equal(isImageToolVerb('image-beauty'), true);
+  assert.equal(isImageToolVerb('image-cutout'), false, 'a background taken out is the cut-out node, not one of these tools');
   assert.equal(isImageToolVerb('image'), false);
   assert.equal(isImageToolVerb(undefined), false);
   assert.deepEqual(imageToolOptions('image-repair', initialImageToolForm('image-repair')), {});
@@ -77,8 +77,6 @@ test('an image tool request carries its settings under the get command\'s flags'
     { verb: 'image-outpaint', args: { src: 'a.png', out: 'wide', 'aspect-ratio': '16:9', width: '1920', height: '1080' } });
   assert.deepEqual(imageToolRequest('image-outpaint', 'a.png', 'wide', opts('image-outpaint', { aspectRatio: '4:5' })),
     { verb: 'image-outpaint', args: { src: 'a.png', out: 'wide', 'aspect-ratio': '4:5' } });
-  assert.deepEqual(imageToolRequest('image-cutout', 'a.png', 'subject', opts('image-cutout', { version: '1.0-flash' })),
-    { verb: 'image-cutout', args: { src: 'a.png', out: 'subject', version: '1.0-flash' } });
   assert.deepEqual(imageToolRequest('image-erase', 'a.png', 'clean', opts('image-erase', { prompt: '  擦除水印  ' })),
     { verb: 'image-erase', args: { src: 'a.png', out: 'clean', prompt: '擦除水印' } });
   assert.deepEqual(imageToolRequest('image-beauty', 'a.png', 'pretty', opts('image-beauty', { prompt: '整体提亮' })),

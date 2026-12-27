@@ -1,6 +1,6 @@
 ---
 name: canvas
-description: The project's canvas in OpenFilm, the board beside the edit. Read it when the person asks for the canvas or points at a canvas node, asks for a storyboard, shots, a character, or to lay out ideas, references and shots before they go into the film.
+description: The project's canvas in OpenFilm, the board beside the edit. Read it when the person asks for the canvas or points at a canvas node, asks for a storyboard, shots, a character, or to lay out ideas, references and shots before they go into the film, or to cut out a picture's background, erase subtitles or a watermark, dub a clip, separate a voice from the background sound, denoise a recording or use a video or image tool on the canvas.
 ---
 
 # The canvas
@@ -54,8 +54,36 @@ On a making node, `set` changes only the `opts` fields you supply. Use `null` to
   in a group named after them. Wire the portrait into every shot's picture and video (`opts.mode: "refs"`).
 - **A voice-over**: a `tts` node whose prompt is the line to speak, with `opts.voice` a voiceId from
   `openfilm media get voice` that suits the speaker.
+- **A song with its own words**: a `music` node whose model takes them, with `opts.songWords: "lyrics"` and the words in
+  `opts.lyrics` (a line each, `[Verse]` and `[Chorus]` tags allowed) or in notes wired into it; `opts.songWords:
+  "instrumental"` makes a track with no voice; `opts.singer: "female" | "male"` where the model takes one. Without
+  `songWords` the words are written from the prompt.
 - **A node's prompt**: in English unless the person writes otherwise; what is seen, the light and the camera, not
   the story's meaning.
+
+## Tools on a node
+
+A making node whose `preset` is a tool works on the first file wired into it (a `file` node, or a node that has made
+one) and makes a new file with `openfilm media get <preset>`. Its `kind` is what it makes, and its `opts` are the tool's
+settings, named as below (another field is refused, and the answer says which that node takes). `via` and `model` name
+the service and model as the canvas lists for that tool; without them the first connected one is used. `opts.ratio` is
+the node's shape.
+
+- `kind: "image"`, on a picture: `cutout` (the background out; what cuts out is chosen in Settings, free on this
+  computer), `image-repair`, `image-upscale` (`opts.scaleMode: "percent" | "aspect" | "fixed"` with `percent`, `width`,
+  `height`, `longSide` or `shortSide`), `image-outpaint` (`opts.aspectRatio`, `width`, `height`), `image-erase` and
+  `image-beauty` (what to erase or retouch, in the node's `prompt`).
+- `kind: "video"`, on a clip: `erase` (subtitles or a watermark), `dub` (`opts.lang: "zh" | "en"`, `en` without it),
+  `enhance`, `transcode` (`opts.compress: "standard_compress" | "ultra_compress"`, `opts.removeAudio: true`), `color`
+  (`opts.level: "Weak" | "Normal" | "Strong"`), `privacy` (`opts.target: "Face" | "FacePlate"`, `opts.maskEffect:
+  "Blur" | "Mosaic"`), `interpolate` (`opts.fps`, needed). The clip tools also take `opts.resolution` (as `"1920x1080"`),
+  `opts.codec` (`"H264"`, `"H265"`, `"AV1"`), `opts.fps` and `opts.maxVideoBitrate` (kbps).
+- `kind: "tts"`, a sound: `separate` (`opts.tracks: ["vocal" | "background" | "sound"]`, more than one kept together;
+  `opts.scene: "normal" | "music"`, `music` for a sung voice; `opts.container`, `opts.audioCodec`, `opts.sampleRate` as
+  `openfilm media get separate --help` says), `denoise` (the same `container`, `audioCodec`, `sampleRate`), on a recording
+  or a clip; `clone` (`opts.text`, the preview line; `opts.sample`, a recording's project path, else the recording wired
+  in) and `design` (`opts.describe`, the voice in words, and `opts.text`; nothing wired in), whose made voice a `tts`
+  node wired from it speaks in.
 
 Lay things out and leave the making to the person: they press Make, or a group's Make all. Make a node only when
 they ask: with `openfilm media get`, then add the file as its version (`"op": "version"`). Say what you laid out and what to

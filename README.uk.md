@@ -56,7 +56,7 @@ OpenFilm перетворює будь-якого агента для прогр
 
 ### Встановлення
 
-**Десктопний застосунок.** Завантажте [версію для macOS (чіп Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) , [версію для macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) або [версію для Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). У ньому вже є все потрібне, аж до вбудованого агента, а якщо ви вже користуєтеся Claude Code чи Codex, він працює і з ними.
+**Десктопний застосунок.** Завантажте [версію для macOS (чіп Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg), [версію для macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) або [версію для Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). У ньому вже є все потрібне, аж до вбудованого агента, а якщо ви вже користуєтеся Claude Code чи Codex, він працює і з ними.
 
 **Ваш власний агент для програмування.** Додайте навичку (потрібні Node 22.2+ і ffmpeg), а тоді попросіть зробити фільм:
 

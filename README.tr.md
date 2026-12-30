@@ -56,7 +56,7 @@ Siz ve ajan aynı film üzerinde, birlikte ve canlı çalışırsınız. Ajan ne
 
 ### Kurulum
 
-**Masaüstü uygulaması.** [Apple silicon Mac için sürümü](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) , [Intel Mac için sürümü](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) veya [Windows sürümünü (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe) indirin. İhtiyacınız olan her şey, yerleşik bir ajana kadar, içinde gelir; Claude Code veya Codex kullanıyorsanız onlarla da çalışır.
+**Masaüstü uygulaması.** [Apple silicon Mac için sürümü](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg), [Intel Mac için sürümü](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) veya [Windows (x64) sürümünü](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe) indirin. İhtiyacınız olan her şey, yerleşik bir ajana kadar, içinde gelir; Claude Code veya Codex kullanıyorsanız onlarla da çalışır.
 
 **Kendi kodlama ajanınız.** Beceriyi ekleyin (Node 22.2+ ve ffmpeg gerekir), ardından bir film isteyin:
 

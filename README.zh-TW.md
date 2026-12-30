@@ -56,7 +56,7 @@ OpenFilm 讓任何程式設計代理都能做影片，再配上編輯器，它�
 
 ### 安裝
 
-**桌面版。** 下載 [macOS 版（Apple 晶片）](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) [macOS 版（Intel 晶片）](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) 或 [Windows 版（x64）](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe)。需要的一切都已經裝好，包括內建代理；你在用 Claude Code 或 Codex 的話，也能直接接上。
+**桌面版。** 下載 [macOS 版（Apple 晶片）](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) 、[macOS 版（Intel 晶片）](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) 或 [Windows 版（x64）](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe)。需要的一切都已經裝好，包括內建代理；你在用 Claude Code 或 Codex 的話，也能直接接上。
 
 **你自己的程式設計代理。** 安裝技能（需要 Node 22.2+ 和 ffmpeg），然後請它做一部片子：
 

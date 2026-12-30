@@ -56,7 +56,7 @@ Trabajas con el agente en el mismo vídeo, juntos y en directo. Lo que cambia el
 
 ### Instalación
 
-**App de escritorio.** Descarga la [versión para macOS (chip de Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) [versión para macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) o la [versión para Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). Trae todo lo que necesitas, incluso un agente integrado, y funciona con Claude Code o Codex si ya los usas.
+**App de escritorio.** Descarga la [versión para macOS (chip de Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) , [versión para macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) o la [versión para Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). Trae todo lo que necesitas, incluso un agente integrado, y funciona con Claude Code o Codex si ya los usas.
 
 **Tu propio agente de programación.** Añade la habilidad (requiere Node 22.2+ y ffmpeg) y pide un vídeo:
 

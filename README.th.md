@@ -56,7 +56,7 @@ OpenFilm เปลี่ยนเอเจนต์เขียนโค้ด�
 
 ### การติดตั้ง
 
-**แอปเดสก์ท็อป** ดาวน์โหลด[เวอร์ชัน macOS (Apple silicon)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) [เวอร์ชัน macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) หรือ[เวอร์ชัน Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe) ทุกอย่างที่ต้องใช้มีมาให้ครบ ไปจนถึงเอเจนต์ในตัว และถ้าคุณใช้ Claude Code หรือ Codex อยู่แล้ว ก็ใช้ร่วมกันได้เลย
+**แอปเดสก์ท็อป** ดาวน์โหลด[เวอร์ชัน macOS (Apple silicon)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg), [เวอร์ชัน macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) หรือ[เวอร์ชัน Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe) ทุกอย่างที่ต้องใช้มีมาให้ครบ ไปจนถึงเอเจนต์ในตัว และถ้าคุณใช้ Claude Code หรือ Codex อยู่แล้ว ก็ใช้ร่วมกันได้เลย
 
 **เอเจนต์เขียนโค้ดของคุณเอง** เพิ่มสกิล (ต้องมี Node 22.2+ และ ffmpeg) แล้วขอให้มันทำวิดีโอ:
 

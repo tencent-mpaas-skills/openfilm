@@ -56,7 +56,7 @@ Bạn và agent cùng làm trên một video, cùng lúc và theo thời gian th
 
 ### Cài đặt
 
-**Ứng dụng desktop.** Tải [bản macOS (chip Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) [bản macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) hoặc [bản Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). Mọi thứ bạn cần đều có sẵn, kể cả một agent tích hợp, và nếu bạn đang dùng Claude Code hoặc Codex thì ứng dụng cũng dùng được với chúng.
+**Ứng dụng desktop.** Tải [bản macOS (chip Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) , [bản macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) hoặc [bản Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). Mọi thứ bạn cần đều có sẵn, kể cả một agent tích hợp, và nếu bạn đang dùng Claude Code hoặc Codex thì ứng dụng cũng dùng được với chúng.
 
 **Coding agent của riêng bạn.** Thêm skill (cần Node 22.2+ và ffmpeg), rồi nhờ agent làm một video:
 

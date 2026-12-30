@@ -56,7 +56,7 @@
 
 ### التثبيت
 
-**تطبيق سطح المكتب.** نزّل [نسخة macOS (شريحة Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) [نسخة macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) أو [نسخة Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). يأتي ومعه كل ما تحتاجه، حتى وكيل مدمج، ويعمل مع Claude Code أو Codex إن كنت تستخدمهما بالفعل.
+**تطبيق سطح المكتب.** نزّل [نسخة macOS (شريحة Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg)، [نسخة macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) أو [نسخة Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). يأتي ومعه كل ما تحتاجه، حتى وكيل مدمج، ويعمل مع Claude Code أو Codex إن كنت تستخدمهما بالفعل.
 
 **وكيل البرمجة الخاص بك.** أضِف المهارة (تتطلب Node 22.2+ و ffmpeg)، ثم اطلب فيلمًا:
 

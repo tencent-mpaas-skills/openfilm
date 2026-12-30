@@ -56,7 +56,7 @@ Du og agenten jobber med den samme filmen, sammen og i sanntid. Alt agenten endr
 
 ### Installasjon
 
-**Skrivebordsapp.** Last ned [versjonen for macOS (Apple-brikke)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) [versjonen for macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) eller [versjonen for Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). Alt du trenger følger med, helt ned til en innebygd agent, og den fungerer med Claude Code eller Codex hvis du allerede bruker dem.
+**Skrivebordsapp.** Last ned [versjonen for macOS (Apple-brikke)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) , [versjonen for macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) eller [versjonen for Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). Alt du trenger følger med, helt ned til en innebygd agent, og den fungerer med Claude Code eller Codex hvis du allerede bruker dem.
 
 **Din egen kodeagent.** Legg til ferdigheten (krever Node 22.2+ og ffmpeg), og be så om en film:
 

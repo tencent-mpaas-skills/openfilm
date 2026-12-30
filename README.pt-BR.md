@@ -56,7 +56,7 @@ Você e o agente trabalham no mesmo filme, juntos e ao vivo. Tudo o que o agente
 
 ### Instalação
 
-**App para desktop.** Baixe a [versão para macOS (chip Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) [versão para macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) ou a [versão para Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). Vem com tudo de que você precisa, até um agente embutido, e funciona com o Claude Code ou o Codex se você já usa algum deles.
+**App para desktop.** Baixe a [versão para macOS (chip Apple)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/arm64/latest/OpenFilm-arm64.dmg) , [versão para macOS (Intel)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/mac/x64/latest/OpenFilm-x64.dmg) ou a [versão para Windows (x64)](https://opensources-1308104797.cos.ap-guangzhou.myqcloud.com/download/desktop/windows/latest/OpenFilm-Setup-x64.exe). Vem com tudo de que você precisa, até um agente embutido, e funciona com o Claude Code ou o Codex se você já usa algum deles.
 
 **Seu próprio agente de programação.** Adicione a skill (requer Node 22.2+ e ffmpeg) e peça um filme:
 

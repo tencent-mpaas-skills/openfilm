@@ -62,12 +62,18 @@ export function ModelsSection() {
   const shown = card === 'local' || card === 'comfyui' ? null : state?.providers.find((p) => p.id === card) ?? null;
   /* a service not connected chosen in a menu: its card, to connect it (a part of one: the whole's card) */
   const connect = (provider: string) => setCard(groupLead(provider));
+  /* the computer's own services are cards only where the build offers them (a build with its own services list has neither) */
+  const own = (id: 'local' | 'comfyui') => Boolean(state?.providers.some((p) => p.id === id));
+  const localCards = [
+    ...(own('local') ? [localEntry(t, local)] : []),
+    ...(own('comfyui') ? [comfyEntry(t, state?.providers.find((p) => p.id === 'comfyui'))] : []),
+  ];
 
   return (
     <SettingsPage>
       {state ? (
         <>
-          <ServicesBar hook={hook} onOpen={setCard} local={[localEntry(t, local), comfyEntry(t, state.providers.find((p) => p.id === 'comfyui'))]} />
+          <ServicesBar hook={hook} onOpen={setCard} local={localCards} />
           <SettingsGroup title={t('settings.models.defaults')} footnote={t('settings.models.desc')}>
             {SERVICE_VERBS.filter((verb) => offered(state, verb)).map((verb) => <DefaultRow key={verb} verb={verb} hook={hook} onConnect={connect} />)}
             <LibraryRow hook={hook} />

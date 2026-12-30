@@ -14,6 +14,7 @@ import { openProject } from '@/lib/navigate';
 import { closePlugins } from '@/lib/plugins-window';
 import { createSpeedMeter, fetchErrorKey, fetchPhaseKey, formatSeconds, secondsLeft, SourceError, sourcesApi, type FetchJob } from '@/lib/project-sources';
 import { dropRemix, keepRemix, replaceRemix, useKeptRemixes, type KeptRemix } from '@/lib/remix-downloads';
+import { startOn } from '@/lib/workbench-start';
 import { Bar } from './library/PublishProgress';
 import { GitHubDialog } from './ProjectSources';
 import styles from './PublishingNotice.module.css';
@@ -53,7 +54,7 @@ function RemixCard({ remix }: { remix: KeptRemix }) {
           misses = 0;
           setJob(next);
           if (next.phase === 'download') setSpeed(meter.current(next.bytes, Date.now()));
-          if (next.state === 'done' && next.project) { keepRemix({ ...latest.current, project: next.project.id }); return; }
+          if (next.state === 'done' && next.project) { keepRemix({ ...latest.current, project: next.project.id, ...(next.start ? { start: next.start } : {}) }); return; }
           /* cancelled (from another window): nothing to say */
           if (next.state === 'failed') { if (next.code === 'cancelled') dropRemix(remix.id); return; }
         } catch (e) {
@@ -74,8 +75,8 @@ function RemixCard({ remix }: { remix: KeptRemix }) {
   const putAway = () => dropRemix(remix.id);
 
   if (remix.project) {
-    const project = remix.project;
-    const open = () => { dropRemix(remix.id); closePlugins(); openProject(project); };
+    const { project, start } = remix;
+    const open = () => { dropRemix(remix.id); closePlugins(); if (start) startOn(project, start); openProject(project); };
     const words = t('projects.fetch.card.ready');
     return (
       <section className={styles.card} data-remix-card="ready" aria-label={`${words} · ${title}`}>
@@ -162,7 +163,7 @@ function RemixCard({ remix }: { remix: KeptRemix }) {
       {shown ? (
         <GitHubDialog url={remix.url} start title={remix.title}
           resume={job ?? { id: remix.id, url: remix.url, label: '', state: 'running', phase: 'lookup', percent: null, bytes: 0, total: null }}
-          onDone={(made) => { dropRemix(remix.id); closePlugins(); openProject(made); }}
+          onDone={(made, start) => { dropRemix(remix.id); closePlugins(); if (start) startOn(made, start); openProject(made); }}
           /* tried again in the dialog: a new job, followed from here now */
           onMinimize={(next) => { if (next.id !== remix.id) replaceRemix(remix.id, { id: next.id, title: remix.title, url: remix.url }); else setShown(false); }}
           onClose={() => dropRemix(remix.id)} />

@@ -8,6 +8,7 @@ import { studioHost, type StudioCommand } from '@/lib/host';
 import { communityTarget, takeHostCommands } from '@/lib/host-commands';
 import { useHoverOpen } from '@/lib/hover-open';
 import { openPlugins, openYourSkills } from '@/lib/plugins-window';
+import { settingsHome } from '@/lib/providers';
 import { dockedSidebarWidth, useSidebarWidth } from '@/lib/sidebar-state';
 import { CommunityBoundary } from '@/components/CommunityBoundary';
 import { PluginsWindow } from '@/components/PluginsWindow';
@@ -29,7 +30,7 @@ export function DesktopHome() {
   const homeCommand = React.useRef<(command: StudioCommand) => void>(() => {});
   homeCommand.current = (command) => {
     if (command.type === 'settings') {
-      setSettingsOpen(command.section === 'providers' ? 'models' : command.section ?? 'agents');
+      setSettingsOpen(command.section === 'providers' ? 'models' : command.section ?? settingsHome());
       return;
     }
     if (command.type === 'show-examples') {

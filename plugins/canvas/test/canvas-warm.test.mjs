@@ -88,7 +88,7 @@ test('an open video node picks up a service sign-in without reloading the canvas
       const line = page.locator(`[data-model="openfilm|${model}"]`);
       assert.match(await line.textContent(), /Seedance 2\.0 Fast/);
       await line.click();
-      const settings = page.getByRole('dialog', { name: 'Services', exact: true });
+      const settings = page.getByRole('dialog', { name: 'Services (multimodal)', exact: true });
       const provider = page.getByRole('dialog', { name: 'OpenFilm', exact: true });
       await provider.getByRole('button', { name: 'Connect', exact: true }).click();
       await provider.getByText('Finish signing in in your browser…').waitFor();
@@ -178,7 +178,7 @@ test('the OpenFilm card retries its catalog from Canvas without asking for a new
     await card.getByText('Test video', { exact: true }).waitFor();
     assert.deepEqual(posts, ['/api/providers/openfilm/refresh']);
     await card.getByRole('button', { name: 'Done', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Services', exact: true }).getByRole('button', { name: 'Done', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Services (multimodal)', exact: true }).getByRole('button', { name: 'Done', exact: true }).click();
     await page.getByRole('button', { name: 'Test video', exact: true }).waitFor();
   });
 });
@@ -204,7 +204,7 @@ test('a disabled kind opens Services to choose a default and cannot run with a r
     assert.equal(await make.isDisabled(), true);
     await page.getByPlaceholder(/^Describe how the camera moves/).press('Control+Enter');
     await off.click();
-    const settings = page.getByRole('dialog', { name: 'Services', exact: true });
+    const settings = page.getByRole('dialog', { name: 'Services (multimodal)', exact: true });
     await settings.locator('[data-model-tag="video"]').click();
     assert.deepEqual(requests, []);
     await page.locator('[data-model="openfilm|test/test-video"]').click();

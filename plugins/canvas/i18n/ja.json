@@ -97,7 +97,8 @@
       "inMore": "「その他」のツール · クリックでツールバーへ",
       "kinds": {
         "image": "画像",
-        "video": "動画"
+        "video": "動画",
+        "audio": "音声"
       },
       "more": "その他",
       "restore": "デフォルトに戻す",
@@ -285,6 +286,23 @@
       "trim": "トリミング",
       "trimApply": "切り出す",
       "trimHint": "両端をドラッグして残す部分を選択 · スペースで再生 · I / O でイン・アウト · Enter で切り出し",
+      "split": "動画の分割",
+      "splitApply": "分割",
+      "splitHint": "長さまたはサイズごとに分割します。切り替わりは文が終わった後の間に入ります",
+      "splitDuration": "長さで",
+      "splitSize": "サイズで",
+      "splitEverySeconds": "各パートの上限（秒）",
+      "splitEveryMB": "各パートの上限（MB）",
+      "splitCount": "全 {n} パート",
+      "splitPartLen": "{s} 秒",
+      "splitCutAt": "{how}で切る",
+      "splitEnds": "動画の最後まで",
+      "splitHow": {"sentence": "文の終わりの間", "pause": "無音の間", "time": "等間隔"},
+      "splitSource": {"sentence": "文字起こしをもとに、文が終わった後の間で切ります", "pause": "文字起こしがないため、動画の無音の部分で切ります", "time": "話し言葉の区切りを認識できなかったため、等間隔で切ります。先に「文字に起こす」を行うと文の間で切れます"},
+      "splitTooShort": "この動画は {n} 以内なので分割は不要です",
+      "splitInvalid": "0 より大きい数を入力してください",
+      "splitSizeNote": "サイズ指定は概算です。作り直すため各パートのサイズは多少変わります",
+      "splitUnitSeconds": " 秒",
       "working": "動画を処理中…"
     },
     "frameColor": "カラー",

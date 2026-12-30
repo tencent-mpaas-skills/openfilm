@@ -11,6 +11,7 @@ import { chat } from '@/studio';
 import { commandTo } from '@/studio/hub';
 import { usePluginsOf } from '@/lib/project-plugins';
 import { openProject } from '@/lib/navigate';
+import { startOn } from '@/lib/workbench-start';
 import { closePlugins, showPluginsLine } from '@/lib/plugins-window';
 import { sourcesApi, type Example, type ExampleKept } from '@/lib/project-sources';
 import { keepRemix } from '@/lib/remix-downloads';
@@ -27,7 +28,7 @@ export function useRemix(): { remix: (film: Example) => void; dialog: React.Reac
   const [getting, setGetting] = React.useState<Example | null>(null);
   const dialog = getting ? (
     <GitHubDialog url={getting.url} start title={getting.title}
-      onDone={(made) => { setGetting(null); closePlugins(); openProject(made); }}
+      onDone={(made, start) => { setGetting(null); closePlugins(); if (start) startOn(made, start); openProject(made); }}
       onMinimize={(job) => { keepRemix({ id: job.id, title: getting.title, url: getting.url }); setGetting(null); }}
       onClose={() => setGetting(null)} />
   ) : null;

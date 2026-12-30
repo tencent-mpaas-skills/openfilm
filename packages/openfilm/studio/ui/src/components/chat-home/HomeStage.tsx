@@ -20,7 +20,7 @@ export function ModeSwitch({ mode, group }: { mode: HomeMode; group: string }) {
           onClick={() => mode.set(id)} onKeyDown={(event) => {
             if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
-            const next = event.key === 'Home' ? 'chat' : event.key === 'End' ? 'canvas' : id === 'chat' ? 'canvas' : 'chat';
+            const next = event.key === 'Home' ? MODES[0] : event.key === 'End' ? MODES[MODES.length - 1] : id === 'chat' ? 'canvas' : 'chat';
             mode.set(next);
             document.getElementById(`${group}-${next}`)?.focus();
           }}>

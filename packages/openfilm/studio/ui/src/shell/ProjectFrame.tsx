@@ -47,6 +47,7 @@ import { LayoutOver, useLayout } from './layout';
 import { LibraryPlace, useLibraryShown } from './library';
 import { openPlugins, openYourSkills } from '@/lib/plugins-window';
 import { useProjectRead } from './project-read';
+import { settingsHome } from '@/lib/providers';
 import { useWindowProject } from '@/lib/workbench-start';
 import { PageAsks, PageWindows, TopBar, usePageWindows } from './top-bar';
 import { AmongPanes, EditorPending, InPanesPlace, useWorkbenchShown } from './workbenches';
@@ -622,7 +623,7 @@ export function useProjectFrame(projectId: string, front = true) {
     if (own) return;
     if (around) { showFile(around); return; }
     if (command.type === 'show-folder') { library.showFolder(command.path); return; }
-    if (command.type === 'settings') { windows.setSettingsOpen(command.section === 'providers' ? 'models' : command.section ?? 'agents'); return; }
+    if (command.type === 'settings') { windows.setSettingsOpen(command.section === 'providers' ? 'models' : command.section ?? settingsHome()); return; }
     if (command.type === 'show-examples') {
       /* the Community window: on Discover, on its skills ("More skills"), on a skill's page, on its example films or one's page;
          the person's own skills (the chat's Manage skills): the Library's */

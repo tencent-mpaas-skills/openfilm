@@ -2,6 +2,7 @@ import React from 'react';
 import { lazyPage } from '../../lib/lazy-page';
 import { PageLoadFailure } from '../PageLoadFailure';
 import { studioHost } from '../../lib/host';
+import { settingsHome } from '../../lib/providers';
 import type { SettingsPlace } from './SettingsModal';
 
 /** Listen for Settings at launch. Load its panels and build the search index only when opened. */
@@ -20,9 +21,9 @@ export function useSettings(front = true) {
   const [section, setSection] = React.useState<SettingsPlace | null>(null);
   const frontRef = React.useRef(front);
   frontRef.current = front;
-  React.useEffect(() => studioHost?.settings?.onOpen(() => { if (frontRef.current) setSection('account'); }), []);
+  React.useEffect(() => studioHost?.settings?.onOpen(() => { if (frontRef.current) setSection(settingsHome()); }), []);
   React.useEffect(() => {
-    const open = (e: Event) => { if (frontRef.current) setSection(((e as CustomEvent<SettingsPlace | undefined>).detail) ?? 'account'); };
+    const open = (e: Event) => { if (frontRef.current) setSection(((e as CustomEvent<SettingsPlace | undefined>).detail) ?? settingsHome()); };
     window.addEventListener(OPEN_SETTINGS_EVENT, open);
     return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
   }, []);

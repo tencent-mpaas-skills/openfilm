@@ -97,7 +97,8 @@
       "inMore": "Under More · click one to put it on the toolbar",
       "kinds": {
         "image": "Picture",
-        "video": "Video"
+        "video": "Video",
+        "audio": "Audio"
       },
       "more": "More",
       "restore": "Restore default",
@@ -285,6 +286,23 @@
       "trim": "Trim",
       "trimApply": "Trim",
       "trimHint": "Drag the ends to keep a part · Space plays · I / O set in and out · Enter trims",
+      "split": "Split",
+      "splitApply": "Split",
+      "splitHint": "Cut into parts of one length or size, each cut in the pause after a sentence",
+      "splitDuration": "By length",
+      "splitSize": "By size",
+      "splitEverySeconds": "Each part at most (s)",
+      "splitEveryMB": "Each part at most (MB)",
+      "splitCount": "{n} parts",
+      "splitPartLen": "{s} s",
+      "splitCutAt": "cut {how}",
+      "splitEnds": "ends with the clip",
+      "splitHow": {"sentence": "after a sentence", "pause": "in a silence", "time": "evenly"},
+      "splitSource": {"sentence": "Cuts are placed in the pauses after sentences, from the transcript.", "pause": "No transcript: cuts are placed in the clip's silences.", "time": "No speech rhythm found, so the clip is cut evenly. Run “Transcribe to text” first to cut after sentences."},
+      "splitTooShort": "This clip is within {n}: nothing to split",
+      "splitInvalid": "Enter a number over 0",
+      "splitSizeNote": "by size is an estimate: the parts are made again, so their sizes vary",
+      "splitUnitSeconds": " s",
       "working": "Working on the clip…"
     },
     "frameColor": "Color",

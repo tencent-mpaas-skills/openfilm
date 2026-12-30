@@ -97,7 +97,8 @@
       "inMore": "En Más · haz clic para ponerla en la barra",
       "kinds": {
         "image": "Imagen",
-        "video": "Vídeo"
+        "video": "Vídeo",
+        "audio": "Audio"
       },
       "more": "Más",
       "restore": "Restablecer",
@@ -285,6 +286,23 @@
       "trim": "Recortar tramo",
       "trimApply": "Recortar",
       "trimHint": "Arrastra los extremos para elegir la parte · Espacio reproduce · I / O marcan entrada y salida · Intro recorta",
+      "split": "Dividir vídeo",
+      "splitApply": "Dividir",
+      "splitHint": "Corta en partes de una duración o tamaño, cada corte en la pausa tras una frase",
+      "splitDuration": "Por duración",
+      "splitSize": "Por tamaño",
+      "splitEverySeconds": "Cada parte como máximo (s)",
+      "splitEveryMB": "Cada parte como máximo (MB)",
+      "splitCount": "{n} partes",
+      "splitPartLen": "{s} s",
+      "splitCutAt": "corte {how}",
+      "splitEnds": "hasta el final",
+      "splitHow": {"sentence": "tras una frase", "pause": "en un silencio", "time": "a partes iguales"},
+      "splitSource": {"sentence": "Los cortes se colocan en las pausas tras cada frase, según la transcripción.", "pause": "Sin transcripción: los cortes se colocan en los silencios del clip.", "time": "No se encontró el ritmo del habla, así que se corta a partes iguales. Usa «Transcribir a texto» antes para cortar tras las frases."},
+      "splitTooShort": "Este clip ya entra en {n}: no hay nada que dividir",
+      "splitInvalid": "Escribe un número mayor que 0",
+      "splitSizeNote": "por tamaño es una estimación: las partes se vuelven a crear, así que su tamaño varía",
+      "splitUnitSeconds": " s",
       "working": "Procesando el clip…"
     },
     "frameColor": "Color",

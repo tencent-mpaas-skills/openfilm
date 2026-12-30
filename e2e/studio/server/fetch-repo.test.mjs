@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { FetchError, cloneInto, createFetches, fetchProject, parseRepoUrl, splitTree } from '../../../packages/openfilm/studio/server/fetch-repo.mjs';
+import { FetchError, cloneInto, createFetches, exampleStart, fetchProject, parseRepoUrl, splitTree } from '../../../packages/openfilm/studio/server/fetch-repo.mjs';
 import { downloadFiles } from '../../../packages/openfilm/studio/server/fetch-github.mjs';
 
 const refused = (input, code) => assert.throws(() => parseRepoUrl(input), (e) => e instanceof FetchError && e.code === code, String(input));
@@ -326,4 +326,14 @@ test('over https: cancelled while downloading, it stops and leaves nothing', asy
     (e) => e.code === 'cancelled',
   );
   assert.deepEqual(readdirSync(lib), []);
+});
+
+test('a fetched project opens on the workbench of what it holds: a film on Cut, else a canvas on Canvas, else none', () => {
+  const root = join(scratch, 'starts');
+  assert.equal(exampleStart(root), null, 'nothing held');
+  mkdirSync(join(root, '.openfilm'), { recursive: true });
+  writeFileSync(join(root, '.openfilm', 'canvas.json'), '{}');
+  assert.equal(exampleStart(root), 'canvas', 'a canvas alone');
+  writeFileSync(join(root, 'film.html'), '<html></html>');
+  assert.equal(exampleStart(root), 'cut', 'a film, with a canvas beside it too');
 });

@@ -7,9 +7,9 @@
  * the app using them, and connecting again uses the account signed in then. Switch account signs one out with its own
  * command and opens its sign-in (the person agrees first); one without such a command says where it switches (its
  * maker's app, or the agent itself), and Done reconnects it. A row says whose account it is when the agent tells it,
- * and Codex's what is left of its plan. Codex and Claude Code
- * are always listed under the person's agents, with the person's own key; the others there once switched on (connecting
- * one does), else under "More agents", with where to get them when they are not installed. The person's own key is on a service of theirs, with a model that reads pictures (the agent looks at its own frames).
+ * and Codex's what is left of its plan. The person's agents are those connected, whatever their switch in the chat's
+ * menu; the others, and the person's own key until one is set up, are under "More agents" to be connected, with where to
+ * get them when they are not installed, OpenFilm always last there. The person's own key is on a service of theirs, with a model that reads pictures (the agent looks at its own frames).
  *
  * One not found, or one disconnected, can be pointed at: connection help opens the system's folder dialog, and the
  * app finds and tries its connection program before using it (Find automatically goes back). An app with a bundled
@@ -66,7 +66,6 @@ export function useHostAgents(): HostAgent[] | null {
 /** The person's own agents (the app's AGENTS), in the roster's order. */
 const OWN: readonly HostAgentId[] = ['codex', 'claude', 'copilot', 'cursor', 'opencode', 'codebuddy', 'qwen', 'kimi', 'minimax', 'deepseek', 'antigravity',
   'qoder', 'grok', 'kiro', 'mimo', 'devin', 'muse', 'hermes', 'doubao'];
-const MORE_ORDER: Partial<Record<HostAgentId, number>> = { antigravity: 0, deepseek: 1 };
 /** whose maker's mark is its company's */
 export function AgentMark({ id, size = 20 }: { id: HostAgentId; size?: number }) {
   return id === 'byok' ? <KeyRound size={size - 1} /> : <ProviderMark id={agentMark(id)} size={size} />;
@@ -452,11 +451,14 @@ export function AgentsSection() {
   const helpDiagnosis = diagnosis?.id === help ? diagnosis : null;
   const helpError = helpAgent ? error?.id === help ? error.text : helpAgent.error ?? (helpAgent.problem ? `${t('settings.agents.unreadable')} ${helpAgent.problem}` : undefined) : undefined;
   const byId = (id: HostAgentId) => list.find((a) => a.id === id);
-  /* always listed: Codex, Claude Code, OpenFilm and your own key; the others appear here once switched on */
-  const always = (['codex', 'claude', 'openfilm', 'byok'] as const).map(byId).filter((a): a is HostAgent => Boolean(a));
-  const others = list.filter((a) => OWN.includes(a.id) && !always.includes(a));
-  const more = others.filter((a) => !a.shown).sort((a, b) => (MORE_ORDER[a.id] ?? 2) - (MORE_ORDER[b.id] ?? 2));
+  /* the person's agents: those connected, whatever their switch; the rest wait under "More agents" to be connected, OpenFilm last of them */
+  const connected = (a: HostAgent | undefined): a is HostAgent => a?.status === 'ready';
+  /* the own key, CodeBuddy, DeepSeek Harness, Codex and Cursor first, then the rest in the roster's order */
+  const listed: readonly HostAgentId[] = [...new Set<HostAgentId>(['byok', 'codebuddy', 'deepseek', 'codex', 'cursor', ...OWN])];
+  const yours = listed.map(byId).filter(connected);
+  const rest = listed.map(byId).filter((a) => a && !connected(a)).filter((a): a is HostAgent => Boolean(a));
   const openfilmAgent = byId('openfilm');
+  const more = [...rest, ...(openfilmAgent ? [openfilmAgent] : [])];
   return (
     <SettingsPage note={t('settings.agents.intro')}>
       {refreshError ? <p role="alert" className={`mb-3 px-1 ${settingsError}`}>{refreshError}</p> : null}
@@ -469,9 +471,9 @@ export function AgentsSection() {
         {t('settings.agents.showHint')}
         {host.refresh ? <span className="mt-1 block">{t('settings.agents.accountRefreshHint').replace('{refresh}', t('settings.agents.refreshCheck'))}</span> : null}
       </>}>
-        {[...always, ...others.filter((a) => a.shown)].map((a) => row(a))}
+        {yours.map((a) => row(a))}
       </SettingsGroup>
-      {more.length ? <SettingsGroup title={t('settings.agents.groupMore')}>{more.map((a) => row(a, false))}</SettingsGroup> : null}
+      {more.length ? <SettingsGroup title={t('settings.agents.groupMore')}>{more.map((a) => row(a, a.id === 'openfilm'))}</SettingsGroup> : null}
       {openfilmOpen && openfilmAgent ? <OpenFilmAgentDialog agent={openfilmAgent} onClose={() => setOpenfilmOpen(false)}
         connectionStatus={dialogStatus(openfilmAgent)}
         connectionError={error?.id === 'openfilm' ? error.text : openfilmAgent.error}
@@ -481,7 +483,7 @@ export function AgentsSection() {
             onClick={() => act('openfilm', () => host.disconnect('openfilm'))}>{t('settings.providers.disconnect')}</SettingsButton>
         </> : action(openfilmAgent)} /> : null}
       {helpAgent ? <AgentConnectionHelp key={helpAgent.id} agent={helpAgent}
-        actions={action(helpAgent, always.includes(helpAgent) || helpAgent.shown, true)} connectionStatus={dialogStatus(helpAgent)}
+        actions={action(helpAgent, connected(helpAgent), true)} connectionStatus={dialogStatus(helpAgent)}
         status={helpAgent.status === 'ready' && !helpAgent.connectionIssue ? t('settings.agents.ready') : statusLine(helpAgent)}
         report={helpDiagnosis?.report ?? null} checking={Boolean(helpDiagnosis?.checking)}
         hint={helpDiagnosis?.report ? hintOf(helpDiagnosis.report) : null} error={helpError} notice={notice?.id === helpAgent.id ? notice.text : undefined} copied={helpDiagnosis?.copied}

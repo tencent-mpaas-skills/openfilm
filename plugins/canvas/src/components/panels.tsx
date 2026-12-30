@@ -11,7 +11,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { NodeToolbar, Position, useStore } from '@xyflow/react';
 import {
-  ArrowUp, ArrowUpRight, Camera, ChevronLeft, ChevronRight, FileText, AudioLines, AudioWaveform, Brush, Palette, UserRound, Film, Grid2x2, LayoutDashboard, Orbit, Check, ChevronDown, Clapperboard, CopyPlus, Download, FolderSearch, Group, Images, LayoutGrid, Maximize2, Mic, Minimize2, Music, Plus, Sparkles, Square, Trash2, Ungroup, Video, X, Type as TypeIcon, MessageSquareQuote, Shapes, ChevronUp, AtSign, Scissors, Upload, Image as ImageIcon, SunMedium, Expand, Layers, Repeat, Wand2, Crop, SlidersHorizontal, MessageSquareText, Lightbulb, GalleryHorizontal, Settings2, SkipBack, SkipForward, ScissorsLineDashed, RectangleHorizontal, ChevronsRight, PersonStanding, GripVertical, RotateCcw, Replace, Eraser, Languages, Zap, EyeOff, Wrench, Frame, Smile,
+  ArrowUp, ArrowUpRight, Camera, ChevronLeft, ChevronRight, FileText, AudioLines, AudioWaveform, Brush, Palette, UserRound, Film, Grid2x2, LayoutDashboard, Orbit, Check, ChevronDown, Clapperboard, CopyPlus, Download, FolderSearch, Group, Images, LayoutGrid, Maximize2, Mic, Minimize2, Music, Plus, Sparkles, Square, Trash2, Ungroup, Video, X, Type as TypeIcon, MessageSquareQuote, Shapes, ChevronUp, AtSign, Scissors, Upload, Image as ImageIcon, SunMedium, Expand, Layers, Repeat, Wand2, Crop, SlidersHorizontal, MessageSquareText, Lightbulb, GalleryHorizontal, Settings2, SkipBack, SkipForward, ScissorsLineDashed, SplitSquareHorizontal, RectangleHorizontal, ChevronsRight, PersonStanding, GripVertical, RotateCcw, Replace, Eraser, Languages, Zap, EyeOff, Wrench, Frame, Smile,
 } from 'lucide-react';
 import { GIF_FRAMES, GIF_FRAME_MS, IMAGE_RATIOS, MAKE_MEDIA, VIDEO_RATIOS, forMode, frameRatio, isOwnPreset, lengthOf, lengthRange, modeOf, modesFor, ratioOf, wiredVoice, isCloneSample, spokenText, switchSound, type SoundKind, type VideoMode } from '../lib/canvas';
 import { PRESETS, PRESET_GROUPS, presetOf, type CanvasPreset, type PresetGroup } from '../lib/canvas-presets';
@@ -309,6 +309,7 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
     menu('frames', t('plugin.canvas.canvas.clipTools.frames'), Camera, t('plugin.canvas.canvas.clipTools.framesAbout'), 'green', (['current', 'first', 'last'] as const).map((mode) => (
       { key: mode, icon: mode === 'current' ? Camera : mode === 'first' ? SkipBack : SkipForward, label: t(`plugin.canvas.canvas.video.${mode}`), about: t(`plugin.canvas.canvas.clipTools.frameAbout.${mode}`), run: () => { void grabFrame(mode); } }))),
     tool('trim', t('plugin.canvas.canvas.clipTools.trim'), ScissorsLineDashed, () => board.clipTool(id, file.path, 'trim')),
+    tool('split', t('plugin.canvas.canvas.clipTools.split'), SplitSquareHorizontal, () => board.clipTool(id, file.path, 'split')),
     menu('crop', t('plugin.canvas.canvas.clipTools.crop'), Crop, t('plugin.canvas.canvas.clipTools.cropAbout'), 'blue', ['9:16', '16:9', '1:1', '4:3', '3:4', '21:9'].map((r) => (
       { key: r, icon: RectangleHorizontal, label: r, about: t('plugin.canvas.canvas.clipTools.cropTo').replace('{r}', r), run: () => board.clipTool(id, file.path, 'crop', r) }))),
     tool('audio', t('plugin.canvas.canvas.clipTools.audio'), AudioLines, () => board.clipTool(id, file.path, 'audio')),
@@ -354,7 +355,7 @@ export function ActionBar({ id, file, empty }: { id: string; file: WorkspaceReso
         more: <CloneAsk provider={c.provider} onGo={(text) => { setOpen(null); board.clone(id, file.path, c, text); }} /> })))] : []),
     tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file)),
   ] : file.kind !== 'other' ? [tool('addToFilm', t('plugin.canvas.canvas.addToFilm'), Clapperboard, () => board.addToFilm(file))] : [];
-  const kind: BarKind | null = file.kind === 'image' ? 'image' : video ? 'video' : null;
+  const kind: BarKind | null = file.kind === 'image' ? 'image' : video ? 'video' : file.kind === 'audio' ? 'audio' : null;
   const replaceLabel = file.kind === 'image' || file.kind === 'video' || file.kind === 'audio' ? t(`plugin.canvas.canvas.actions.replace.${file.kind}`) : null;
   const keys = kind ? barLayout(kind) : all.map((x) => x.key);
   const shownTools = keys.map((k) => all.find((x) => x.key === k)).filter((x): x is BarTool => Boolean(x));
@@ -1378,9 +1379,11 @@ function MakePanelInner({ id, data }: { id: string; data: MakeData }) {
   const overRefs = maxRefs !== undefined && pictureCount > maxRefs;
   /* the ways shown: what the model makes, its references once (everything it takes, when it takes more than pictures) */
   const references = modes.includes('omni') ? 'omni' : modes.includes('refs') ? 'refs' : null;
-  /* words alone is a way of its own only for a model that takes nothing else: with references, it is references with none */
-  const ways = (['text', 'first', 'firstLast', 'omni', 'refs'] as const).filter((m) => modes.includes(m) && !(m === 'refs' && references === 'omni') && !(m === 'text' && references));
-  const shownMode = mode === 'text' && references ? references : mode;
+  /* words alone is a way of its own when the model makes clips from frames too (the TokenHub guides' 文生视频); a model that
+     takes words and references only shows it as its references with none */
+  const wordsAlone = modes.includes('text') && (modes.includes('first') || modes.includes('firstLast'));
+  const ways = (['text', 'first', 'firstLast', 'omni', 'refs'] as const).filter((m) => modes.includes(m) && !(m === 'refs' && references === 'omni') && !(m === 'text' && references && !wordsAlone));
+  const shownMode = mode === 'text' && references && !wordsAlone ? references : mode;
   const takes = ([
     ['image', mode === 'refs' || mode === 'omni' ? eff?.refs ?? model?.refs : model?.refs],
     ['video', modes.includes('omni') ? eff?.clip ?? model?.clip ?? (model?.reconstruct || model?.control ? 1 : 0) : 0],

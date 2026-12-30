@@ -1,10 +1,10 @@
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { takesNoKey } from './catalog.mjs';
-import { chooseProvider, listProviders, servicesReady, shownChoices } from './index.mjs';
+import { chooseProvider, listProviders, servicesReady, shippedOf, shownChoices } from './index.mjs';
 
 /* OpenFilm's service is asked what it offers: nowhere here (a port that refuses at once) */
 process.env.OPENFILM_API_URL ??= 'http://127.0.0.1:9';
@@ -92,4 +92,18 @@ test('Settings shows a choice only while its provider has a key; the choice itse
   assert.equal(shown.use.sfx, null);
   assert.deepEqual(kept.use, { image: 'openai', sfx: 'elevenlabs' });
   assert.equal(shownChoices({ ...settings({ openai: 'sk-0123456789' }, { image: 'openai' }), off: [] }).use.image, 'openai');
+});
+
+test('a product file names the services its build ships; without a list, or an empty one, every service ships', () => {
+  assert.equal(shippedOf({}), null);
+  assert.equal(shippedOf({ desktop: { updates: '' } }), null);
+  assert.equal(shippedOf({ services: [] }), null);
+  assert.equal(shippedOf({ services: [null, 3, ''] }), null, 'nothing that is a name');
+  assert.deepEqual([...(shippedOf({ services: ['tokenhub'] }) ?? [])], ['tokenhub']);
+  assert.deepEqual([...(shippedOf({ services: ['tokenhub', 'fal', 'tokenhub'] }) ?? [])], ['tokenhub', 'fal']);
+  /* this repository's own product files: the plain one ships all, the TokenHub one TokenHub alone */
+  const product = (name) => JSON.parse(readFileSync(new URL(`../../../${name}`, import.meta.url), 'utf8'));
+  assert.equal(shippedOf(product('product.json')), null);
+  assert.equal(shippedOf(product('product.official.json')), null);
+  assert.deepEqual([...(shippedOf(product('product.tokenhub.json')) ?? [])], ['tokenhub']);
 });

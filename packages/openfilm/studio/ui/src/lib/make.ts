@@ -234,7 +234,12 @@ export function modesFor(spec?: ModelSpec): VideoMode[] {
 export function modeOf(opts: MakeOptions | undefined, spec: ModelSpec | undefined, pictures: number, hasClip = false, hasSound = false): VideoMode {
   const can = modesFor(spec);
   if (spec?.frames === 'first-required') return 'first';
-  if (opts?.mode && can.includes(opts.mode)) return opts.mode;
+  if (opts?.mode && can.includes(opts.mode)) {
+    /* references asked for with nothing wired in: words alone, where the model makes clips from them (the way picker
+       shows a model's references as one way, words alone among them) */
+    const nothing = pictures === 0 && !hasClip && !hasSound;
+    return nothing && (opts.mode === 'omni' || opts.mode === 'refs') && can.includes('text') ? 'text' : opts.mode;
+  }
   if (spec?.control) return can.includes('omni') ? 'omni' : can[0] ?? 'text';
   if ((spec?.clip && hasClip) || (spec?.voice && hasSound && (!spec.voiceNeedsVisual || pictures > 0)) || (spec?.reconstruct && hasClip)) return can.includes('omni') ? 'omni' : can[0] ?? 'omni';
   if (opts?.frames && can.includes('firstLast')) return pictures > 1 ? 'firstLast' : 'first';

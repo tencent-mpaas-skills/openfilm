@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AgentSession, CLIENT_CAPABILITIES, agentDefaults, closeEverySession, ownAgentPrompt, planProblem, probeFolder, CODEX_UTF8_CMD, agentShell, allowOption, codexDeveloperInstructions, codexLaunchEnv, codexSessionConfig, distinctOptions, errorCause, legacyOptions, optionsForModel, powerShellScript, powerShellLine, powerShellWindowLaunch, terminalScript, checkAgentProgram, readAgentStatus, setChosenPaths, signInScript, turnError, signInError, codexTooOld, ANTIGRAVITY_TESTED, antigravityTooOld, AGENTS, ownSignIn, codexServiceError, codexRefusal, codexNotice, explainFailure, stderrReason, withToolKind, OWN_GROUP, stopTree, winArg, CLAUDE_TESTED, claudeOutdated, keyFileRules, PATH_KEPT } from './agents.mjs';
 import { spawn } from 'node:child_process';
-import { acpSignedIn, agentPatch, signOutAgent, formQuestions, formContent } from './agents.mjs';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { acpSignedIn, agentPatch, carriedProviders, deepseekDesktopLayer, readCarriedProviders, signOutAgent, formQuestions, formContent } from './agents.mjs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { openfilmCommand } from './openfilm-command.mjs';
@@ -744,7 +744,8 @@ test('DeepSeek Harness starts with OpenFilm\'s layer, which takes away its workf
   });
   setChosenPaths({ deepseek: program });
   const heard = [];
-  const session = new AgentSession({ agent: 'deepseek', cwd: dir, binDir: join(dir, 'bin'), onUpdate: (u) => heard.push(u) });
+  /* its desktop app's layer is looked for under DSH_HOME: none here, so the layer is OpenFilm's own only */
+  const session = new AgentSession({ agent: 'deepseek', cwd: dir, binDir: join(dir, 'bin'), env: { DSH_HOME: join(dir, 'no-dsh-home') }, onUpdate: (u) => heard.push(u) });
   try {
     await session.start();
     await session.prompt([{ type: 'text', text: 'Make a video about Alibaba' }]);
@@ -769,6 +770,59 @@ test('an agent\'s layer is written whole, the one there before replaced, and not
   assert.match(readFileSync(file, 'utf8'), /"id": "b"/);
   assert.deepEqual(readdirSync(dir), ['deepseek-openfilm.yml']);
   assert.equal(dirname(agentPatch('deepseek', [], undefined)), tmpdir(), 'with no app folder, in the temporary one');
+});
+
+test("DeepSeek Harness's desktop providers are carried into the chat's layer, its first model the default, and nothing else of the desktop's", () => {
+  const layer = `# comment
+- id: ui-chat
+  name: "@deepseek-ai/dsh-client-ui-chat"
+  config:
+    transcriptView: standard
+- id: llm-deepseek
+  name: "@deepseek-ai/dsh-llm-deepseek-api-key"
+  config:
+    models: []
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      tokenhub:
+        apiKeyEnv: TOKENHUB_API_KEY
+        api: openai-responses
+        baseURL: https://tokenhub.tencentmaas.com/v1
+        models:
+          - id: hy4
+            name: Hy4
+          - id: deepseek-v4.1-flash-1214
+            name: DeepSeek-V4.1-Flash-1214
+      keyless:
+        api: openai-responses
+        baseURL: https://x.test/v1
+        models: []
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek-official
+    model: deepseek/deepseek-flash
+`;
+  assert.deepEqual(carriedProviders(layer), [
+    { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers: {
+      tokenhub: { apiKeyEnv: 'TOKENHUB_API_KEY', api: 'openai-responses', baseURL: 'https://tokenhub.tencentmaas.com/v1', models: [{ id: 'hy4', name: 'Hy4' }, { id: 'deepseek-v4.1-flash-1214', name: 'DeepSeek-V4.1-Flash-1214' }] },
+      keyless: { api: 'openai-responses', baseURL: 'https://x.test/v1', models: [] },
+    } } },
+    { id: 'acp', name: '@deepseek-ai/dsh-acp', config: { provider: 'tokenhub', model: 'hy4' } },
+    { id: 'agent-default-model', name: '@deepseek-ai/dsh-agent-default-model', config: { provider: 'tokenhub', model: 'hy4' } },
+  ]);
+  for (const none of ['', '[]', '# nothing yet\n', 'not: a list', '- id: llm-pi-ai\n  config: {}\n', '- id: llm-pi-ai\n  config:\n    providers: {}\n',
+    '- id: llm-pi-ai\n  config:\n    providers:\n      x:\n        models: []\n', '- id: llm-pi-ai\n  config:\n    providers:\n      x: [1, 2]\n',
+    '- id: llm-pi-ai\n  config: !!js "ctx.get(\'x\')"\n', '{']) assert.equal(carriedProviders(none), null, JSON.stringify(none));
+  const dir = mkdtempSync(join(tmpdir(), 'of-dsh-'));
+  const file = join(dir, 'cordis.patch.yml');
+  assert.equal(readCarriedProviders(file), null, 'no layer yet');
+  writeFileSync(file, layer);
+  assert.equal(readCarriedProviders(file).at(-1).config.model, 'hy4');
+  assert.equal(deepseekDesktopLayer('/me', {}).replace(/\\/g, '/'), '/me/.dsh/profiles/desktop/cordis.patch.yml');
+  assert.equal(deepseekDesktopLayer('/me', { DSH_HOME: '/elsewhere' }), join('/elsewhere', 'profiles', 'desktop', 'cordis.patch.yml'));
 });
 
 test('a tool call keeps its kind unless the agent names its tools (toolKinds) and said `other`', () => {

@@ -203,6 +203,15 @@ export function dashscopeKey(address: string, key: string): string | null {
 /** Whether any provider here, connected or not, can make `verb`. */
 export const offered = (state: ProvidersState, verb: ProviderVerb) => state.providers.some((p) => p.verbs.includes(verb));
 
+/**
+ * Whether this build has OpenFilm's account at all: a build whose product file names other services alone has none, so
+ * nothing signs in to it or joins its Community. Until the services are read, it is taken to have one.
+ */
+export const openFilmOffered = (state: ProvidersState | null | undefined) => state == null || state.providers.some((p) => p.id === 'openfilm');
+
+/** Where Settings opens: the account where the build has OpenFilm's, else General. */
+export const settingsHome = (): 'account' | 'general' => (openFilmOffered(snapshot) ? 'account' : 'general');
+
 /** The kinds of media the person chooses a provider for, in the order they are listed. */
 export const USE_VERBS: ProviderVerb[] = ['tts', 'sts', 'music', 'sfx', 'asr', 'image', 'image-search', 'video', 'video-search', 'translate', 'web-search'];
 /**

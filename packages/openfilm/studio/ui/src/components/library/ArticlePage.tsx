@@ -32,6 +32,7 @@ import { useFollow, useIsMine, usePublicMaker } from '@/lib/community-profiles';
 import { askedToSignIn, requireAccount } from '@/lib/sign-in-gate';
 import { closePlugins, openExample, showPluginsLine } from '@/lib/plugins-window';
 import { openProject } from '@/lib/navigate';
+import { startOn } from '@/lib/workbench-start';
 import { sourcesApi, type Example } from '@/lib/project-sources';
 import { keepRemix } from '@/lib/remix-downloads';
 import { ArticleReadError, articleAbout, articleEntry, articleFromLink, articleSub, articleTitle, hasPicture, isArticleLength, postKind, postsInOrder, TranslateError, tutorialsApi, useArticles, type ArticleType, type CommunityTutorialRead } from '@/lib/community-tutorials';
@@ -744,7 +745,7 @@ export function ArticlePage({ owner, name }: { owner: string; name: string }) {
         ]} />
       ) : null}
       {reporting ? <ReportDialog entry={entry} onClose={() => setReporting(false)} /> : null}
-      {getting && film?.url ? <GitHubDialog url={film.url} start title={film.title} onDone={(made) => { setGetting(false); closePlugins(); openProject(made); }}
+      {getting && film?.url ? <GitHubDialog url={film.url} start title={film.title} onDone={(made, start) => { setGetting(false); closePlugins(); if (start) startOn(made, start); openProject(made); }}
         onMinimize={(job) => { keepRemix({ id: job.id, title: film.title, url: job.url }); setGetting(false); }} onClose={() => setGetting(false)} /> : null}
       <Toast toast={toast.current} />
     </div>

@@ -5,9 +5,10 @@
  * Linux; `--official` for the project's own build; `--preview` for "OpenFilm Preview", an app of its own to try a
  * build in).
  *
- * Which build it is comes from the `openfilm` package's product files: a build of this source uses product.json,
- * empty in the repository (no update feed: the app never looks for updates); `--official` uses product.official.json
- * (the update feed under its `desktop.updates`).
+ * Which build it is comes from the `openfilm` package's product files: a build of this source uses product.tokenhub.json
+ * (TokenHub alone; `DEFAULT_PRODUCT` below) unless told otherwise; `--product=<name>` uses product.<name>.json (one made
+ * for some of its services only); `--product=default` the repository's product.json (every service, no update feed: the
+ * app never looks for updates); `--official` uses product.official.json (the update feed under its `desktop.updates`).
  *
  *   1. the window's page (shell/: Studio's editor with the chat beside it) and Studio's editor on its own (the
  *      `openfilm` package's UI) are built (the chat's `@openfilm/shared` is bundled into the page);
@@ -90,7 +91,14 @@ const preview = process.argv.includes('--preview');
 if (preview && official) throw new Error('--preview is never the official build');
 const NAME = preview ? 'OpenFilm Preview' : 'OpenFilm';
 const executableName = preview ? 'openfilm-preview' : 'openfilm';
-const productFile = join(protocol, official ? 'product.official.json' : 'product.json');
+/* --product=<name>: the build made from product.<name>.json (its services, its feed); this repository's default is
+   TokenHub's (product.tokenhub.json), so a build with no flag shows TokenHub alone */
+const DEFAULT_PRODUCT = 'tokenhub';
+const askedProduct = process.argv.find((a) => a.startsWith('--product='))?.slice('--product='.length);
+if (askedProduct != null && official) throw new Error('--product and --official name different product files: give one.');
+const productName = askedProduct ?? DEFAULT_PRODUCT;
+if (!/^[a-z0-9][a-z0-9-]*$/.test(productName)) throw new Error(`--product: a file name's part, such as tokenhub (got ${productName}).`);
+const productFile = join(protocol, official ? 'product.official.json' : productName === 'default' ? 'product.json' : `product.${productName}.json`);
 const product = JSON.parse(readFileSync(productFile, 'utf8'));
 const updates = typeof product.desktop?.updates === 'string' ? product.desktop.updates.trim().replace(/\/+$/, '') : '';
 /** Where the packaged app looks for updates (the release's files are uploaded there), or null: it never looks. */

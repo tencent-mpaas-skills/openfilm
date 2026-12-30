@@ -383,9 +383,13 @@ export const api = {
   /** a file of the project into the trash */
   removeFile: (id: string, path: string) => call<object>(`${p(id)}/files?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
   /** A clip trimmed, its sound taken out, its shots, cropped or joined, on this computer (studio/server/clip-tools.mjs);
-      a recording transcribed (`transcribe`, by the service set for speech): the words and the transcript beside it. */
-  clipTool: (id: string, body: { op: 'trim' | 'audio' | 'crop' | 'shots' | 'join' | 'transcribe'; path: string; from?: number; to?: number; ratio?: string; most?: number; work?: boolean; then?: string; force?: boolean }) =>
-    call<{ paths: string[]; times?: number[]; text?: string; lines?: { text: string; startMs: number; endMs: number }[]; transcript?: string; skip?: boolean }>(`${p(id)}/clip-tools`, { method: 'POST', json: body }),
+      a long clip split into parts (`split`: `mode` duration or size, `every` the seconds or MB each part is kept within;
+      `plan` asks where the cuts fall without cutting; `parts` each with how the cut after it was placed, `by` what placed
+      them, `step` the seconds each part was kept within, `skip` when the clip is already within); a recording transcribed
+      (`transcribe`, by the service set for speech): the words and the transcript beside it. */
+  clipTool: (id: string, body: { op: 'trim' | 'audio' | 'crop' | 'shots' | 'join' | 'split' | 'transcribe'; path: string; from?: number; to?: number; ratio?: string; most?: number; work?: boolean; then?: string; force?: boolean; mode?: 'duration' | 'size'; every?: number; plan?: boolean }) =>
+    call<{ paths: string[]; times?: number[]; text?: string; lines?: { text: string; startMs: number; endMs: number }[]; transcript?: string; skip?: boolean;
+      parts?: { from: number; to: number; how?: 'sentence' | 'pause' | 'time' }[]; by?: 'sentence' | 'pause' | 'time'; step?: number }>(`${p(id)}/clip-tools`, { method: 'POST', json: body }),
   clearCover: (id: string) => call<{ cover: null }>(`${p(id)}/cover`, { method: 'DELETE' }).then(() => null),
   /**
    * Something made with the person's services, as `openfilm media get <verb>` makes it (studio/server/get.mjs): answered

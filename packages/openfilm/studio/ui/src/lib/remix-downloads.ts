@@ -15,6 +15,8 @@ export interface KeptRemix {
   url: string;
   /** the project it made, once done */
   project?: string;
+  /** the workbench that project opens on, when what it holds says one */
+  start?: string;
 }
 
 const KEY = 'openfilm.remix.downloads';

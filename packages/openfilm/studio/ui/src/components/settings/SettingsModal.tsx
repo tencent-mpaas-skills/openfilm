@@ -10,6 +10,7 @@ import { ArrowUpRight, Bot, Boxes, ChevronLeft, CircleUserRound, Loader2, Settin
 import { SOURCE_REPO } from '@/lib/product-links';
 import { LANGUAGES, phrasesUnder, useLanguage, useLanguageChoice, useT, type LanguageChoice } from '@/i18n';
 import { studioHost, type HostDeveloper, type HostUpdateState } from '@/lib/host';
+import { openFilmOffered, settingsHome, useProviders } from '@/lib/providers';
 import { showWhatsNew } from '@/lib/whats-new';
 
 import { hasNotes } from '../WhatsNew';
@@ -39,6 +40,8 @@ type OwnSection = SettingsSection;
 /* the nav, in groups: OpenFilm's own (the account first), then help (Agents only inside an app with a chat: lib/host.ts `agents`;
    Developer always, for its diagnostics). Read as it is shown: the app may give Studio its host after this module
    has run (a build split into several files) */
+/** shown in the nav but not opened where the build has no OpenFilm account: its account page, Settings then opening on General */
+const openable = (id: OwnSection, withAccount: boolean): boolean => id !== 'account' || withAccount;
 const ownNav = (): Array<{ group: 'settings' | 'help'; sections: OwnSection[] }> => [
   { group: 'settings', sections: ['account', 'general', ...(studioHost?.agents ? ['agents' as const] : []), 'models'] },
   { group: 'help', sections: ['developer'] },
@@ -74,19 +77,21 @@ const SECTION_WORDS: Record<OwnSection, string | string[]> = {
 export interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
-  /** Where it opens (Account when not given; `storage`: General's Storage page). */
+  /** Where it opens (the account where the build has one, else General; `storage`: General's Storage page; a closed section opens there too). */
   section?: SettingsPlace;
 }
 
 /** Mount the requested page on the first paint. A closed dialog keeps no previous search or account page. */
-export function SettingsModal({ open, onClose, section = 'account' }: SettingsModalProps) {
+export function SettingsModal({ open, onClose, section = settingsHome() }: SettingsModalProps) {
   return open ? <OpenSettings key={section} section={section} onClose={onClose} /> : null;
 }
 
 function OpenSettings({ onClose, section: opening }: { onClose: () => void; section: SettingsPlace }) {
   const t = useT();
   const language = useLanguage();
-  const [section, setSectionNow] = React.useState<SettingsSection>(opening === 'storage' ? 'general' : opening);
+  /* a build with no OpenFilm account keeps its account page in the list, greyed */
+  const withAccount = openFilmOffered(useProviders().state);
+  const [section, setSectionNow] = React.useState<SettingsSection>(opening === 'storage' ? 'general' : openable(opening as OwnSection, withAccount) ? opening : settingsHome());
   /* a page under General (Storage), opened from its row; any other section shown leaves it */
   const [sub, setSubNow] = React.useState<'storage' | null>(opening === 'storage' ? 'storage' : null);
   /* under Storage, one of its areas' pages (its projects, the cache…) */
@@ -104,10 +109,11 @@ function OpenSettings({ onClose, section: opening }: { onClose: () => void; sect
     id, [t(`settings.sections.${id}`), ...[SECTION_WORDS[id]].flat().flatMap((under) => phrasesUnder(under, language))].join('\n').toLowerCase(),
   ])) as Record<SettingsSection, string>, [t, language, studioHost?.notifications]);
   const needle = query.trim().toLowerCase();
-  const nav = ownNav().map((group) => ({ ...group, sections: group.sections.filter((id) => !needle || words[id].includes(needle)) }))
+  /* a closed section stays in the list, greyed; a search finds no page in it */
+  const nav = ownNav().map((group) => ({ ...group, sections: group.sections.filter((id) => !needle || (openable(id, withAccount) && words[id].includes(needle))) }))
     .filter((group) => group.sections.length > 0);
-  const found = nav.flatMap((group) => group.sections);
-  const showing: SettingsSection | null = found.includes(section) ? section : found[0] ?? null;
+  const found = nav.flatMap((group) => group.sections).filter((id) => openable(id, withAccount));
+  const showing: SettingsSection | null = found.includes(section) ? section : found[0] ?? settingsHome();
 
   return (
     <LargeDialog labelledBy="settings-title" label={t('settings.title')} closeLabel={t('settings.done')} onClose={onClose} focusFirst={search} compact
@@ -117,7 +123,7 @@ function OpenSettings({ onClose, section: opening }: { onClose: () => void; sect
           {nav.map((group) => (
             <LargeDialogGroup key={group.group}>
               {group.sections.map((id) => (
-                <LargeDialogPlace key={id} active={showing === id} onClick={() => setSection(id)} icon={SECTION_ICON[id]}>
+                <LargeDialogPlace key={id} active={showing === id} onClick={() => setSection(id)} icon={SECTION_ICON[id]} disabled={!openable(id, withAccount)}>
                   {nameOf(id)}
                 </LargeDialogPlace>
               ))}

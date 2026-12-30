@@ -541,8 +541,8 @@ export interface Board {
   transcribers: Choice[];
   /** a recording's words written down beside it as a text card; the transcript itself stays beside the recording */
   transcribe: (id: string, path: string, force?: boolean) => void;
-  /** a clip worked on this computer: a part of it (asks where), its sound, cropped to a shape; beside it, wired from it */
-  clipTool: (id: string, path: string, op: 'trim' | 'audio' | 'crop', ratio?: string) => void;
+  /** a clip worked on this computer: a part of it (asks where), its sound, cropped to a shape, split into parts (asks how); beside it, wired from it */
+  clipTool: (id: string, path: string, op: 'trim' | 'audio' | 'crop' | 'split', ratio?: string) => void;
   /** a clip tool done by a model opened for a clip: what it asks, then the clip made beside it */
   clipAI: (id: string, path: string, tool: import('../lib/canvas-clip').ClipToolKey) => void;
   /** a clip's shots, a still where each begins, in a group beside it */

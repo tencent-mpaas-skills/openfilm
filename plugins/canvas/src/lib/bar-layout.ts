@@ -3,13 +3,15 @@
  * localStorage (`openfilm.canvas.toolbar`) because it is the person's choice across sessions, and a version
  * (`openfilm.canvas.toolbar.v`) so a changed default is migrated once without touching a layout the person arranged.
  */
-export type BarKind = 'image' | 'video';
+export type BarKind = 'image' | 'video' | 'audio';
 
 /** what each bar shows out of the box, in order; the rest are under More */
 export const BAR_DEFAULT: Record<BarKind, string[]> = {
   image: ['redraw', 'expand', 'cutout', 'light', 'create', 'edit', 'video', 'agent', 'addToFilm'],
   /* the long tools stay within reach under More: a video's bar is short enough to sit over its node */
   video: ['edit', 'audio', 'erase', 'dub', 'agent'],
+  /* a recording's: the rest (cloning its voice) under More */
+  audio: ['transcribe', 'separate', 'denoise', 'addToFilm'],
 };
 
 export const BAR_KEY = 'openfilm.canvas.toolbar';

@@ -48,6 +48,7 @@ import { claudeEnvFile, openfilmCommand } from './openfilm-command.mjs';
 import { outOfBalance } from './pi-config.mjs';
 import { AGENT_DEFINITIONS } from './agent-definitions.mjs';
 import { systemPrompt } from 'openfilm/system-prompt';
+import { parse as parseYaml } from 'yaml';
 
 const require = createRequire(import.meta.url);
 /* The agent catalogue is used before the window opens. Only an actual connection
@@ -67,7 +68,7 @@ const acpSdk = () => require('@agentclientprotocol/sdk');
  * `approve`: it asks permission for what the app lets every agent do (see the chat's AGENT_FORCED_PREFS), so the app
  * answers yes itself. `systemPrompt`: OpenFilm's guidance goes in its system prompt (Claude Code's, appended) or
  * developer instructions (Codex's), not its first message as for the others (agent-context.mjs). `patch`: the app's layer over the program's own configuration for
- * a session in the chat, given in a file (agentPatch).
+ * a session in the chat, given in a file (agentPatch); DeepSeek Harness's has too the providers its desktop app has (carriedProviders).
  */
 export const AGENTS = Object.freeze({
   claude: {
@@ -186,9 +187,47 @@ export function agentDefaults(id, shell = {}) {
 export function agentPatch(agent, patch, binDir) {
   const file = join(binDir ? dirname(binDir) : tmpdir(), `${agent}-openfilm.yml`);
   const next = `${file}.${process.pid}-${randomUUID().slice(0, 8)}`;
-  writeFileSync(next, `# OpenFilm's layer for ${AGENTS[agent]?.label ?? agent} in its chat (written by the app; changes are lost)\n${JSON.stringify(patch, null, 2)}\n`);
+  /* its own eyes only: the layer carries the keys of the providers it names (carriedProviders) */
+  writeFileSync(next, `# OpenFilm's layer for ${AGENTS[agent]?.label ?? agent} in its chat (written by the app; changes are lost)\n${JSON.stringify(patch, null, 2)}\n`, { mode: 0o600 });
   try { renameSync(next, file); } catch (e) { rmSync(next, { force: true }); if (!existsSync(file)) throw e; }
   return file;
+}
+
+/** DeepSeek Harness's own layer for its desktop app (`~/.dsh/profiles/desktop/cordis.patch.yml`), where a provider the person set up there is. */
+export function deepseekDesktopLayer(home = homedir(), env = process.env) {
+  return join(env.DSH_HOME || join(home, '.dsh'), 'profiles', 'desktop', 'cordis.patch.yml');
+}
+
+/**
+ * The providers the person set up in DeepSeek Harness's desktop app (its layer's `llm-pi-ai` entry, `providers`), as
+ * entries of the layer OpenFilm gives the profile it starts (`--patch`): the providers as they are, and the first of their
+ * models as the one a session starts with, set where the ACP profile takes it (its `acp` entry, which names a DeepSeek
+ * route by default, before `agent-default-model`). Nothing else of the desktop's layer is taken: its DeepSeek routes and
+ * its app's own entries are not the chat's. None when the layer has no provider with a model, cannot be read, or is not YAML.
+ * @param {string} text @returns {Array<{ id: string, name: string, config: object }> | null}
+ */
+export function carriedProviders(text) {
+  let entries;
+  try { entries = parseYaml(text); } catch { return null; }
+  const providers = {};
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const own = entry?.id === 'llm-pi-ai' ? entry.config?.providers : null;
+    if (own && typeof own === 'object') for (const [name, provider] of Object.entries(own)) if (provider && typeof provider === 'object') providers[name] = provider;
+  }
+  const first = Object.keys(providers).find((k) => Array.isArray(providers[k].models) && providers[k].models.some((m) => m && typeof m.id === 'string'));
+  if (!first) return null;
+  const model = { provider: first, model: providers[first].models.find((m) => m && typeof m.id === 'string').id };
+  return [
+    { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers } },
+    { id: 'acp', name: '@deepseek-ai/dsh-acp', config: model },
+    { id: 'agent-default-model', name: '@deepseek-ai/dsh-agent-default-model', config: model },
+  ];
+}
+
+/** `carriedProviders` of the desktop app's layer as it is on this computer; none when there is no such file. */
+export function readCarriedProviders(file = deepseekDesktopLayer()) {
+  if (!existsSync(file)) return null;
+  try { return carriedProviders(readFileSync(file, 'utf8')); } catch { return null; }
 }
 
 /** The app's own agent: Pi (pi-agent.mjs), on the person's own key (agent-roster.mjs). */
@@ -1628,8 +1667,10 @@ export class AgentSession {
        set its telemetry themselves (agent-logs.mjs) */
     this.logging = this.opts.logDir && cli && !this.spec.adapter
       ? await logSwitches(this.opts.agent, { base: this.opts.logDir, shell, cwd: this.opts.cwd }).catch(() => null) : null;
-    /* an agent that speaks ACP itself: its own program, started as the registry starts it */
-    const patch = cli && !this.spec.adapter && this.spec.patch ? agentPatch(this.opts.agent, this.spec.patch, this.opts.binDir) : null;
+    /* an agent that speaks ACP itself: its own program, started as the registry starts it; DeepSeek Harness is also
+       given the providers its desktop app has (carriedProviders), as its ACP profile has none of them */
+    const layer = [...(this.spec.patch ?? []), ...(this.opts.agent === 'deepseek' && cli && !this.spec.adapter ? readCarriedProviders(deepseekDesktopLayer(undefined, { ...shell, ...this.opts.env })) ?? [] : [])];
+    const patch = cli && !this.spec.adapter && layer.length ? agentPatch(this.opts.agent, layer, this.opts.binDir) : null;
     const native = cli && !this.spec.adapter
       ? starting(cli.path, [...this.spec.args, ...(patch ? ['--patch', patch] : []), ...(this.logging?.args ?? []), ...(skills?.args ?? [])]) : null;
     /* what a failure names: the agent's program and its own words, as the person would run it (not our logging or skills) */

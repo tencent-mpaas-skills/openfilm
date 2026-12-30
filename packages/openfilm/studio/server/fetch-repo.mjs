@@ -14,7 +14,8 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { projectMarks } from '../../src/project-folder.mjs';
+import { pluginStates } from '../../src/plugins.mjs';
+import { filesOf, projectMarks } from '../../src/project-folder.mjs';
 import { requireOutsideInstallation } from '../../src/locations.mjs';
 import { fetchHostedProject, parseHosted } from './fetch-hosted.mjs';
 import { SKILL_FILE, holdsSkills } from '../../src/skills.mjs';
@@ -386,14 +387,26 @@ function freeName(/** @type {string} */ root, /** @type {string} */ name) {
 }
 
 /**
+ * The workbench a project fetched as an example opens on, by what it holds: the first of the plugins on, in their order,
+ * that opens a file there (its manifest's `opens`); none when it holds none, and the app's own rule stands
+ * (lib/workbench-start).
+ * @param {string} root @param {string} [home] @returns {string | null}
+ */
+export function exampleStart(root, home) {
+  return pluginStates(home).find((p) => p.on && p.workbench && p.opens && filesOf(root, p.opens).length)?.workbench ?? null;
+}
+
+/**
  * The fetches running in Studio, each a job the editor asks after (`get`) until it is done or failed. A finished job
  * is kept a while, then forgotten. `open` makes the fetched folder a project.
- * @param {{ library: () => string, open: (folder: string) => Promise<{ id: string }>, preview?: (folder: string, check: (base: string) => Promise<void>) => Promise<void>, maxBytes?: number, timeoutMs?: number }} options
+ * @param {{ library: () => string, open: (folder: string) => Promise<{ id: string }>, preview: (root: string, check: (url: string) => Promise<void>) => Promise<void>,
+ *   maxBytes?: number, timeoutMs?: number }} options
  */
 export function createFetches({ library, open, preview, maxBytes, timeoutMs }) {
   /**
    * @typedef {{ id: string, url: string, label: string, state: 'running' | 'done' | 'failed', phase: FetchProgress['phase'],
-   *   percent: number | null, bytes: number, total: number | null, error?: string, code?: string, videoOnly?: boolean, project?: { id: string } }} FetchJob
+   *   percent: number | null, bytes: number, total: number | null, error?: string, code?: string, videoOnly?: boolean, project?: { id: string },
+   *   start?: string }} FetchJob
    */
   /** @type {Map<string, { job: FetchJob, control: AbortController }>} */
   const jobs = new Map();
@@ -417,8 +430,12 @@ export function createFetches({ library, open, preview, maxBytes, timeoutMs }) {
           onProgress: (p) => Object.assign(job, p),
         });
       void fetched
-        .then(open)
-        .then((project) => { Object.assign(job, { state: 'done', project }); if (hosted) remixed(hosted).catch(() => {}); })
+        .then(async (folder) => ({ project: await open(folder), folder }))
+        .then(({ project, folder }) => {
+          const start = exampleStart(folder);
+          Object.assign(job, { state: 'done', project, ...(start ? { start } : {}) });
+          if (hosted) remixed(hosted).catch(() => {});
+        })
         .catch((e) => Object.assign(job, { state: 'failed', error: errorText(e), code: e instanceof FetchError ? (hosted && ['network', 'access'].includes(e.code) ? `community-${e.code}` : e.code) : 'failed' }))
         .finally(() => setTimeout(() => jobs.delete(id), KEEP_MS).unref());
       return { ...job };

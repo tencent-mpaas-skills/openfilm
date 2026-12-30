@@ -49,6 +49,8 @@ export type FetchJob = {
   error?: string;
   code?: string;
   project?: { id: string };
+  /** the workbench the fetched project opens on, by what it holds; none: the app's own rule */
+  start?: string;
 };
 /** Whose a skill is: its uid's owner (`openfilm` for OpenFilm's own, else the account its repository is under). */
 export const ownerOf = (skill: { uid: string }) => skill.uid.split('/')[0] ?? '';

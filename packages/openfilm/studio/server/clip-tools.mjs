@@ -2,17 +2,19 @@
 /**
  * What the canvas does to a clip on this computer, with ffmpeg, free: a part of it cut out (`trim`), its sound alone
  * (`audio`, as MP3: one for each of its sounds, a recording's microphone and computer sound kept apart), its picture
- * cropped to a shape (`crop`), its shots, each a still where the picture cuts (`shots`), and
- * another clip joined on after it (`join`: a clip and its continuation, as one).
+ * cropped to a shape (`crop`), its shots, each a still where the picture cuts (`shots`),
+ * another clip joined on after it (`join`: a clip and its continuation, as one), and a long clip split into parts of
+ * about one length or size (`split`), each cut placed in the rest after a sentence (`plan` asks where, without cutting).
  * What it makes lands in `assets/`, named after the clip and the tool, never over a file that is there.
  * A recording's words (`transcribe`) are not made here: the speech service set transcribes it (`get asr`), landing
  * its transcript beside it; the words come back.
  *
  *   POST /api/projects/:id/clip-tools  { op, path, from?, to?, ratio?, most?, force? }  →  { paths: [...], times?: [...], text?, lines?, transcript?, skip? }
+ *   POST /api/projects/:id/clip-tools  { op: 'split', path, mode: 'duration' | 'size', every, plan? }  →  { paths, times, parts, by, step, skip? }
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { probe } from './derived.mjs';
 import { inside, readable } from './files.mjs';
@@ -63,7 +65,7 @@ const even = (/** @type {number} */ n) => Math.max(2, Math.floor(n / 2) * 2);
 
 /**
  * @param {string} root the project
- * @param {{ op?: unknown, path?: unknown, from?: unknown, to?: unknown, ratio?: unknown, most?: unknown, work?: unknown, then?: unknown, force?: unknown }} body
+ * @param {{ op?: unknown, path?: unknown, from?: unknown, to?: unknown, ratio?: unknown, most?: unknown, work?: unknown, then?: unknown, force?: unknown, mode?: unknown, every?: unknown, plan?: unknown }} body
  * @returns {Promise<ClipMade>}
  */
 export async function clipTool(root, body) {
@@ -75,8 +77,11 @@ export async function clipTool(root, body) {
 
 /**
  * What a tool made: its files; for `transcribe`, the words (`text`, plain) and its transcript's lines with their times
- * (`lines`, the recording's own milliseconds, as in its WebVTT).
- * @typedef {{ paths: string[], times?: number[], text?: string, lines?: { text: string, startMs: number, endMs: number }[], transcript?: string, skip?: boolean }} ClipMade
+ * (`lines`, the recording's own milliseconds, as in its WebVTT); for `split`, where each cut fell (`times`), each part
+ * (`parts`, with how the cut after it was placed), what the cuts were placed by (`by`: `sentence`, the transcript's
+ * rests; `pause`, its silences; `time`, evenly) and the length each part was kept within (`step`, seconds).
+ * @typedef {{ paths: string[], times?: number[], text?: string, lines?: { text: string, startMs: number, endMs: number }[], transcript?: string, skip?: boolean,
+ *   parts?: { from: number, to: number, how?: 'sentence' | 'pause' | 'time' }[], by?: 'sentence' | 'pause' | 'time', step?: number }} ClipMade
  */
 /** @param {string} root @param {Parameters<typeof clipTool>[1]} body @param {Set<string>} held @returns {Promise<ClipMade>} */
 async function madeWith(root, body, held) {
@@ -162,6 +167,56 @@ async function madeWith(root, body, held) {
       throw e;
     }
   }
+  if (body.op === 'split') {
+    const mode = body.mode === 'size' ? 'size' : 'duration';
+    const every = Number(body.every);
+    if (!(every > 0)) throw new HttpError(400, 'every: how long or how big each part may be');
+    /* by size: the clip's own bytes a second say how long a part of that size is (the parts are made again, so it is near) */
+    const step = mode === 'size' ? (every * 1048576) / ((await stat(src)).size / length) : every;
+    if (!(step > 0)) throw new HttpError(400, 'every: how long or how big each part may be');
+    /* at most 200 parts: each is encoded whole, so a smaller step would be hours of work for clips of no length */
+    const tooMany = () => new HttpError(400, 'every: too small, more than 200 parts');
+    if (length / step > 200) throw tooMany();
+    /* where speech rests: after each line of a current transcript (the pause that follows it, its first part), else in
+       each silence; nothing, for a clip with no sound or no words made out */
+    /** @type {{ sentence: number[], pause: [number, number][] }} */
+    const rests = { sentence: [], pause: [] };
+    if (await transcriptIsCurrent(root, rel)) {
+      const lines = ((await readTranscript(root, rel))?.lines ?? []).filter((l) => l.text.trim() && l.endMs > l.startMs);
+      rests.sentence = lines.map((l, i) => {
+        const end = l.endMs / 1000;
+        const next = lines[i + 1] ? lines[i + 1].startMs / 1000 : end;
+        /* the middle of the pause after the sentence, within 0.35 s of its last word: a cut in the quiet, not on a word */
+        return next > end ? end + Math.min((next - end) / 2, 0.35) : end;
+      });
+    }
+    if (!rests.sentence.length && facts.audio) {
+      /* ffmpeg's silences: under -35 dB for 0.35 s or more */
+      const log = await ffmpeg(['-i', src, '-vn', '-sn', '-dn', '-af', 'silencedetect=noise=-35dB:d=0.35', '-f', 'null', '-']);
+      const starts = [...log.matchAll(/silence_start: (-?[\d.]+)/g)].map((m) => Number(m[1]));
+      const ends = [...log.matchAll(/silence_end: (-?[\d.]+)/g)].map((m) => Number(m[1]));
+      rests.pause = /** @type {[number, number][]} */ (ends.map((end, i) => [Math.max(0, starts[i] ?? 0), end]).filter(([a, b]) => b > a));
+    }
+    const plan = splitPoints(length, step, rests.sentence, rests.pause);
+    /** @type {ClipMade} */
+    const answer = { paths: [], times: plan.cuts.map((c) => c.at), parts: plan.parts, by: plan.by, step };
+    /* already within: nothing to split, the clip is the one part */
+    if (plan.parts.length < 2) return { ...answer, parts: [{ from: 0, to: length }], skip: true };
+    if (plan.parts.length > 200) throw tooMany();
+    if (body.plan === true) return answer;
+    try {
+      for (const [i, part] of plan.parts.entries()) {
+        const out = freeName(root, rel, `split-${i + 1}`, '.mp4', held);
+        answer.paths.push(out);
+        await ffmpeg(['-ss', String(part.from), '-i', src, '-t', String(part.to - part.from), '-map', '0:v:0', '-map', '0:a?', ...H264, ...AAC, inside(root, out)]);
+      }
+      return answer;
+    } catch (e) {
+      /* all the parts or none: those made before the one that failed go, and what was written of it */
+      await Promise.all(answer.paths.map((out) => rm(inside(root, out), { force: true })));
+      throw e;
+    }
+  }
   if (body.op === 'join') {
     if (typeof body.then !== 'string') throw new HttpError(400, 'then: the clip to join on');
     const next = readable(root, body.then);
@@ -177,7 +232,51 @@ async function madeWith(root, body, held) {
       '-map', '[v]', '-map', '[a]', ...H264, ...AAC, inside(root, out)]);
     return { paths: [out] };
   }
-  throw new HttpError(400, 'op: trim, audio, crop, shots, join or transcribe');
+  throw new HttpError(400, 'op: trim, audio, crop, shots, join, split or transcribe');
+}
+
+/**
+ * Where a clip is split into parts none longer than `step` seconds. From the start on, what is left is shared evenly
+ * among as few parts as it takes, and the next cut moved, within reach of where that falls and never past the step, to
+ * the nearest rest after a sentence (`sentences`, seconds) or, where no sentence rests near, to the middle of a silence
+ * (`pauses`, each its start and end); else it stays. A cut moved earlier may take one part more; none is ever longer
+ * than the step, and none much shorter than an even share. `by` says what the cuts were placed by: `sentence`, `pause`,
+ * or `time` (evenly); each part says how the cut after it was placed (`how`; the last part ends with the clip).
+ * @param {number} length @param {number} step @param {number[]} sentences @param {[number, number][]} pauses
+ * @returns {{ parts: { from: number, to: number, how?: 'sentence' | 'pause' | 'time' }[], cuts: { at: number, how: 'sentence' | 'pause' | 'time' }[], by: 'sentence' | 'pause' | 'time' }}
+ */
+export function splitPoints(length, step, sentences, pauses) {
+  const round = (/** @type {number} */ n) => Math.round(n * 100) / 100;
+  /** the place nearest `ideal` that lies from `lo` to `hi`, else null */
+  const nearest = (/** @type {number} */ ideal, /** @type {number} */ lo, /** @type {number} */ hi, /** @type {number[]} */ places) => {
+    /** @type {number | null} */
+    let best = null;
+    for (const at of places) {
+      if (at >= lo && at <= hi && (best == null || Math.abs(at - ideal) < Math.abs(best - ideal))) best = at;
+    }
+    return best;
+  };
+  const silences = pauses.map(([a, b]) => (a + b) / 2);
+  /** @type {{ at: number, how: 'sentence' | 'pause' | 'time' }[]} */
+  const cuts = [];
+  /* a part over by less than a frame or two is within the step still */
+  for (let from = 0; length - from > step + 0.05;) {
+    const share = (length - from) / Math.ceil((length - from - 0.05) / step);
+    const ideal = from + share;
+    const reach = Math.min(share * 0.35, 8);
+    const lo = ideal - reach, hi = Math.min(ideal + reach, from + step);
+    /* a sentence's rest first (the middle of the pause after it); a silence where none is near; else where it falls */
+    const sentence = nearest(ideal, lo, hi, sentences);
+    const at = sentence ?? nearest(ideal, lo, hi, silences);
+    cuts.push({ at: round(at ?? ideal), how: at == null ? 'time' : sentence == null ? 'pause' : 'sentence' });
+    from = at ?? ideal;
+  }
+  if (!cuts.length) return { parts: [], cuts, by: 'time' };
+  const edges = [0, ...cuts.map((c) => c.at), length];
+  /* what the cuts were placed by: the best of them, sentence rests over silences */
+  const by = cuts.some((c) => c.how === 'sentence') ? 'sentence' : cuts.some((c) => c.how === 'pause') ? 'pause' : 'time';
+  /* each part with how the cut after it was placed; the last ends with the clip */
+  return { parts: edges.slice(1).map((to, i) => ({ from: round(edges[i]), to: round(to), ...(cuts[i] ? { how: cuts[i].how } : {}) })), cuts, by };
 }
 
 /**

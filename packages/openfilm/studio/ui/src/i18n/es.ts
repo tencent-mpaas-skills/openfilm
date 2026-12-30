@@ -71,7 +71,7 @@ export const es: Words = {
   /* Chat's home as one's own page (components/chat-home): what stands on it, and the card its looks are changed on; `say_…` as in chatHome */
   homePage: {
     customize: "Personalizar esta página", showAll: "Mostrar todo", part_activities: "Eventos", part_tools: "Herramientas sugeridas", part_models: "Modelos sugeridos", part_ideas: "Selección creativa",
-    mode: "Modo de creación", chat: "Chat", canvas: "Lienzo", newCanvas: "Nuevo lienzo",
+    mode: "Modo de creación", chat: "Edición multimedia", canvas: "Creación multimedia", newCanvas: "Nuevo lienzo",
     enableCanvas: "Activar lienzo y empezar", canvasUnavailable: "Lienzo no disponible",
     canvasVideo: "Crear un vídeo", canvasImage: "Crear una imagen", canvasPrompt: "Un pueblo costero al amanecer, muros blancos, luz desde la izquierda",
     starters: "Herramientas creativas", montage: "Monta los mejores momentos al ritmo de la música", tryStarter: "Probar",
@@ -2307,8 +2307,8 @@ export const es: Words = {
     },
     sections: {
       account: "Cuenta",
-      agents: 'Agentes',
-      models: 'Servicios',
+      agents: 'Agentes (LLM)',
+      models: 'Servicios (multimodal)',
       developer: 'Desarrollador',
       general: 'General',
     },

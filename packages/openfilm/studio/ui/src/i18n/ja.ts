@@ -71,7 +71,7 @@ export const ja: Words = {
   /* Chat's home as one's own page (components/chat-home): what stands on it, and the card its looks are changed on; `say_…` as in chatHome */
   homePage: {
     customize: "ホームをカスタマイズ", showAll: "すべて表示", part_activities: "イベント", part_tools: "おすすめツール", part_models: "おすすめモデル", part_ideas: "創作セレクション",
-    mode: "作成方法", chat: "チャット", canvas: "キャンバス", newCanvas: "新規キャンバス",
+    mode: "作成方法", chat: "メディア編集", canvas: "メディア制作", newCanvas: "新規キャンバス",
     enableCanvas: "キャンバスを有効にして開始", canvasUnavailable: "キャンバスは現在使えません",
     canvasVideo: "動画を作る", canvasImage: "画像を作る", canvasPrompt: "夜明けの海辺の町。白い壁と青い屋根、左から差す光",
     starters: "制作ツール", montage: "見どころを選んで音楽に合わせて編集", tryStarter: "試す",
@@ -2274,8 +2274,8 @@ export const ja: Words = {
     },
     sections: {
       account: "アカウント",
-      agents: 'エージェント',
-      models: 'サービス',
+      agents: 'エージェント（LLM）',
+      models: 'サービス（マルチモーダル）',
       developer: '開発者',
       general: '一般',
     },

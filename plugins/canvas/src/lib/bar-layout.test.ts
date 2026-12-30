@@ -19,6 +19,13 @@ test('the default bars are short for video and full for image', () => {
   assert.deepEqual(barLayout('video', storage().store), ['edit', 'audio', 'erase', 'dub', 'agent']);
   assert.deepEqual(barLayout('image', storage().store), BAR_DEFAULT.image);
   assert.deepEqual(barLayout('video', storage().store), BAR_DEFAULT.video);
+  /* a recording's bar too: its tools in the person's order, the rest under More */
+  assert.deepEqual(barLayout('audio', storage().store), ['transcribe', 'separate', 'denoise', 'addToFilm']);
+  const audio = storage();
+  keepBar('audio', ['addToFilm', 'transcribe'], audio.store);
+  assert.deepEqual(barLayout('audio', audio.store), ['addToFilm', 'transcribe']);
+  keepBar('audio', null, audio.store);
+  assert.deepEqual(barLayout('audio', audio.store), BAR_DEFAULT.audio, 'back to the default');
 });
 
 test('readBars reads without writing', () => {

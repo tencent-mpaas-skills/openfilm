@@ -47,6 +47,7 @@ import { CharacterLibrary, HistoryModal, MaterialLibrary, SUBJECT_KINDS, SUBJECT
 import { CutoutSetup } from './cutout';
 import { CameraPicker } from './camera';
 import { TrimEditor } from './trim';
+import { SplitEditor } from './split';
 import { ClipToolEditor, type ClipMade } from './clip-tools';
 import { VideoToolEditor } from './video-tools';
 import { ImageToolEditor } from './image-tools';
@@ -179,6 +180,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
   const [pictureTool, setPictureTool] = React.useState<{ id: string; path: string; tool: PictureTool } | null>(null);
   /** a clip whose part to keep is being picked */
   const [trimming, setTrimming] = React.useState<{ id: string; path: string } | null>(null);
+  const [splitting, setSplitting] = React.useState<{ id: string; path: string } | null>(null);
   /** a clip tool done by a model, open over the board for a clip */
   const [clipAI, setClipAI] = React.useState<{ id: string; path: string; tool: ClipToolKey } | null>(null);
   /** a video tool's settings open over the board for a clip */
@@ -1883,6 +1885,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     assist: (id, path, kind) => assist(id, path, kind),
     clipTool: (id, path, op, ratio) => {
       if (op === 'trim') { setTrimming({ id, path }); return; }
+      if (op === 'split') { setSplitting({ id, path }); return; }
       void runClip(id, { op, path, ...(ratio ? { ratio } : {}) }, t(op === 'audio' ? 'plugin.canvas.canvas.clipTools.audio' : 'plugin.canvas.canvas.clipTools.crop'));
     },
     shots: (id, path) => { void layShots(id, path); },
@@ -2010,7 +2013,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     edit: (id) => { if (id) willChange(); setEditing(id); },
     select: (id, add) => setNodes((list) => list.map((n) => (n.id === id ? { ...n, selected: add ? !n.selected : true } : add ? n : { ...n, selected: false }))),
     /* a window over the board (a picture's tool, a library): the bars round the node give way to it */
-    single: redraw || pictureTool || trimming || clipAI || videoTool || imageTool || modal || cutoutThen ? null : single,
+    single: redraw || pictureTool || trimming || splitting || clipAI || videoTool || imageTool || modal || cutoutThen ? null : single,
     choices: (kind) => choicesFor(providers, kind),
     allChoices: (kind) => allChoicesFor(providers, kind),
     fallback: (kind) => defaultChoice(providers, kind),
@@ -2093,7 +2096,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     ...(chat ? { write, writing: (id: string) => writing.get(id), stopWriting: (id: string) => writers.current.get(id)?.abort(), uploadWritingFiles: onImportFiles } : {}),
     locate,
     ...(onRefer ? { refer: (id: string) => { const node = now.current.nodes.find((n) => n.id === id); const ref = node ? refOf(node) : null; if (ref) onRefer([ref]); } } : {}),
-  }), [chat, writing, boardId, files, byPath, sources, onAddToFilm, setNodes, editing, single, redraw, pictureTool, trimming, clipAI, videoTool, imageTool, modal, cutoutThen, providers, runsSeen, making, projectId, folder, onOpenSettings, nodes, edges, onReveal, onError, onImportFiles, activeUploads, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [chat, writing, boardId, files, byPath, sources, onAddToFilm, setNodes, editing, single, redraw, pictureTool, trimming, splitting, clipAI, videoTool, imageTool, modal, cutoutThen, providers, runsSeen, making, projectId, folder, onOpenSettings, nodes, edges, onReveal, onError, onImportFiles, activeUploads, shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDrop = (event: React.DragEvent) => {
     const at = flow.screenToFlowPosition({ x: event.clientX, y: event.clientY });
@@ -2215,7 +2218,7 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
     if (target !== document.body && !rootRef.current?.contains(target)) return;
     /* a menu open has the keys (its Escape closes it, and only it); a dialog over the board has them all (its own undo) */
     if (menu || context) return;
-    if (modal || redraw || pictureTool || trimming || clipAI || videoTool || imageTool || target.closest('[role="dialog"]')) { if (target === document.body) event.stopPropagation(); return; }
+    if (modal || redraw || pictureTool || trimming || splitting || clipAI || videoTool || imageTool || target.closest('[role="dialog"]')) { if (target === document.body) event.stopPropagation(); return; }
     if (viewing) { if (event.key === 'Escape') { event.preventDefault(); setViewing(null); } return; }
     if (picking && event.key === 'Escape') { event.preventDefault(); setPicking(null); return; }
     if (cutAt && event.key === 'Escape') { event.preventDefault(); setCutAt(null); return; }
@@ -2650,6 +2653,29 @@ function BoardView({ shown = true, front = true, projectId, conversation = null,
         {trimming && byPath.get(trimming.path) ? (
           <TrimEditor file={byPath.get(trimming.path)!} sources={sources} frameAt={frameOf(trimming.path)} onClose={() => setTrimming(null)}
             onDone={async (from, to) => { if (await runClip(trimming.id, { op: 'trim', path: trimming.path, from, to }, t('plugin.canvas.canvas.clipTools.trim'))) setTrimming(null); }} />
+        ) : null}
+        {splitting && byPath.get(splitting.path) ? (
+          <SplitEditor file={byPath.get(splitting.path)!} sources={sources} frameAt={frameOf(splitting.path)} onClose={() => setSplitting(null)}
+            onPlan={async (mode, every) => {
+              const got = await project(projectId).clipTool({ op: 'split', path: splitting.path, mode, every, plan: true });
+              return { parts: got.parts ?? [], by: got.by ?? 'time', step: got.step ?? every, skip: Boolean(got.skip) };
+            }}
+            onSplit={async (mode, every) => {
+              const tool = t('plugin.canvas.canvas.clipTools.split');
+              onNotice(t('plugin.canvas.canvas.clipTools.working'));
+              try {
+                /* each part a clip of its own beside the one it came from, wired from it and numbered */
+                const made = await project(projectId).clipTool({ op: 'split', path: splitting.path, mode, every });
+                const at = spotBeside(splitting.id, 'source', FILE_W);
+                for (const [i, path] of made.paths.entries()) {
+                  addFile(path, { at: { x: at.x, y: at.y + i * (CARD_H + 24) }, from: { node: splitting.id, side: 'source' } }, undefined, nameFrom(splitting.id, `${tool} ${i + 1}`));
+                }
+                return made.paths.length > 0;
+              } catch (e) {
+                onError(e instanceof Error ? e.message : String(e));
+                return false;
+              }
+            }} />
         ) : null}
         {pictureTool && byPath.get(pictureTool.path) ? (() => {
           const picture = byPath.get(pictureTool.path)!;

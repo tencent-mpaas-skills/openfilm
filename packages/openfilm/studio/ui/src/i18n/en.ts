@@ -72,7 +72,7 @@ export const en = {
   /* Chat's home as one's own page (components/chat-home): what stands on it, and the card its looks are changed on; `say_…` as in chatHome */
   homePage: {
     customize: "Customize this page", showAll: "Show all", part_activities: "Events", part_tools: "Suggested tools", part_models: "Suggested models", part_ideas: "Creative picks",
-    mode: "Creation mode", chat: "Chat", canvas: "Canvas", newCanvas: "New canvas",
+    mode: "Creation mode", chat: "Media editing", canvas: "Media creation", newCanvas: "New canvas",
     enableCanvas: "Enable canvas and start", canvasUnavailable: "Canvas is unavailable",
     canvasVideo: "Make a video", canvasImage: "Make an image", canvasPrompt: "A seaside town at dawn, white walls, blue domes, light from the left",
     starters: "Creative tools", montage: "Cut to the beat", tryStarter: "Try it",
@@ -2328,8 +2328,8 @@ export const en = {
     },
     sections: {
       account: "Account",
-      agents: 'Agents',
-      models: 'Services',
+      agents: 'Agents (LLM)',
+      models: 'Services (multimodal)',
       developer: 'Developer',
       general: 'General',
     },

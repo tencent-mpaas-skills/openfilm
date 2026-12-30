@@ -3829,8 +3829,43 @@ test('image-outpaint: sends aspect_ratio and width/height as given, waits for th
     aspect_ratio: '16:9', width: 1920, height: 1080, taskId: 'op-1', requestId: 'req-2' });
   answeredImageTool(path, 'op-2', []);
   seen.length = 0;
+  /* a shape alone is refused by the service ("aspect_ratio must be used together with width or height"): a height is given */
   await tokenhub.run('image-outpaint', { src: 'assets/image/a.png', out: 'a', 'aspect-ratio': '4:5' }, ictx('wand-image-outpainting'));
-  assert.deepEqual(seen[0].body, { image_url: `data:image/png;base64,${b64([1, 2, 3])}`, aspect_ratio: '4:5' });
+  assert.deepEqual(seen[0].body, { image_url: `data:image/png;base64,${b64([1, 2, 3])}`, aspect_ratio: '4:5', height: 1350 },
+    'without the picture\'s size, 1080 from the long side');
+});
+
+test('image-outpaint: a shape asked for alone is sent with a height that holds the whole picture at that shape, within the guide\'s limits', async () => {
+  const path = '/v1/wand/tool/image-outpainting';
+  /** A PNG's first bytes, as wide and as tall as asked (what imageSize reads). */
+  const pngHead = (w, h) => {
+    const b = Buffer.alloc(33);
+    Buffer.from('89504e470d0a1a0a', 'hex').copy(b, 0);
+    b.writeUInt32BE(13, 8); b.write('IHDR', 12); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20);
+    return new Uint8Array(b);
+  };
+  const bodyOf = async (bytes, args) => {
+    answeredImageTool(path, 'op-s', []);
+    seen.length = 0;
+    await tokenhub.run('image-outpaint', { src: 'assets/image/a.png', out: 's', ...args }, ictx('wand-image-outpainting', { read: async () => bytes }));
+    return seen[0].body;
+  };
+  const pick = ({ image_url, ...rest }) => rest;
+  /* already that shape: its own height, nothing to extend but the sides the service decides */
+  assert.deepEqual(pick(await bodyOf(pngHead(1536, 864), { 'aspect-ratio': '16:9' })), { aspect_ratio: '16:9', height: 864 });
+  /* a square widened: the height that keeps all of it, 16:9 around it */
+  assert.deepEqual(pick(await bodyOf(pngHead(1024, 1024), { 'aspect-ratio': '16:9' })), { aspect_ratio: '16:9', height: 1024 });
+  /* a square made tall: the height that keeps all of it, 9:16 around it */
+  assert.deepEqual(pick(await bodyOf(pngHead(1024, 1024), { 'aspect-ratio': '9:16' })), { aspect_ratio: '9:16', height: 1820 });
+  /* too big for the guide: the most it takes (the shorter side at most 2048, the longer at most 4096) */
+  assert.deepEqual(pick(await bodyOf(pngHead(4000, 4000), { 'aspect-ratio': '16:9' })), { aspect_ratio: '16:9', height: 2048 });
+  assert.deepEqual(pick(await bodyOf(pngHead(4000, 4000), { 'aspect-ratio': '21:9' })), { aspect_ratio: '21:9', height: 1755 });
+  assert.deepEqual(pick(await bodyOf(pngHead(4000, 4000), { 'aspect-ratio': '9:16' })), { aspect_ratio: '9:16', height: 3641 });
+  /* sides given are sent as they are, with or without a shape */
+  assert.deepEqual(pick(await bodyOf(pngHead(1024, 1024), { width: '1920' })), { width: 1920 });
+  assert.deepEqual(pick(await bodyOf(pngHead(1024, 1024), { 'aspect-ratio': '16:9', width: '1920' })), { aspect_ratio: '16:9', width: 1920 });
+  /* a picture whose size cannot be read: 1080 from the long side */
+  assert.deepEqual(pick(await bodyOf(new Uint8Array([1, 2, 3]), { 'aspect-ratio': '16:9' })), { aspect_ratio: '16:9', height: 1080 });
 });
 
 test('cutout: each of its two models sends the guide\'s version for it, waits for the task and lands the cut-out picture', async () => {

@@ -167,6 +167,7 @@
  * WAND-Enhance+, nothing to set), `image-upscale` (图像超分, POST /v1/wand/tool/image-super-resolution, WAND-Enhance+:
  * `mode` percent / aspect / fixed, `percent` 1 to 10, `width` / `height` / `long_side` / `short_side` 1 to 10240),
  * `image-outpaint` (AI 扩图, POST /v1/wand/tool/image-outpainting, WAND-Vega-Image: `aspect_ratio` of its ten shapes,
+ * which the service takes only with `width` or `height` (a shape alone is given a `height` from the picture's own size),
  * `width` / `height` 128 to 4096 with the short side at most 2048), `cutout` (AI 抠图, POST
  * /v1/wand/tool/image-cutout, WAND-Vega-Image: the verb's own, which this computer and OpenFilm's service make too; here its
  * two models are the guide's `version` 1.0-lite or 1.0-flash), `image-erase` (大模型图像擦除 Agent, POST
@@ -177,7 +178,7 @@
  * (`invalid_request_error`, `invalid_api_key`, `rate_limit_exceeded`, `quota_exceeded`, `server_error`; a failed task's
  * `error.code` is `InvalidParameterValue` or `InternalError`).
  */
-import { billedBy, call, clamp, download, failure, landing, list, mediaSeconds, modelOf, mp3Seconds, mp4Facts, needed, noBalance, notes, number, round, service, serviceUrl, sleep, text } from 'openfilm/service';
+import { billedBy, call, clamp, download, failure, imageSize, landing, list, mediaSeconds, modelOf, mp3Seconds, mp4Facts, needed, noBalance, notes, number, round, service, serviceUrl, sleep, text } from 'openfilm/service';
 
 /** @typedef {import('openfilm/service').Provider} Provider @typedef {import('openfilm/service').RunContext} RunContext
  * @typedef {import('openfilm/service').ModelSpec} ModelSpec */
@@ -5633,6 +5634,23 @@ function imageToolFields(verb, args, model) {
 }
 
 /**
+ * The height the AI 扩图 guide is asked for with a shape and no side: the service takes `aspect_ratio` only together
+ * with `width` or `height` (its examples give a shape with a side; a shape alone is refused), so the picture's own size
+ * gives the height of the smallest frame of that shape holding all of it (it is extended, never cropped), within the
+ * guide's 128 to 4096 a side and 2048 the shorter. Without the picture's size, 1080 from the long side.
+ * @param {string} ratio @param {{ w: number, h: number } | null} size @returns {number}
+ */
+function outpaintHeight(ratio, size) {
+  const [rw, rh] = ratio.split(':').map(Number);
+  const r = (rw || 1) / (rh || 1);
+  const want = size && size.w > 0 && size.h > 0 ? Math.max(size.h, size.w / r) : (r >= 1 ? 1080 : 1080 / r);
+  /* the shorter side at most 2048, the longer at most 4096, each at least 128 */
+  const most = r >= 1 ? Math.min(2048, 4096 / r) : Math.min(4096, 2048 / r);
+  const least = r >= 1 ? 128 : Math.max(128, 128 / r);
+  return Math.round(clamp(want, least, most));
+}
+
+/**
  * The 图片工具 guides' jobs (图像修复, 图像超分, AI 扩图, AI 抠图, 图像擦除 and 图像美颜): POST at the guide's route with
  * `image_url` (a public address, or the picture inline) and the guide's fields answers a `task_id`; GET
  * `<route>/tasks/<task_id>` is asked every few seconds until `status` is `completed`, and `output.file_url` (valid 24
@@ -5645,6 +5663,12 @@ async function makeImageTool(verb, model, args, ctx) {
   const src = needed(args, 'src');
   if (!MODELS[verb].some((entry) => entry.id === model)) throw new Error(`${NAME} has no ${verb} model ${model}.`);
   const fields = imageToolFields(verb, args, model);
+  /* a shape asked for alone: the service takes it only with a side, so the picture's own size gives one */
+  if (verb === 'image-outpaint' && fields.aspect_ratio !== undefined && fields.width === undefined && fields.height === undefined) {
+    let size = null;
+    try { size = imageSize(await ctx.read(src)); } catch { size = null; }
+    fields.height = outpaintHeight(String(fields.aspect_ratio), size);
+  }
   const path = landing('image', args.out, 'png');
   const base = serviceUrl('TOKENHUB', BASE).replace(/\/+$/, '');
   const headers = { authorization: 'Bearer {key}' };

@@ -5,13 +5,14 @@
  */
 import * as React from 'react';
 
-export const MODES = ['chat', 'canvas'] as const;
+/* the canvas's cards first: the home opens on them */
+export const MODES = ['canvas', 'chat'] as const;
 export type Mode = typeof MODES[number];
 
 export interface HomeMode { get: () => Mode; set: (mode: Mode) => void; subscribe: (on: () => void) => () => void }
 
 export function createHomeMode(): HomeMode {
-  let now: Mode = 'chat';
+  let now: Mode = 'canvas';
   const told = new Set<() => void>();
   return {
     get: () => now,

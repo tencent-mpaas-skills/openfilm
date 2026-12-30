@@ -14,7 +14,7 @@ import { openPlugins } from '@/lib/plugins-window';
 import { usePlugins } from '@/lib/plugins';
 import { markOf } from '@/lib/marks';
 import { sourcesApi, type News } from '@/lib/project-sources';
-import { useOpenFilmAccount } from '@/lib/providers';
+import { openFilmOffered, useOpenFilmAccount, useProviders } from '@/lib/providers';
 import { showWhatsNew } from '@/lib/whats-new';
 import { Avatar } from './settings/AccountGroup';
 import { BRAND_FILL, DesktopDialog } from './DesktopDialog';
@@ -70,6 +70,8 @@ export function ProjectsSidebar({ onPlace, onStart, starting, showAccount = true
 function AccountCard() {
   const t = useT();
   const hook = useOpenFilmAccount();
+  /* a build with no OpenFilm account (its product file names other services alone): no way to sign in is shown */
+  const withAccount = openFilmOffered(useProviders().state);
   const { own, signingIn } = hook;
   if (!own) return (
     <div className={styles.account} data-projects-account={hook.accountLoadFailed ? 'error' : 'loading'}>
@@ -98,7 +100,7 @@ function AccountCard() {
         <strong>{t('projects.accountLocal')}</strong>
         {state === 'signing-in'
           ? <small>{t('projects.accountSigningIn')}</small>
-          : <button type="button" className={styles.signIn} disabled={hook.busy === 'openfilm'} onClick={() => void hook.signIn('openfilm')}>{t('projects.accountSignIn')}</button>}
+          : withAccount ? <button type="button" className={styles.signIn} disabled={hook.busy === 'openfilm'} onClick={() => void hook.signIn('openfilm')}>{t('projects.accountSignIn')}</button> : null}
       </span>
     </div>
   );

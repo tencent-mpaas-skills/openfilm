@@ -72,7 +72,7 @@ export const zhCN: Words = {
   /* Chat's home as one's own page (components/chat-home): what stands on it, and the card its looks are changed on; `say_…` as in chatHome */
   homePage: {
     customize: "自定义首页", showAll: "全部显示", part_activities: "活动", part_tools: "推荐工具", part_models: "推荐模型", part_ideas: "创意精选",
-    mode: "创作方式", chat: "对话", canvas: "画布", newCanvas: "新建画布",
+    mode: "创作方式", chat: "媒体剪辑", canvas: "媒体创作", newCanvas: "新建画布",
     enableCanvas: "启用画布并开始", canvasUnavailable: "画布暂不可用",
     canvasVideo: "视频创作", canvasImage: "图像创作", canvasPrompt: "清晨的海边小镇，白墙蓝顶，阳光洒下来",
     starters: "创作工具", montage: "自动挑选精彩片段", tryStarter: "试一试",
@@ -2291,8 +2291,8 @@ export const zhCN: Words = {
     },
     sections: {
       account: "账户",
-      agents: '智能体',
-      models: '服务',
+      agents: '智能体（LLM）',
+      models: '服务（多模态）',
       developer: '开发者',
       general: '通用',
     },

@@ -66,7 +66,7 @@ export const ko: Words = {
   /* Chat's home as one's own page (components/chat-home): what stands on it, and the card its looks are changed on; `say_…` as in chatHome */
   homePage: {
     customize: "홈 맞춤 설정", showAll: "모두 표시", part_activities: "이벤트", part_tools: "추천 도구", part_models: "추천 모델", part_ideas: "추천 작품",
-    mode: "만들기 방식", chat: "채팅", canvas: "캔버스", newCanvas: "새 캔버스",
+    mode: "만들기 방식", chat: "미디어 편집", canvas: "미디어 제작", newCanvas: "새 캔버스",
     enableCanvas: "캔버스 켜고 시작", canvasUnavailable: "지금은 캔버스를 사용할 수 없습니다",
     canvasVideo: "동영상 만들기", canvasImage: "이미지 만들기", canvasPrompt: "새벽 바닷가 마을, 흰 벽과 파란 지붕, 왼쪽에서 드는 빛",
     starters: "제작 도구", montage: "하이라이트를 골라 음악에 맞춰 편집", tryStarter: "시작하기",
@@ -2269,8 +2269,8 @@ export const ko: Words = {
     },
     sections: {
       account: "계정",
-      agents: '에이전트',
-      models: '서비스',
+      agents: '에이전트(LLM)',
+      models: '서비스(멀티모달)',
       developer: '개발자',
       general: '일반',
     },

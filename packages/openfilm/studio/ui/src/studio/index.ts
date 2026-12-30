@@ -29,6 +29,7 @@ import { OWN_KIND_OWNER, referenceOf } from '@/lib/own-references';
 import type { MediaSources, WorkspaceResource } from '@/lib/workspace-resources';
 import type { ImportProgress } from '@/components/MediaPool';
 import type { SettingsPlace, SettingsSection } from '@/components/settings/SettingsModal';
+import { settingsHome } from '@/lib/providers';
 import { pluginApi, type PluginApi } from '@/lib/plugin-api';
 import { frames, frameStore } from '@/shell/frame';
 import { OPEN_SETTINGS_EVENT } from '@/components/settings/use-settings';
@@ -116,9 +117,10 @@ export interface Project {
   save(what: Parameters<typeof api.save>[1]): Promise<string[]>;
   /**
    * One of its clips worked on, on this computer (studio/server/clip-tools.mjs): trimmed (`trim`), its sound taken out
-   * (`audio`), cropped (`crop`), cut at its shots (`shots`), joined to the clip that continues it (`join`), or its
-   * words written down (`transcribe`: the text of the speech and where its transcript landed); resolves with the files
-   * made (and, for its shots, where each starts).
+   * (`audio`), cropped (`crop`), cut at its shots (`shots`), joined to the clip that continues it (`join`), split into
+   * parts (`split`, each cut in the rest after a sentence where speech is made out; `plan` asks where without cutting),
+   * or its words written down (`transcribe`: the text of the speech and where its transcript landed); resolves with the
+   * files made (and, for its shots, where each starts).
    */
   clipTool(body: ClipToolAsk): ReturnType<typeof api.clipTool>;
 }
@@ -198,8 +200,8 @@ export function toast(message: string, options: { error?: boolean } = {}): void 
   if (options.error) shown?.showError(message); else shown?.show(message);
 }
 
-/** Open OpenFilm's Settings, on one of its sections (`models`: the services that make media; `storage`: General's Storage page). */
-export function openSettings(section: SettingsPlace = 'account'): void {
+/** Open OpenFilm's Settings, on one of its sections (`models`: the services that make media; `storage`: General's Storage page; none asked for: the account, or General where the build has none). */
+export function openSettings(section: SettingsPlace = settingsHome()): void {
   const frame = frameStore.get();
   /* a project's page: its frame's Settings; the home (its Community): the page's own, told by an event (use-settings) */
   if (frame) frame.setSettingsOpen(section);

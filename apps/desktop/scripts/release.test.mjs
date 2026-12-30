@@ -17,6 +17,16 @@ test('the Windows installer keeps the videos under node_modules', () => {
   assert.match(script, /nsis: \{[^}]*preCompressedFileExtensions: null/s);
 });
 
+test('the official build names no other product file; --product beside it is refused, and is TokenHub\'s where neither is given', () => {
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL('./release.mjs', import.meta.url)), '--official', '--product=tokenhub'], { encoding: 'utf8' });
+  assert.notEqual(run.status, 0);
+  assert.match(run.stderr, /--product and --official name different product files/);
+  /* release.mjs builds as it is run, so the default is read as written: it is no --product given */
+  const script = readFileSync(new URL('./release.mjs', import.meta.url), 'utf8');
+  assert.match(script, /if \(askedProduct != null && official\) throw/);
+  assert.match(script, /productName = askedProduct \?\? DEFAULT_PRODUCT;/);
+});
+
 test('Linux packaging configures deb, AppImage, desktop metadata, and disables unsupported ELF ASAR integrity', () => {
   const script = readFileSync(new URL('./release.mjs', import.meta.url), 'utf8');
   assert.match(script, /linuxTargets = .*?\['deb', 'AppImage'\]/);

@@ -21,7 +21,7 @@ import { communityChannels, CREATOR_CHANNELS, CREATOR_HANDLE, PRODUCT_LINKS } fr
 import { accountOf } from '@/lib/account';
 import { profilesSeen, useOwnCommunityProfile, useOwnProfileSeen } from '@/lib/community-profiles';
 import { useCommunityService } from '@/lib/community-service';
-import { useOpenFilmAccount, useProviders } from '@/lib/providers';
+import { openFilmOffered, useOpenFilmAccount, useProviders } from '@/lib/providers';
 import { BrandLogo } from './BrandLogo';
 import { Popover } from './Popover';
 import { SocialLogo, type SocialPlatform } from './SocialLogo';
@@ -80,6 +80,8 @@ export function AppMenu({ onSettings, account = false, sidebar = false }: { onSe
   const id = React.useId();
   const chinese = language === 'zh-CN';
   const socials = CREATOR_CHANNELS.filter(channel => chinese || channel.id === 'instagram' || channel.id === 'youtube');
+  /* a build with no OpenFilm account: no way into its Community either */
+  const withAccount = openFilmOffered(useProviders().state);
 
   const stopTimer = React.useCallback(() => {
     if (closeTimer.current !== null) { window.clearTimeout(closeTimer.current); closeTimer.current = null; }
@@ -217,15 +219,15 @@ export function AppMenu({ onSettings, account = false, sidebar = false }: { onSe
       onMouseLeave={hideCommunitySoon} onKeyDown={(event) => onKeyDown(event)} onFocusCapture={() => { focused.current = true; }} onBlur={onBlur} className={`${styles.menu} ${showsAccount ? styles.accountMenu : ''}`}>
       {showsAccount && popup.open ? <AccountHead onPick={() => dismiss(true)} onPointerIn={hideCommunitySoon}
         switcher={{ ref: accountsTrigger, open: side === 'accounts', onOpen: openAccounts, controls: `${id}-accounts` }} /> : null}
-      <button type="button" role="menuitem" tabIndex={-1} className={styles.row} onMouseEnter={hideCommunitySoon} onFocus={() => closeCommunity()} onClick={() => { dismiss(true); onSettings('account'); }}>
+      <button type="button" role="menuitem" tabIndex={-1} className={styles.row} onMouseEnter={hideCommunitySoon} onFocus={() => closeCommunity()} onClick={() => { dismiss(true); onSettings(withAccount ? 'account' : 'general'); }}>
         <span className="of-menu-icon"><Settings2 aria-hidden /></span><span className={styles.label}>{t('settings.title')}</span>
       </button>
-      <button ref={communityTrigger} type="button" role="menuitem" tabIndex={-1} aria-haspopup="menu" aria-expanded={community} aria-controls={community ? `${id}-community` : undefined}
+      {withAccount ? <button ref={communityTrigger} type="button" role="menuitem" tabIndex={-1} aria-haspopup="menu" aria-expanded={community} aria-controls={community ? `${id}-community` : undefined}
         className={styles.row} data-active={community ? '' : undefined}
         onMouseEnter={() => openCommunity()} onMouseLeave={hideCommunitySoon}
         onKeyDown={(event) => { if (event.key === 'ArrowRight') { event.preventDefault(); event.stopPropagation(); openCommunity(true); } }} onClick={(event) => { openCommunity(event.detail === 0); if (event.detail > 0) focusPanel(true); }}>
         <span className="of-menu-icon"><Users aria-hidden /></span><span className={styles.label}>{t('appMenu.community')}</span><ChevronRight aria-hidden />
-      </button>
+      </button> : null}
       {link('appMenu.feedback', PRODUCT_LINKS.feedback, <MessageSquare />)}
       {link('appMenu.star', PRODUCT_LINKS.github, <Star />)}
       {showsAccount ? <AccountFoot row={row} /> : null}
@@ -235,7 +237,7 @@ export function AppMenu({ onSettings, account = false, sidebar = false }: { onSe
       onFocusCapture={() => { focused.current = true; popup.setOpen(true); }} onKeyDown={(event) => onKeyDown(event, true)} onBlur={onBlur}>
       <AccountsList onPick={() => dismiss(true)} toast={toast} />
     </div> : null}
-    {community ? <div ref={flyout} id={`${id}-community`} data-community-menu role="menu" tabIndex={-1} aria-label={t('appMenu.community')}
+    {community && withAccount ? <div ref={flyout} id={`${id}-community`} data-community-menu role="menu" tabIndex={-1} aria-label={t('appMenu.community')}
       className={styles.flyout} style={{ left: position?.left ?? `calc(100% + ${SIDE_GAP}px)`, top: position?.top ?? 0, visibility: position ? 'visible' : 'hidden' }}
       onMouseEnter={() => openCommunity()} onMouseLeave={hideCommunitySoon}
       onFocusCapture={() => { focused.current = true; popup.setOpen(true); }} onKeyDown={(event) => onKeyDown(event, true)} onBlur={onBlur}>
@@ -259,7 +261,8 @@ type Row = (key: string, icon: React.ReactNode, label: string, run: () => void, 
  * (its picture, its name, its @name in the Community), a line of the panel that opens their profile, with ⇅ at its
  * side, a button of its own, that opens the accounts at the menu's side (a key from the environment is the one account,
  * no ⇅); under it their creator studio, a button of the panel's own (their profile made there when they have none).
- * Signed out (the app is used without an account too), the way to sign in.
+ * Signed out (the app is used without an account too), the way to sign in, and their creator studio. A build with no
+ * OpenFilm account has no way to sign in: signed out there, the panel is the creator studio's button alone.
  */
 function AccountHead({ onPick, onPointerIn, switcher }: {
   onPick: () => void;
@@ -273,6 +276,8 @@ function AccountHead({ onPick, onPointerIn, switcher }: {
   const providers = useProviders();
   /* signed in, or a key from the environment (accountState) */
   const signedIn = Boolean(own?.source);
+  /* a build with no OpenFilm account (its product file names other services alone): no way to sign in is shown */
+  const noAccount = !openFilmOffered(providers.state);
   /* their Community page as kept (the sidebar's button shows the same), read again under it at most once a minute */
   const profile = useOwnCommunityProfile(accountOf(own));
   const studio = <button type="button" role="menuitem" tabIndex={-1} className={styles.panelButton} data-account-row="studio"
@@ -281,9 +286,10 @@ function AccountHead({ onPick, onPointerIn, switcher }: {
     return (
       <>
         <div className={styles.panel} data-account-head="signed-out">
-          <button type="button" role="menuitem" tabIndex={-1} className={`${styles.panelButton} ${styles.panelButtonMain}`} onMouseEnter={onPointerIn} onClick={() => { onPick(); void providers.signIn('openfilm'); }}>
+          {noAccount ? null : <button type="button" role="menuitem" tabIndex={-1} className={`${styles.panelButton} ${styles.panelButtonMain}`}
+            onMouseEnter={onPointerIn} onClick={() => { onPick(); void providers.signIn('openfilm'); }}>
             <LogIn size={14} aria-hidden />{t('appMenu.signIn')}
-          </button>
+          </button>}
           {studio}
         </div>
         <div className="of-menu-sep" role="separator" />

@@ -167,13 +167,15 @@ export function LargeDialogGroup({ title, children }: { title?: React.ReactNode;
 }
 
 /** One of the side's places: its icon and its name; the one shown pressed; `inset`: one of the place above it. */
-export function LargeDialogPlace({ icon, active, onClick, children, end, inset }: {
+export function LargeDialogPlace({ icon, active, onClick, children, end, inset, disabled = false }: {
   icon: React.ReactNode; active: boolean; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; children: React.ReactNode; end?: React.ReactNode; inset?: boolean;
+  /** shown but not opened: a place this build has no page for */
+  disabled?: boolean;
 }) {
   const compact = useCompactDialog();
   return (
-    <button type="button" aria-current={active ? 'page' : undefined} onClick={onClick}
-      className={`flex min-w-0 items-center gap-3 ${compact ? 'rounded-[7px]' : 'rounded-[8px]'} pr-2.5 text-left transition ${compact ? 'h-[30px] !gap-2.5 pl-2.5 text-[13px]' : inset ? 'h-9 pl-9 text-[14.5px]' : 'h-10 pl-2.5 text-[15px]'} ${
+    <button type="button" aria-current={active ? 'page' : undefined} onClick={onClick} disabled={disabled}
+      className={`flex min-w-0 items-center gap-3 ${compact ? 'rounded-[7px]' : 'rounded-[8px]'} pr-2.5 text-left transition disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-[var(--text-muted)] ${compact ? 'h-[30px] !gap-2.5 pl-2.5 text-[13px]' : inset ? 'h-9 pl-9 text-[14.5px]' : 'h-10 pl-2.5 text-[15px]'} ${
         active ? `${compact ? 'bg-[var(--bg-field)]' : 'bg-[var(--bg-pressed)]'} text-[var(--text)]` : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text)]'
       }`}>
       <span className={`shrink-0 ${active ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'}`}>{icon}</span>

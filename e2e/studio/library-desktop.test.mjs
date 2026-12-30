@@ -2788,3 +2788,32 @@ test('a colour on a mood board is chosen in Studio\'s own picker, over the board
     assert.match(JSON.stringify(await boards()), /"colour":"#2f9f64"/);
   });
 });
+
+test('Settings asked for its Storage page opens on it, not on the account; asked for nothing, on the account', { skip, timeout: 90_000 }, async () => {
+  await withLibrary({}, async ({ page }) => {
+    const ask = (section) => page.evaluate((detail) => window.dispatchEvent(new CustomEvent('openfilm:open-settings', { detail })), section);
+    const settings = page.locator('[role="dialog"][aria-labelledby="settings-title"]');
+    await ask('storage');
+    await settings.locator('[data-settings-back]').waitFor();
+    assert.match(await settings.locator('#settings-title').innerText(), /General[\s\S]*Storage/);
+    await settings.getByRole('button', { name: 'Done', exact: true }).click();
+    await settings.waitFor({ state: 'detached' });
+    await ask();
+    await settings.locator('button[aria-current="page"]').filter({ hasText: 'Account' }).waitFor();
+  });
+});
+
+test('an example downloaded in the sidebar opens on the workbench of what it holds', { skip, timeout: 90_000 }, async () => {
+  await withLibrary({}, async ({ page, films }) => {
+    const { id } = films['Sea film'];
+    const job = { id: 'job-1', url: 'https://example.test/film', label: 'Sea', phase: 'copy', percent: 100, bytes: 1, total: 1 };
+    await page.route('**/api/projects/fetch/job-1', (route) => route.fulfill({ json: { job: { ...job, state: 'done', project: { id }, start: 'canvas' } } }));
+    await page.evaluate(() => {
+      const value = JSON.stringify([{ id: 'job-1', title: 'Sea', url: 'https://example.test/film' }]);
+      localStorage.setItem('openfilm.remix.downloads', value);
+      window.dispatchEvent(new StorageEvent('storage', { key: 'openfilm.remix.downloads', newValue: value }));
+    });
+    await page.locator('[data-remix-open]').click();
+    await page.waitForFunction((project) => localStorage.getItem(`openfilm.workbench:${project}`) === 'canvas', id);
+  });
+});

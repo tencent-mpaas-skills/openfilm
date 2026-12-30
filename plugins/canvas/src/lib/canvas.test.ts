@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { VIDEO_TOOL_VERBS } from './canvas-video-tools.ts';
 import { IMAGE_TOOL_VERBS } from './canvas-image-tools.ts';
 import {
-  askedNode, forMode, isCloneSample, isOwnPreset, madeFits, madePath, repairNames, switchSound, spokenText, canvasId, canvasKey, wiredVoice, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, lengthOf, lengthRange, makeName, makeRequest, mergeCanvasDocs, modesFor, nextOrder, ratioOf, readCanvasDoc, receiptOf, redo, remember, reorder, separateGroupEdges, wireSources, undo, withVersion,
+  askedNode, forMode, isCloneSample, isOwnPreset, madeFits, madePath, repairNames, switchSound, spokenText, canvasId, canvasKey, wiredVoice, copyOf, emptyHistory, inputsChanged, inputsKey, inputsOf, isStale, lengthOf, lengthRange, makeName, makeRequest, mergeCanvasDocs, modeOf, modesFor, nextOrder, ratioOf, readCanvasDoc, receiptOf, redo, remember, reorder, separateGroupEdges, wireSources, undo, withVersion,
   type CanvasDoc,
 } from './canvas.ts';
 
@@ -17,6 +17,37 @@ test('a first-frame model with mixed references can send a lone reference video 
     args: { out: 'edit', prompt: 'Keep the camera move', duration: '15', video: 'assets/source video.mp4' },
   });
   assert.equal(makeRequest(node, [], 'edit', spec).args.duration, '22');
+});
+
+test('Vega RTC makes a clip from words alone: the way picker\'s references, with nothing wired in, are words alone', () => {
+  /* the TokenHub guide's spec: words, frames or references, each way with its own shapes */
+  const shapes = ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16', 'adaptive'];
+  const rtc = {
+    ratios: shapes, seconds: [4, 15] as [number, number], frames: true, refs: 9, clip: 3, voice: 3, voiceNeedsVisual: true,
+    sizes: ['480p', '720p', '1080p'], defaultResolution: '720p', defaultSeconds: 5, modes: ['text', 'first', 'firstLast', 'refs', 'omni'] as const,
+    byMode: {
+      text: { ratios: shapes, defaultRatio: '16:9' }, first: { ratios: shapes, defaultRatio: 'adaptive' }, firstLast: { ratios: shapes, defaultRatio: 'adaptive' },
+      refs: { ratios: shapes, defaultRatio: 'adaptive', refs: 9, clip: 3, voice: 3, frames: false }, omni: { ratios: shapes, defaultRatio: 'adaptive', refs: 9, clip: 3, voice: 3, frames: true },
+    },
+  };
+  const v = { id: 'v', make: 'video' as const, x: 0, y: 0, prompt: '一只猫在花园里散步，镜头缓慢推近' };
+  assert.deepEqual(modesFor(rtc), ['text', 'omni', 'first', 'firstLast', 'refs']);
+  assert.equal(modeOf(undefined, rtc, 0), 'text', 'nothing picked, nothing wired: words alone');
+  assert.equal(modeOf({ mode: 'omni' }, rtc, 0), 'text', 'the picker\'s references with nothing wired in: words alone, not a refusal');
+  assert.equal(modeOf({ mode: 'refs' }, rtc, 0), 'text');
+  assert.equal(modeOf({ mode: 'omni' }, rtc, 1), 'omni', 'a picture wired in: references');
+  assert.equal(modeOf({ mode: 'omni' }, rtc, 0, true), 'omni', 'a clip wired in: references');
+  assert.equal(modeOf({ mode: 'first' }, rtc, 0), 'first', 'frames stay frames: the node says what it is missing');
+  assert.equal(modeOf({ mode: 'omni' }, { ...rtc, modes: ['first', 'firstLast', 'omni'] as const }, 0), 'omni', 'a model with no way from words alone keeps its refusal');
+  assert.deepEqual(makeRequest({ ...v, opts: { mode: 'omni' } }, [], 'cat', rtc), {
+    verb: 'video', unused: 0,
+    args: { out: 'cat', prompt: '一只猫在花园里散步，镜头缓慢推近', duration: '5', 'aspect-ratio': '16:9' },
+  }, '文生视频: no picture, the length and 16:9 of its words-alone way');
+  assert.equal(makeRequest({ ...v, opts: { mode: 'omni' } }, [], 'cat', rtc).error, undefined);
+  const pictured = makeRequest({ ...v, opts: { mode: 'omni' } }, [{ from: 'p', media: 'image' as const, path: 'assets/cat.png' }], 'cat', rtc);
+  assert.equal(pictured.error, undefined);
+  assert.deepEqual(pictured.args['input-reference'], ['assets/cat.png']);
+  assert.equal(pictured.args['aspect-ratio'], 'adaptive', 'with a picture, its references\' own shape');
 });
 
 test('a saved mixed-reference node submits every supported wired reference in its own media order', () => {

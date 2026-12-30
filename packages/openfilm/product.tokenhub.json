@@ -1,0 +1,6 @@
+{
+  "desktop": {
+    "updates": ""
+  },
+  "services": ["tokenhub"]
+}

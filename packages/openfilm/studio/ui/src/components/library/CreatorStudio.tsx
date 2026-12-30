@@ -13,6 +13,7 @@
 import { reviewNote } from '@/lib/community-review';
 import React from 'react';
 import { studioHost } from '@/lib/host';
+import { openFilmOffered, useProviders } from '@/lib/providers';
 import { socialWords } from '@/i18n/social';
 import { studioHomeWords } from '@/i18n/studio-home';
 import { BarChart3, Share2, UsersRound, ArrowUpRight, BookOpen, ChevronRight, FileText, Film, LayoutDashboard, Link2, ListVideo, Loader2, MessagesSquare, Search, SquareLibrary, UserRound, Users } from 'lucide-react';
@@ -54,6 +55,8 @@ export function CreatorStudio({ section, profile, title, note, actions, noHead =
   const s = socialWords(language);
   const home = studioHomeWords(language);
   const multi = Boolean(studioHost?.social);
+  /* a build with no OpenFilm account has no Community to post to: its group and the way to a profile are not shown */
+  const withAccount = openFilmOffered(useProviders().state);
   const publish = usePublishItems(false);
   if (studioHost?.social) publish.unshift({ id: 'social', label: s('distribute') + '…', icon: <Share2 size={17} />, onPick: () => showPluginsLine('studio', 'social:choose') }, { rule: true });
   const links = [
@@ -113,7 +116,7 @@ export function CreatorStudio({ section, profile, title, note, actions, noHead =
               </button>
             </li>
           </React.Fragment>)}
-          {multi ? <>
+          {multi ? (withAccount ? <>
             <li className={styles.group}>{s('community')}</li>
             {profile ? desktopSections.map(communityLink) : (
               <li>
@@ -122,7 +125,7 @@ export function CreatorStudio({ section, profile, title, note, actions, noHead =
                 </button>
               </li>
             )}
-          </> : webSections.map(communityLink)}
+          </> : null) : webSections.map(communityLink)}
         </ul>
         {multi && <ul className={`${styles.places} ${styles.bottom}`}>{communityLink('guide')}</ul>}
         {multi && profile && profileButton}

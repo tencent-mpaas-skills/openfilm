@@ -19,7 +19,7 @@ import { cancelSignIn, signInState, signOut, startSignIn } from '../sign-in.mjs'
 import { desktopAccount, forgetAccountConnection, lastAccountConnection } from '../account.mjs';
 import { accountProfile, forgetAccountProfile, lastAccountProfile } from '../account-profile.mjs';
 import { accountId, forgetAccount, signedIn, signedInAccounts, useAccount } from '../accounts.mjs';
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PLUGINS, pluginsDir } from '../../../src/plugins.mjs';
@@ -40,10 +40,22 @@ import { hostedProvider, programServices } from '../service-programs.mjs';
  */
 
 /**
- * The kernel's own three: the OpenFilm account (its credits), and two that take no key and run on the person's own
- * computer: Local services, and their ComfyUI with the workflows they brought (comfyui.mjs).
+ * The services a build ships: product.json `services`, the ids of OpenFilm's own service plugins. A build made for one
+ * service (a product file naming it) lists that one alone, in Settings › Services and wherever a model is picked, and
+ * no OpenFilm account (its credits buy the others'). A product file without the list, or with an empty one, ships all.
+ * @param {any} product @returns {Set<string> | null}
  */
-const KERNEL = [openfilm, local, comfyui];
+export function shippedOf(product) {
+  const ids = Array.isArray(product?.services) ? product.services.filter((/** @type {unknown} */ id) => typeof id === 'string' && id) : [];
+  return ids.length ? new Set(ids) : null;
+}
+const SHIPPED_ONLY = (() => { try { return shippedOf(JSON.parse(readFileSync(new URL('../../../product.json', import.meta.url), 'utf8'))); } catch { return null; } })();
+/**
+ * The kernel's own three: the OpenFilm account (its credits), and two that take no key and run on the person's own
+ * computer: Local services, and their ComfyUI with the workflows they brought (comfyui.mjs). A build with its own
+ * services list has none of them: its list is all it offers.
+ */
+const KERNEL = SHIPPED_ONLY ? [] : [openfilm, local, comfyui];
 /**
  * The plugins that bring a service (src/plugins.mjs `service`), by id: what their manifests say (its name by
  * language, what it is, its website, the service it is shown with, whether it comes with OpenFilm) before any code runs.
@@ -56,6 +68,7 @@ export const serviceProblems = /** @type {Map<string, string>} */ (new Map());
  * server.mjs's `service`) run in the plugin host as anyone's (service-programs.mjs), never loaded here.
  */
 const SHIPPED = [...DECLARED.values()].flatMap((p) => {
+  if (SHIPPED_ONLY && !SHIPPED_ONLY.has(p.id)) return [];
   if (!p.program) { serviceProblems.set(p.id, 'its plugin has no server.mjs to run its service'); return []; }
   return [hostedProvider({ id: p.id, plugin: { uid: `openfilm/${p.id}`, source: 'shipped', folder: join(pluginsDir(), p.id) },
     decl: /** @type {import('../../../src/service-manifest.mjs').ServiceDecl} */ (p.service) })];

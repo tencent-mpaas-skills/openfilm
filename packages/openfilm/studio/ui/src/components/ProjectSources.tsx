@@ -464,7 +464,7 @@ export function GitHubDialog({
   title?: string;
   /** a job begun already (minimized, shown again): followed, not started */
   resume?: FetchJob;
-  onDone: (projectId: string) => void;
+  onDone: (projectId: string, start?: string) => void;
   onClose: () => void;
   onMinimize?: (job: FetchJob) => void;
 }) {
@@ -502,7 +502,7 @@ export function GitHubDialog({
       setStarting(false);
       const last = await follow.current.done;
       if (!last || !current()) return;
-      if (last.state === 'done' && last.project) onDone(last.project.id);
+      if (last.state === 'done' && last.project) onDone(last.project.id, last.start);
       else if (last.state === 'failed') {
         if (last.code !== 'cancelled') say(last.code, last.error ?? '');
         setJob(null);

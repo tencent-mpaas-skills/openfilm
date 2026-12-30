@@ -81,18 +81,20 @@ async function home(t, day = '2026-11-12', init, activities = ACTIVITIES, cards 
   await page.locator('[data-chat-home-page]').waitFor();
   return { page, errors, first: async () => (await (await page.waitForFunction(() => window.testOpened[0])).jsonValue())[2] };
 }
+/** The home opens on Canvas; the chat's own (its composer, tools and assets) is under its tab. */
+const toChat = async (page) => { await page.locator('[role="tab"][data-home-mode="chat"]').click(); await page.locator('[data-chat-home-composer]').waitFor(); };
 const run = promisify(execFile);
 const focused = (page, attribute) => page.evaluate((name) => document.activeElement?.getAttribute(name), attribute);
 
-test('Home starts in Chat with the same greeting all year; about the New Year it snows a little and a small scene stands on the composer', async (t) => {
+test('Home starts on Canvas with the same greeting all year; about the New Year it snows a little and a small scene stands on the composer', async (t) => {
   const titles = [];
   for (const [day, year] of [['2026-11-30', null], ['2026-12-21', '2027'], ['2027-01-01', '2027'], ['2027-01-07', null]]) {
     const { page, errors } = await home(t, day);
     const start = page.locator('[data-chat-home-page]');
     const modes = start.locator('button[role="tab"][data-home-mode]');
     assert.deepEqual(await modes.evaluateAll(tabs => tabs.map(tab => [tab.dataset.homeMode, tab.getAttribute('aria-selected')])),
-      [['chat', 'true'], ['canvas', 'false']], day);
-    assert.equal(await modes.locator('svg, img').count(), 0, 'the Chat and Canvas tabs are text only');
+      [['canvas', 'true'], ['chat', 'false']], day);
+    assert.equal(await modes.locator('svg, img').count(), 0, 'the two creation tabs are text only');
     titles.push((await start.locator('h1').innerText()).trim());
     assert.equal(await start.locator('[data-season-gift], [data-season-sky], [data-season-cities]').count(), 0, day);
     assert.deepEqual(await start.locator('[data-new-year]').evaluateAll((all) => all.map((one) => one.dataset.newYear)), year ? [year] : [], day);
@@ -111,6 +113,7 @@ test('several files are taken from the card of assets at once, and stay in the d
     await writeFile(join(dir, name), Buffer.from(PHOTO, 'base64'));
   }
   const { page, errors, first } = await home(t);
+  await toChat(page);
   const created = [];
   page.on('request', request => {
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/projects') created.push(request.url());
@@ -146,7 +149,7 @@ test('several files are taken from the card of assets at once, and stay in the d
   await page.locator('[data-home-library]').click();
   await page.locator('[data-library-page]').waitFor();
   await page.locator('[data-navigation-page="home"]').first().click();
-  await page.locator('[data-chat-home-composer]').waitFor();
+  await toChat(page);
   assert.equal(await held.count(), 2);
   assert.equal(created.length, 0);
   assert.equal(await page.evaluate(() => window.testOpened.length), 0);
@@ -215,6 +218,7 @@ const front = (page) => page.locator('[data-home-using][data-front]').getAttribu
 
 test('tools chosen from the catalog stay in the draft until removed by their cross or Backspace on their tab', async t => {
   const { page, errors } = await home(t, '2026-10-14');
+  await toChat(page);
   const plain = await page.evaluate(() => window.testComposer.placeholder);
   const before = await order(page, 'tools');
   const tray = page.locator('[data-home-tray]');
@@ -246,6 +250,7 @@ test('tools chosen from the catalog stay in the draft until removed by their cro
 
 test('taking the words out leaves the tools that are picked, however long Backspace is held', async (t) => {
   const { page, errors } = await home(t);
+  await toChat(page);
   await useTool(page, 'scene:product-ad');
   /* a place to write, as the app's own composer has it */
   await page.evaluate(() => {
@@ -277,6 +282,7 @@ test('taking the words out leaves the tools that are picked, however long Backsp
 
 test('the drawer has a tab for each that is picked, is as high whichever is in front, and what one says to one takes the place of what was said to it before', async (t) => {
   const { page, errors } = await home(t, undefined, undefined, undefined, { tools: ['scene:product-ad', 'scene:clean-talk', 'connector:canva'].map((id) => ({ id, title: {}, text: {}, picture: false })), models: null });
+  await toChat(page);
   const picks = ['scene:product-ad', 'scene:clean-talk', 'connector:canva'], tray = page.locator('[data-home-tray][data-open]');
   for (const id of picks) await useTool(page, id);
   await tray.waitFor();
@@ -324,6 +330,7 @@ test('the drawer has a tab for each that is picked, is as high whichever is in f
 
 test('several are said in one message, each with what it is for and what was chosen for it, and each asks for a file of its own', async (t) => {
   const { page, errors, first } = await home(t);
+  await toChat(page);
   for (const id of ['scene:product-ad', 'scene:add-captions']) await useTool(page, id);
   /* one wants a photo, the other a video: both tabs say so, and what is asked for is the front one's */
   assert.equal(await page.locator('[data-home-using] [data-wants]').count(), 2);
@@ -407,6 +414,7 @@ test('the two rows are the ones OpenFilm chooses: its tools, then the models, wi
 
 test('what one cannot go without is asked for before anything is begun, and what is chosen is said', async (t) => {
   const { page, errors, first } = await home(t);
+  await toChat(page);
   await useTool(page, 'scene:product-ad');
   const need = page.locator('[data-home-file]');
   await need.waitFor();
@@ -449,6 +457,7 @@ test('a video link goes with what is written round it, and one pasted alone brin
 
 test('the window of all the tools looks through everything, and Escape empties the search before it puts the window away', async (t) => {
   const { page, errors } = await home(t);
+  await toChat(page);
   await openCatalog(page);
   const panel = page.locator('[data-home-tools]');
   /* what there is, and what of it is one's own: a template, a model's service, a folder are no tools */
@@ -483,6 +492,7 @@ test('the window of all the tools looks through everything, and Escape empties t
 
 test('a voice picked in the window goes into the message', async (t) => {
   const { page, errors, first } = await home(t);
+  await toChat(page);
   await openCatalog(page);
   const panel = page.locator('[data-home-tools]');
   await panel.locator('[data-kind="voices"]').click();
@@ -560,6 +570,7 @@ test('a saved background and what was put on the home by hand before stay off in
 
 test('the composer has files, assets and tools at its left; the tools open a small card, and the one pointed at is seen beside it', async t => {
   const { page, errors } = await home(t);
+  await toChat(page);
   const menu = page.locator('[data-home-tool-list]'), button = page.locator('[data-home-tool-menu]'), side = page.locator('[data-tool-side]');
   assert.equal((await page.locator('[data-home-assets]').innerText()).trim(), 'Assets');
   assert.equal(await page.locator('[data-home-settings], [data-home-chosen]').count(), 0, 'how the film is to be is said in words');
@@ -634,6 +645,7 @@ test('the composer has files, assets and tools at its left; the tools open a sma
 
 test('a slash or an at sign typed in the words asks the same cards, which take what follows them and the keys', async t => {
   const { page, errors } = await home(t);
+  await toChat(page);
   /* the app's composer, as far as it is asked anything: what it took out, wrote and named is kept */
   await page.evaluate(() => {
     const { asks, control } = window.testComposer;
@@ -718,6 +730,7 @@ test('on wide screens the tools and four columns of inspiration share a centered
 
 test('each person says what stands on the home: a part put away takes no room, is remembered, and comes back', async (t) => {
   const { page, errors } = await home(t);
+  await toChat(page);
   await waitForRows(page);
   const starters = page.locator('[data-home-starters]'), open = page.locator('[data-home-customize]'), part = (id) => page.locator(`[data-home-part="${id}"] [role="switch"]`);
   const shows = async () => { await open.click(); await page.locator('[data-part="shows"]').click(); await part('tools').waitFor(); };
@@ -971,6 +984,7 @@ test('a featured tool previews its example without replacing the draft', async (
 
 test('switching to Canvas keeps inspiration and the Chat draft without creating a project', async (t) => {
   const { page, errors } = await home(t);
+  await toChat(page);
   const chat = page.locator('[role="tab"][data-home-mode="chat"]');
   const canvas = page.locator('[role="tab"][data-home-mode="canvas"]');
   const composer = page.locator('[data-chat-home-composer]');
@@ -1092,6 +1106,7 @@ test('files dropped on the page bring what can be made of them, and go in with i
 
 test('a skill of ours has its page among the tools, and asks for what is missing where one writes', async (t) => {
   const { page, errors, first } = await home(t);
+  await toChat(page);
   await useTool(page, 'scene:product-ad');
   const tray = page.locator('[data-home-tray]'), about = page.locator('[data-tool-page="scene:product-ad"]');
   for (const by of ['[data-tray-view]', '[data-tray-face]']) {
@@ -1152,6 +1167,7 @@ test('a connector is installed, by signing in to it, before it is used, and is s
 
 test('the window begins with making one like a video, opens a tool in its own place, and comes back where it was', async (t) => {
   const { page, errors } = await home(t);
+  await toChat(page);
   await openCatalog(page);
   const panel = page.locator('[data-home-tools]'), body = panel.locator('[data-tools-body]');
   const all = () => body.locator('[data-see]').evaluateAll((all) => all.map((one) => one.dataset.see));
@@ -1361,6 +1377,7 @@ test('Home offers inspiration and Projects keeps every project regardless of old
 
 test('a skill is known by its cover and has no icon, with no cover by the letter of its name; what one is for is told in a few words, and it is found by all of them', async (t) => {
   const { page, errors } = await home(t);
+  await toChat(page);
   const skill = (name, more) => ({ uid: `ana/${name}`, name, as: name, description: name, source: 'mine', scripts: 0, shown: { title: { en: name }, summary: { en: 'Cut to the beat: still before the drop, a flash on it' } }, cover: '/none.png', ...more });
   await page.route('**/ana-cover.png', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"/>' }));
   await page.route('**/api/skills*', async (route) => {
@@ -1368,6 +1385,7 @@ test('a skill is known by its cover and has no icon, with no cover by the letter
     await route.fulfill({ json: { ...body, skills: [...body.skills, skill('marked', { icon: 'music' }), skill('pictured', { icon: 'music', appIcon: '/own-icon.png', cover: '/ana-cover.png' })] } });
   });
   await page.reload();
+  await toChat(page);
   await openCatalog(page);
   const card = page.locator('[data-home-tools]'), of = (id) => card.locator(`[data-see="${id}"]`);
   await card.locator('main > header input').fill('ana/');
@@ -1398,6 +1416,7 @@ test('a skill is known by its cover and has no icon, with no cover by the letter
 
 test('a photo from an iPhone is seen as it is, drawn from the picture Studio makes of it', { skip: process.platform !== 'darwin' }, async (t) => {
   const { page, errors } = await home(t);
+  await toChat(page);
   /* a HEIC, which no page draws */
   const png = join(scratch, 'family.png'), photo = join(scratch, 'family.heic');
   await writeFile(png, Buffer.from(PHOTO, 'base64'));
@@ -1414,6 +1433,7 @@ test('a photo from an iPhone is seen as it is, drawn from the picture Studio mak
 test('a long row scrolls to its end at every width', async t => {
   const ids = [...['add-captions', 'clean-talk', 'follow-video', 'footage-to-film', 'make-shorter', 'package-talk', 'product-ad', 'translate-video'].map(id => 'scene:' + id), ...['airtable', 'blender', 'canva', 'davinci-resolve', 'figma', 'gamma', 'miro', 'notion', 'pexels', 'webflow'].map(id => 'connector:' + id)];
   const { page, errors } = await home(t, undefined, undefined, undefined, { tools: ids.map(id => ({ id, title: {}, text: {}, picture: false })), models: null });
+  await toChat(page);
   for (const width of [1400, 1200, 680]) {
     await page.setViewportSize({ width, height: 840 });
     const there = await order(page, 'tools');
@@ -1648,6 +1668,7 @@ test('a small train on the composer comes in once and stands clear of the title 
 
 test('the search of a small card is a button at its corner: pressed it is there, pressed again it is gone, and what is typed brings it out', async (t) => {
   const { page, errors } = await home(t);
+  await toChat(page);
   for (const [button, list, words] of [['[data-home-tool-menu]', '[data-home-tool-list]', 'caption'], ['[data-home-assets]', '[data-home-asset-list]', 'zzzz']]) {
     await page.locator(button).click();
     const card = page.locator(list), find = card.locator('[data-card-find]'), field = card.locator('label'), rows = () => card.locator('[role="option"]').count();

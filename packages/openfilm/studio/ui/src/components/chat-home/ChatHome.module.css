@@ -47,7 +47,8 @@
   box-shadow: 0 1px 5px rgb(0 30 45 / .12);
   transition: transform var(--swap);
 }
-.modes[data-mode='canvas']::before { transform: translateX(100%); }
+/* the lit pill sits under the tab in front: the first (the canvas's) by its place, the second (editing) moved onto it */
+.modes[data-mode='chat']::before { transform: translateX(100%); }
 .modes button {
   display: inline-flex; align-items: center; justify-content: center; flex: 1; min-width: 0;
   position: relative; border-radius: inherit; color: var(--on); font-size: 13px; font-weight: 500; transition: color .2s;
